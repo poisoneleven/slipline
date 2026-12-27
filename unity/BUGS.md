@@ -97,6 +97,8 @@ Updated with every milestone. Newest first within each section.
   stays online beside it. The page also reloads itself once if starting fails, and shows errors as one line.
 - A cancelled or failed Unity build used to publish the site without the game (offline 15:05-15:15 UTC that day).
   Now only complete sites are published. `.github/workflows/restore.yml` puts an earlier build back online.
+- On 27 Dec 2026 a release passed every check and then failed at the very last step: GitHub did not find the site package it had
+  stored a second before. The same workflow helps there too: start `restore.yml` with the number of that same run.
 
 ## Nothing glowed in builds (24 Dec 2026)
 

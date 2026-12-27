@@ -9,6 +9,7 @@ namespace Slipline
     /// In-run HUD: score and best, the drift in progress with its multiplier, speed, the countdown, score popups, the
     /// steering slider and the pause button. Kept to the top third and the corners, so the car and the road ahead stay clear.
     /// </summary>
+    [DefaultExecutionOrder(100)] // after the camera, or the numbers beside the car would lag a frame behind it in a slide
     public class HudView : MonoBehaviour
     {
         GameManager gm;
