@@ -1,24 +1,29 @@
 #!/usr/bin/env bash
-# Builds the Audi A4 B5 from shape.json and writes the game model (about 40 s on four cores).
+# Builds a car from the scripts in its folder and writes the game model (about 30 s on four cores).
+#   build.sh <audi|zafira> [model.glb]
 # Tested with Python 3.13. The libraries go into work/, which git ignores; set PYTHON to use your own environment.
 set -euo pipefail
-cd "$(dirname "$0")"
-out="${1:-$PWD/../../unity/Assets/Slipline/Resources/Slipline/Cars/osprey-95.glb}"
-mkdir -p work
+here="$(cd "$(dirname "$0")" && pwd)"
+car="${1:?which car: audi or zafira}"
+id="$(sed -n 's/^ID = "\(.*\)"$/\1/p' "$here/$car/car.py")"
+out="$(realpath -m "${2:-$here/../../unity/Assets/Slipline/Resources/Slipline/Cars/$id.glb}")"
 if [ -z "${PYTHON:-}" ]; then
-  PYTHON="$PWD/work/venv/bin/python"
+  PYTHON="$here/work/venv/bin/python"
   if [ ! -x "$PYTHON" ]; then
-    python3 -m venv work/venv
-    "$PYTHON" -m pip install -q -r requirements.txt
+    mkdir -p "$here/work"
+    python3 -m venv "$here/work/venv"
+    "$PYTHON" -m pip install -q -r "$here/requirements.txt"
   fi
 fi
-cd work
-"$PYTHON" ../cutbody.py 0.012   # outer panels, cut along the measured lines
+mkdir -p "$here/work/$car"
+cd "$here/work/$car"
+export PYTHONSAFEPATH=1 PYTHONPATH="$here/$car:$here"   # the car's own scripts first, then the shared ones
+"$PYTHON" "$here/$car/cutbody.py" 0.012   # outer panels, cut along the measured lines
 pids=()
 for part in shell front rear sides inside wheel; do
-  NUMBA_NUM_THREADS=1 "$PYTHON" "../$part.py" &   # six at once: one thread each
+  NUMBA_NUM_THREADS=1 "$PYTHON" "$here/$car/$part.py" &   # six at once: one thread each
   pids+=($!)
 done
 for p in "${pids[@]}"; do wait "$p"; done
-"$PYTHON" ../assemble.py osprey-95 "$out" 2048
-"$PYTHON" ../check.py "$out"
+"$PYTHON" "$here/assemble.py" "$out" 2048
+"$PYTHON" "$here/check.py" "$out"

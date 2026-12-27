@@ -2,23 +2,6 @@
 from front import *
 
 
-def surf(F, x, z, off=0.0):  # points on the side of the car
-    y = ys(F, x, z)
-    P = np.stack([x, y, z], 1)
-    n = M.normals(F, P)
-    return P + n * off, n
-
-
-def onside(poly, F, off, mat, K, size=0.012, edge=0.0012, depth=0.006, **k):
-    "raised plate: 2D outline (x,z) laid onto the side of the car"
-    P, T = patch(poly, size)
-    V, n = surf(F, P[:, 0], P[:, 1], off)
-    a = V[T]
-    fn = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0])
-    T = T[:, ::-1] if (fn * n[T[:, 0]]).sum() < 0 else T
-    K.add(mat, *withrim((V, T, n), r=edge, depth=depth), mirror=True, **k)
-
-
 def build(K, PT):
     # ---- windows
     K.add(

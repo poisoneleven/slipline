@@ -1,12 +1,13 @@
 # joins all parts, unwraps and bakes the paint texture, writes the game model and its pictures
-#   assemble.py <id> <model.glb> <size of the paint texture> [embed] [fast]
+#   assemble.py <model.glb> <size of the paint texture> [embed] [fast]
+# The car's own numbers, the lines drawn into its paint and the picture of its tail lamps come from car.py in its folder.
 # The pictures of the paint, tail lamps, plate and tyres become files of their own next to the model, named after it and the
 # material (osprey-95-Paint.png), so that Unity can compress them. "embed" puts them into the model instead, for other programs.
 import sys, time, os
 
 ARG = sys.argv[1:]
 sys.argv = sys.argv[:1]
-from rear import *
+from car import *
 import shell as SHL, textures as X, xatlas
 from glb import Glb
 from PIL import Image
@@ -14,14 +15,9 @@ from PIL import Image
 FAST = "fast" in ARG
 EMBED = "embed" in ARG
 ARG = [a for a in ARG if a not in ("fast", "embed")]
-ID = ARG[0] if ARG else "osprey-95"
-OUT = ARG[1] if len(ARG) > 1 else ID + ".glb"
-TEX = int(ARG[2]) if len(ARG) > 2 else 2048
-WB = 2.617
-CGF = float(os.environ.get("CGF", 0.46)) * WB  # front axle to centre of mass
-ZW = 0.3160
-TF, TR = 0.7370, 0.7310
-LOWF, LOWR = 0.042, 0.030  # wheel centre height, half tracks, lowering front/rear
+OUT = ARG[0] if ARG else ID + ".glb"
+TEX = int(ARG[1]) if len(ARG) > 1 else 2048
+CGF = REAR * WB  # front axle to centre of mass
 
 
 def pose(P):
@@ -97,7 +93,7 @@ for i, (V, T, N, uv, mir) in enumerate(P):
     u = np.asarray(u) * sc
     newP.append((V[vm], ix, N[vm], u, mir))
     if i < np_:
-        G, T2, M_, R = SHL.rounds(PT[SHL.PANELS[i]])
+        G, T2, M_, R = rounds(PT[SHL.PANELS[i]], SHL.noedge)
         m = len(R)
         ua = u[ix[R[:, 0], R[:, 1]]]
         ub = u[ix[R[:, 0], (R[:, 1] + 1) % 3]]
@@ -272,59 +268,18 @@ def _dist(Q, A, B):
     return out
 
 
-def seg(lines):
-    return np.concatenate([l[:-1] for l in lines]), np.concatenate([l[1:] for l in lines])
-
-
-Qa = Q * [1, 0, 1] + np.abs(Q) * [0, 1, 0]
-onpanel = np.zeros(mk.sum(), bool)
-cnt = np.cumsum([0] + [len(p[1]) for p in newP])
-tid = ib[mk]
-onbody = tid < cnt[1]
-
-
-def onsurf(l):
-    l = smooth(resample(l, 90), 2)
-    return M.project_on(body, l * [1, 1, 1], 3)
-
-
-yl = lambda y, z: np.stack([xb(U, y, z), y, z], 1)
-bg = L["bootgap"]
-bg = bg[bg[:, 1] >= -0.02]
-bg = np.concatenate(
-    [[[rsC[1][0] + 0.004, rsC[1][1] - 0.004, bg[0, 2] + 0.004]], bg[bg[:, 0] < rsC[1][0] - 0.06]]
-)  # starts at the corner of the rear screen
-gaps = [onsurf(L["gapA"]), onsurf(L["gapB"]), onsurf(L["gapC"]), onsurf(L["bonnetgap"]), onsurf(bg)]
-d = _dist(Qa, *seg(gaps))
 px = 1 / tpu
-line = np.clip(0.5 - (d - 0.0017) / (1.3 * px), 0, 1) * onbody
-halo = np.exp(-((d / 0.0075) ** 2)) * onbody
-yy = np.linspace(0, 0.530, 40)
-cr = [
-    yl(yy, 0.8895 - 0.0 * yy),
-]
-yy2 = np.linspace(0, 0.478, 40)
-cr.append(yl(yy2, 0.6845 + 0 * yy2))
-keep = (np.abs(Q[:, 1]) > 0.322) | (Q[:, 2] < 0.70)
-dc = _dist(Qa, *seg(cr))
-crease_ = np.clip(0.5 - (dc - 0.0010) / (1.5 * px), 0, 1) * onbody * keep * (Q[:, 0] < -3.3)
-# seam under the tail lamp, bowls under the door handles
-sm = [yl(np.full(12, 0.700), np.linspace(0.682, 0.628, 12))]
-ds = _dist(Qa, *seg(sm))
-seam = np.clip(0.5 - (ds - 0.0009) / (1.4 * px), 0, 1) * onbody * (Q[:, 0] < -3)
-bowl = np.zeros(len(Q))
-rimb = np.zeros(len(Q))
-for x0, z0 in ((-1.392, 0.8045), (-2.262, 0.8305)):
-    u = (Q[:, 0] - x0) / 0.050
-    w = (Q[:, 2] - z0) / 0.0265
-    r = (np.abs(u) ** 2.6 + np.abs(np.minimum(w, 0.4)) ** 2.6) ** (1 / 2.6)
-    ins = np.clip((1 - r) / 0.10, 0, 1) * onbody * (np.abs(Q[:, 1]) > 0.7) * (w < 1.1)
-    bowl = np.maximum(bowl, ins * (0.30 + 0.42 * np.clip(w + 0.45, 0, 1)))
-    rimb = np.maximum(rimb, np.exp(-(((r - 1.02) / 0.055) ** 2)) * (w < -0.15) * onbody * (np.abs(Q[:, 1]) > 0.7))
+Qa = Q * [1, 0, 1] + np.abs(Q) * [0, 1, 0]
+part = np.searchsorted(np.cumsum([len(p[1]) for p in newP]), ib[mk], side="right")  # which painted part a pixel belongs to
+
+
+def near(*lines):
+    "distance of every pixel from the nearest of these lines"
+    return _dist(Qa, np.concatenate([l[:-1] for l in lines]), np.concatenate([l[1:] for l in lines]))
+
+
 shade = 0.955 * (1 - 0.88 * (1 - np.clip(ao, 0, 1) ** 1.05))
-shade = np.clip(shade, 0.05, 1)
-shade *= (1 - 0.16 * halo) * (1 - 0.90 * line) * (1 - 0.42 * crease_) * (1 - 0.55 * seam) * (1 - bowl)
-shade = np.clip(shade + 0.05 * rimb, 0, 1)
+shade = marks(np.clip(shade, 0.05, 1), Q, part, near, px)
 IM = np.zeros((res, res))
 IM[mk] = shade
 i0 = nd.distance_transform_edt(~mk, return_distances=False, return_indices=True)
@@ -392,7 +347,7 @@ def join(parts, seen):
     return {m: out[m] for m in g.mat if m in out}
 
 
-a_, e_ = X.tail(TS0, TS1, TZ0, TZ1, tailO)
+a_, e_ = tail()
 mt("Paint", (0.0137, 0.147, 0.107), 0.55, 0.30, tex=picture("Paint", Image.fromarray(S8)))
 mt(
     "Parts",
@@ -406,7 +361,7 @@ mt(
 )
 mt("TailLight", (1, 1, 1), 0.0, 0.10, tex=picture("TailLight", a_), emit=(1, 1, 1), etex=picture("TailLight-glow", e_), strength=0.7)
 mt("Plate", (1, 1, 1), 0.0, 0.6, tex=picture("Plate", X.plate()))
-mt("Tire", (1, 1, 1), 0.0, 0.84, tex=picture("Tire", X.tyre(0.40)))
+mt("Tire", (1, 1, 1), 0.0, 0.84, tex=picture("Tire", X.tyre(*TYRE)))
 mt("Glass", (0.010, 0.013, 0.016), 0.0, 0.03, alpha=0.72)
 mt("LampGlass", (0.80, 0.86, 0.92), 0.0, 0.02, alpha=0.14)
 K2 = Kit()

@@ -1,51 +1,6 @@
 # details of the front: lamps, grille, intakes, number plate
 from cutbody import *
-from kit import *
-
-
-def xf(F, y, z, lo=0.25, hi=1.05):
-    y, z = np.broadcast_arrays(np.asarray(y, float), np.asarray(z, float))
-    sh = y.shape
-    y = y.ravel()
-    z = z.ravel()
-    return bis(lambda x: F(np.stack([x, y, z], 1)), np.full(len(y), lo), np.full(len(y), hi)).reshape(sh)
-
-
-def xb(F, y, z):
-    return xf(F, y, z, -2.95, -3.85)
-
-
-def ys(F, x, z):
-    x, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float))
-    sh = x.shape
-    x = x.ravel()
-    z = z.ravel()
-    return bis(lambda y: F(np.stack([x, y, z], 1)), np.full(len(x), 0.2), np.full(len(x), 1.2)).reshape(sh)
-
-
-def zt(F, x, y):
-    x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float))
-    sh = x.shape
-    x = x.ravel()
-    y = y.ravel()
-    return bis(lambda z: F(np.stack([x, y, z], 1)), np.full(len(x), 0.45), np.full(len(x), 1.6)).reshape(sh)
-
-
-mid = lambda p: np.abs(p[:, 1]) < 1e-5
-
-
-def moved(p, d):
-    V, T, N = p
-    return V + N * np.reshape(d, (-1, 1) if np.ndim(d) else ()), T, N
-
-
-def disc(c, ax, prof, n=28):  # turned part: profile (radius, forward) around axis ax through c
-    V, T = revolve(prof, n, "x")
-    ax = unit(np.array(ax, float))
-    up = np.array([0, 0, 1.0])
-    l = unit(np.cross(up, ax))
-    u = np.cross(ax, l)
-    return V @ np.stack([ax, l, u]) + np.array(c), T
+from onbody import *
 
 
 def build(K, PT):
@@ -300,22 +255,6 @@ def build(K, PT):
     xc = float(xf(fb, 0.0, 0.457))
     K.add("Trim", *(lambda v, t: (v + [xc + 0.0035, 0, 0.457], t))(*rbox((0.009, 0.532, 0.122), 0.0035, 1)))
     plate(K, (xc + 0.0088, 0, 0.457), (1, 0, 0.02))
-
-
-def normalsF(F, P):
-    return M.normals(F, P)
-
-
-def plate(K, c, n):
-    n = unit(np.array(n, float))
-    up = unit(np.array([0, 0, 1.0]) - n * n[2])
-    r = np.cross(up, n)
-    o = rounded([(-0.26, -0.055), (0.26, -0.055), (0.26, 0.055), (-0.26, 0.055)], 0.007, 4)
-    V = np.array(c) + o[:, :1] * r + o[:, 1:] * up
-    T = fill(o)
-    m = len(o)
-    K.add("Plate", V, T, np.tile(n, (m, 1)), uv=np.stack([o[:, 0] / 0.52 + 0.5, 0.5 - o[:, 1] / 0.11], 1))
-    K.add("Trim", np.concatenate([V, V - n * 0.004]), grid(2, m, False, True)[:, ::-1], angle=50)
 
 
 grO = rounded([(0.345, 0.7135), (-0.345, 0.7135), (-0.317, 0.589), (0.317, 0.589)], [0.020, 0.020, 0.030, 0.030], 6)[

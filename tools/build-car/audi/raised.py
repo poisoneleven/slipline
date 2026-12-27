@@ -1,10 +1,6 @@
 # raised centre section: grille surround running back over the bonnet, with a crease along its edge
 import numpy as np
-
-
-def ss(x, a, b):
-    t = np.clip((x - a) / (b - a), 0, 1)
-    return t * t * t * (t * (6 * t - 15) + 10)
+from splines import ss
 
 
 BX = np.array([-0.45, -0.2, 0, 0.2, 0.34, 0.45, 0.55, 0.65, 0.70, 0.73, 0.765, 0.80])

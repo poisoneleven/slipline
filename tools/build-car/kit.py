@@ -269,6 +269,62 @@ def four_rings(at, width, height, band, rise, foot, n=36, seg=3):
     return out
 
 
+def facing(V, T, out):
+    "turns the triangles so that they face along the vectors out (one per triangle, or one for all)"
+    a = V[T]
+    bad = (np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]) * out).sum(1) < 0
+    T = T.copy()
+    T[bad] = T[bad][:, ::-1]
+    return T
+
+
+# half of the flash, in ring radii: across (to the right for the viewer) and up; the other half is the same turned by 180 degrees
+FLASH = np.array([(-1.30, 0.085), (-1.30, -0.015), (-0.13, -0.035), (-0.50, -0.215)])
+
+
+def ring_and_flash(at, radius, band, rise, foot, n=48, seg=3, back=None):
+    """the other maker's sign: a ring with a flash through it. at(u, v, d) as above, with u to the viewer's right; radius = outer
+    radius of the ring; back = how far the flash reaches back. -> list of (V, T)"""
+    if not BADGES:
+        return []
+    out = []
+    a = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    t = np.linspace(0, np.pi, 2 * seg + 1)
+    sec = np.stack([-band / 2 * np.sign(np.cos(t)) * np.abs(np.cos(t)) ** 0.6, rise * (0.55 + 0.45 * np.sin(t) ** 0.7)], 1)
+    sec = np.concatenate([[(-band / 2, -foot)], sec, [(band / 2, -foot)]])
+    r = radius - band / 2
+    put = lambda R, d: at((np.cos(a)[:, None] * R).ravel(), (np.sin(a)[:, None] * R).ravel(), np.broadcast_to(d, (n, len(sec))).ravel())
+    V = put(r + sec[:, 0], sec[:, 1])
+    T = grid(n, len(sec), True, False)
+    m = put(0 * sec[:, 0] + r, 0 * sec[:, 1] - foot)
+    out.append((V, facing(V, T, V[T].mean(1) - m[T].mean(1))))
+    # the flash: a bevelled bar, a little higher than the ring
+    p = np.concatenate([FLASH, -FLASH]) * radius
+    import shapely.geometry as sg
+
+    back = foot if back is None else back
+    b = 0.030 * radius
+    q = np.array(sg.Polygon(p).buffer(-b, join_style=2, mitre_limit=8).exterior.coords)[:-1]
+    q = q[np.abs(p[:, None] - q[None]).sum(-1).argmin(1)]  # the same corners, a bevel further in
+    h = rise * 1.30
+    k = len(p)
+    W = np.concatenate([at(p[:, 0], p[:, 1], np.full(k, -back)), at(p[:, 0], p[:, 1], np.full(k, h - 0.7 * b)), at(q[:, 0], q[:, 1], np.full(k, h))])
+    up = at(np.zeros(1), np.zeros(1), np.ones(1) * h)[0] - at(np.zeros(1), np.zeros(1), np.zeros(1))[0]
+    c = at(np.zeros(1), np.zeros(1), np.zeros(1))[0]
+    P = sg.Polygon(p)
+    e = np.roll(p, -1, 0) - p
+    o = np.stack([e[:, 1], -e[:, 0]], 1) * (1 if P.exterior.is_ccw else -1)  # outwards, across every edge
+    o = at(o[:, 0], o[:, 1], np.zeros(k)) - c
+    G = grid(3, k, False, True)
+    g = G % k
+    G = facing(W, G, o[np.where(g.max(1) - g.min(1) > 1, k - 1, g.min(1))])
+    F = fill(q if sg.Polygon(q).exterior.is_ccw else q[::-1])
+    F = F if sg.Polygon(q).exterior.is_ccw else k - 1 - F
+    F = facing(W, F + 2 * k, np.broadcast_to(up, (len(F), 3)))
+    out.append((W, np.concatenate([G, F])))
+    return out
+
+
 def loft(A, B, closed=True):
     n = len(A)
     return np.concatenate([A, B]), grid(2, n, False, closed)

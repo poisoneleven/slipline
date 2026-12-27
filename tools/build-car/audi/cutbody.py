@@ -1,25 +1,10 @@
 # meshes the outer panels and cuts them along the measured lines -> parts.npz (left half, y >= 0)
 import sys, time, pickle
 from surfaces import *
-from kit import bis, _tri
-from skimage.measure import marching_cubes
-import mesh as M
+from onbody import *
+from kit import _tri
 
 H_ = float(sys.argv[1]) if len(sys.argv) > 1 else 0.012
-D45 = 1 / np.sqrt(2)
-
-
-def V45f(P):
-    return np.stack([(np.abs(P[:, 1]) - P[:, 0]) * D45, P[:, 2]], 1)  # view from the front left / rear left
-
-
-def V45r(P):
-    return np.stack([(np.abs(P[:, 1]) + P[:, 0]) * D45, P[:, 2]], 1)
-
-
-XZ = lambda P: P[:, [0, 2]]
-YZ = lambda P: np.stack([np.abs(P[:, 1]), P[:, 2]], 1)
-XY = lambda P: np.stack([P[:, 0], np.abs(P[:, 1])], 1)
 
 
 def poly3(k, view, it=2, n=90):
@@ -35,36 +20,6 @@ dlo = np.concatenate([XZ(resample(L["dlotop"], 60)), XZ(resample(L["dlobot"], 40
 gF = XZ(L["glassF"])
 gR = XZ(L["glassR"])
 gQ = XZ(L["glassQ"])
-
-
-# windscreen and rear screen seen from above (x,|y|): smooth curves through the measured points, centre top -> side -> corner -> centre bottom
-def screen(top, sd, bot, r):
-    ev = lambda a: np.polynomial.Polynomial(
-        np.linalg.lstsq(np.stack([a[:, 1] ** 0, a[:, 1] ** 2, a[:, 1] ** 4], 1), a[:, 0], rcond=None)[0]
-    )
-    ft, fb_ = ev(top), ev(bot)
-    c = np.polyfit(sd[:, 0], sd[:, 1], 4)
-    y = lambda x: np.polyval(c, x)
-
-    def corner(f, x):
-        for _ in range(40):
-            x = f(y(x) ** 2)
-        return x, y(x)
-
-    a, b = corner(ft, sd[0, 0]), corner(fb_, sd[-1, 0])
-    t = np.linspace(0, 1, 40)
-    T = np.stack([ft((t * a[1]) ** 2), t * a[1]], 1)
-    S_ = np.stack([a[0] + (b[0] - a[0]) * t, y(a[0] + (b[0] - a[0]) * t)], 1)
-    B_ = np.stack([fb_(((1 - t) * b[1]) ** 2), (1 - t) * b[1]], 1)
-    o = np.concatenate([T, S_[1:], B_[1:]])
-    import shapely.geometry as sg
-
-    p = sg.Polygon(np.concatenate([o, (o * [1, -1])[::-1][1:-1]])).buffer(0)
-    p = p.buffer(-r, quad_segs=10).buffer(r, quad_segs=10)
-    q = np.array(p.exterior.coords)[:-1]
-    return q, np.array([a, b])
-
-
 wsO, wsC = screen(L["wscreentop"], L["wscreenside"], L["cowl"], 0.022)
 
 
@@ -131,11 +86,6 @@ def rear_pane(F, inset=0.027):
         m[k] = np.arange(len(k))
         out.append((V[k], m[T[s]], N[k]))
     return out
-XY2 = lambda P: P[:, [0, 1]]
-
-
-def yz2(P):
-    return np.stack([np.abs(P[:, 1]), P[:, 2]], 1)
 
 
 intS = poly3("intakeS", V45f, 2)

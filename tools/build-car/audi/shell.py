@@ -4,40 +4,6 @@ from front import *
 PANELS = ("paint", "fpaint", "rpaint", "sill")
 
 
-def edges(p, skip):
-    "border edges of a panel that get an edge strip: vertex a, vertex b, triangle, corner and the outward frame at both ends"
-    V, T, N = p
-    n = len(V)
-    key = {}
-    for c in range(3):
-        for t, (a, b) in enumerate(zip(T[:, c].tolist(), T[:, (c + 1) % 3].tolist())):
-            key[(a, b)] = (t, c)
-    A = []
-    B = []
-    R = []
-    OA = []
-    OB = []
-    for L_ in loops(T):
-        cl = L_[0] == L_[-1]
-        i = np.array(L_[:-1] if cl else L_)
-        if len(i) < 3:
-            continue
-        P = V[i]
-        o = edgeframes(P, N[i], cl)
-        sk = skip(P)
-        m = len(i)
-        for k in range(m if cl else m - 1):
-            j = (k + 1) % m
-            if sk[k] and sk[j]:
-                continue
-            A.append(i[k])
-            B.append(i[j])
-            R.append(key[(i[k], i[j])])
-            OA.append(o[k])
-            OB.append(o[j])
-    return np.array(A), np.array(B), np.array(R), np.array(OA), np.array(OB)
-
-
 def noedge(
     p,
 ):  # no edge strip on the centre line, around the side windows, the grille, the screens and the plate recess (covered by other parts)
@@ -56,40 +22,10 @@ def noedge(
     )
 
 
-def walls(p, r=0.0014, depth=0.013):
-    V, T, N = p
-    A, B, R, OA, OB = edges(p, noedge)
-    q = [V[A] + OA * r - N[A] * r, V[B] + OB * r - N[B] * r, V[B] + OB * r - N[B] * depth, V[A] + OA * r - N[A] * depth]
-    m = len(A)
-    G = np.concatenate(q)
-    M_ = np.concatenate([unit(OA), unit(OB), unit(OB), unit(OA)])
-    i = np.arange(m)
-    T2 = np.concatenate([np.stack([i + m, i, i + 3 * m], 1), np.stack([i + m, i + 3 * m, i + 2 * m], 1)])
-    a = G[T2]
-    ok = (np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]) * M_[T2[:, 0]]).sum(1) > 0
-    T2[~ok] = T2[~ok][:, ::-1]
-    return G, T2, M_, None
-
-
-def rounds(p, r=0.0014):
-    "rounded edge strip; returns also (triangle, corner) of every edge so that it can take over the texture position"
-    V, T, N = p
-    A, B, R, OA, OB = edges(p, noedge)
-    m = len(A)
-    G = np.concatenate([V[A], V[B], V[B] + OB * r - N[B] * r, V[A] + OA * r - N[A] * r])
-    M_ = np.concatenate([N[A], N[B], unit(OB + 0.25 * N[B]), unit(OA + 0.25 * N[A])])
-    i = np.arange(m)
-    T2 = np.concatenate([np.stack([i, i + 2 * m, i + m], 1), np.stack([i, i + 3 * m, i + 2 * m], 1)])
-    a = G[T2]
-    ok = (np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]) * M_[T2].sum(1)).sum(1) > 0
-    T2[~ok] = T2[~ok][:, ::-1]
-    return G, T2, M_, R
-
-
 def build(K, PT):
     for k in PANELS:
         K.add("Paint", *PT[k], mirror=True)
-        V, T, N, _ = walls(PT[k])
+        V, T, N, _ = walls(PT[k], noedge)
         K.add("Under", V, T, N, mirror=True)
     for k in ("flip", "rlip"):
         K.add("Trim", *withrim(PT[k], r=0.0012, depth=0.012, skip=mid), mirror=True)
