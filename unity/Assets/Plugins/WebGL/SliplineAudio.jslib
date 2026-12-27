@@ -12,7 +12,8 @@ var SliplineAudio = {
       if (SA.ctx) return true;
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return false;
-      SA.ctx = new AC({ latencyHint: "interactive" });
+      // the page makes the context before the game loads, so that a touch during loading already unlocks it
+      SA.ctx = window.slipAudio || new AC({ latencyHint: "interactive" });
       // everything leaves through a rounded ceiling, so many sounds at once never clip
       var out = SA.ceiling(0.8, 1);
       out.last.connect(SA.ctx.destination);

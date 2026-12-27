@@ -133,7 +133,10 @@ Updated with every milestone. Newest first within each section.
 - Menu buttons click (confirm for Play/Retry/Resume/Select, a lower note for Back/Menu).
 - Settings: Music and Sound, each Off / Quiet / Full.
 - Walls and kerbs: a thud, and a scraping loop as long as the car rubs along a wall.
-- Browsers start audio only after the first tap; Unity handles that.
+- iPhones let a page make sound only after it has been touched, also when it is opened from the Home Screen. The page
+  makes the sound's context before the game loads, so a touch during loading is enough and the music is there when the
+  menu appears. Browsers that allow sound (Chrome from the home screen, many computers) start it without a touch.
+  Only a real iPhone app can start by itself.
 
 ## Sound playback in the web build (after "sounds buggy: cuts in and out, unrealistic", Home Screen app)
 

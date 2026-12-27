@@ -119,6 +119,7 @@ const tell = (method, value) => page.evaluate(([m, v]) => window.game.SendMessag
 const t0 = Date.now();
 try {
   await page.goto(online || `http://127.0.0.1:${server.address().port}/`, { timeout: 60000 });
+  if (what === "play") await page.touchscreen.tap(220, 700); // a touch while loading must be enough for the sound
   await page.waitForFunction(() => getComputedStyle(document.querySelector("#loading")).display === "none", null, { timeout: 240000 });
   console.log(`loaded in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   await drawn(10);
@@ -130,6 +131,8 @@ try {
     const start = await look("run"); await drawn(14);
     if (!moved(start, await look("run-later"))) errors.push("the run's picture stands still");
     if (!song) errors.push("the menu's song was not loaded");
+    const sound = await page.evaluate(() => window.slipAudio && window.slipAudio.state);
+    if (sound !== "running") errors.push("the sound is " + sound);
   } else if (what === "test") {
     await play(1, 8); const start = await look("test"); await drawn(40); // 3, 2, 1
     if (!moved(start, await steer(340, 30, "test-right"))) errors.push("the car on the flat map stands still");

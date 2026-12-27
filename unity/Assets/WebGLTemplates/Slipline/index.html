@@ -66,6 +66,21 @@
     })();
   </script>
   <script>
+    // Phones only let a page make sound once it has been touched. The touch already counts while the game is
+    // loading, so the music is there when the menu appears. Where the browser allows sound without a touch
+    // (Android from the home screen, many computers), it starts by itself. Used by SliplineAudio.jslib.
+    (function () {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      try { window.slipAudio = new AC({ latencyHint: "interactive" }); } catch (e) { return; }
+      ["touchstart", "touchend", "pointerdown", "pointerup", "mousedown", "click", "keydown"].forEach(function (e) {
+        document.addEventListener(e, function () {
+          if (window.slipAudio.state !== "running" && !document.hidden) window.slipAudio.resume();
+        }, true);
+      });
+    })();
+  </script>
+  <script>
     var canvas = document.querySelector("#unity-canvas");
     var buildUrl = "Build"; // renamed per build when published (tools/place-unity-build.sh)
     var config = {
