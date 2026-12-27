@@ -50,7 +50,7 @@ static class Program
         TurntableTests.Run(Check);
         TownTests.Run(p, Check);
         SoundTests.Run(p, Check);
-        if (args.Contains("--wav")) SoundTests.Preview(p, args.SkipWhile(a => a != "--wav").Skip(1).First());
+        if (args.Contains("--wav")) SoundTests.Preview(args.SkipWhile(a => a != "--wav").Skip(1).First());
 
         Console.WriteLine();
         foreach (var line in report) Console.WriteLine(line);
@@ -228,6 +228,20 @@ static class Program
             $"pull {a.thrust:F1}, top {a.topSpeed * 3.6f:F0} km/h, grip {a.baseGrip:F1} + {a.slideGrip:F1}, turn {Deg(a.turnRate):F0}°/s, scrub {a.scrub:F1}");
         Check("a light coupe turns quicker and grips less", light.turnRate > a.turnRate * 1.05f && light.turnRate < a.turnRate * 1.25f && light.slideGrip < a.slideGrip && light.topSpeed < a.topSpeed,
             $"turn {Deg(light.turnRate):F0}°/s, grip {light.slideGrip:F1}, top {light.topSpeed * 3.6f:F0} km/h");
+
+        // every car that can be chosen: how long it takes to 100 km/h, and how deep and fast it slides with the slider held
+        var measured = Car.All.Select(c =>
+        {
+            var car = new DriftVehicleSim(c.handling);
+            float to100 = 0f, angle = 0f; const float left = 0.55f;
+            for (; car.speed * 3.6f < 100f && to100 < 60f; to100 += Dt) car.Step(VehicleInput.Auto(0f), Dt);
+            for (float t = 0f; t < 6f; t += Dt) { car.Step(VehicleInput.Auto(left), Dt); angle = MathF.Max(angle, MathF.Abs(car.DriftDeg)); }
+            return (c, to100, angle, slide: car.speed * 3.6f);
+        }).ToArray();
+        var ids = Car.All.Select(c => c.id).ToArray();
+        Check("every car of the garage has an engine of its own", ids.Distinct().Count() == ids.Length && ids.SequenceEqual(EngineProfile.All.Select(x => x.car)), string.Join(", ", ids));
+        Check("every car of the garage is quick enough and drifts", measured.All(m => m.to100 < 16f && m.angle > 20f && m.slide > 30f),
+            string.Join("; ", measured.Select(m => $"{m.c.name} ({m.c.drivetrain}) 0-100 km/h in {m.to100:F1} s, turn {Deg(m.c.handling.turnRate):F0}°/s, slides at {m.angle:F0}° and {m.slide:F0} km/h")));
     }
 
     // ---------------------------------------------------------------------------------------

@@ -14,13 +14,13 @@ export interface CarSpec {
   category: string;
   tagline: string;
   unlockScore: number;
-  drivetrain: 'RWD' | 'AWD';
+  drivetrain: 'RWD' | 'AWD' | 'FWD';
   // body
   mass: number; inertia: number; cgToFront: number; cgToRear: number; cgHeight: number;
   // engine
   engineForce: number; topSpeed: number; brakeForce: number; handbrakeForce: number;
   dragCoef: number; rollResist: number;
-  frontDrive: number;        // 0..1 share of drive force on the front axle
+  frontDrive: number;        // 0..1 share of drive force on the front axle (1: front-wheel drive)
   // tires
   grip: number; rearGripBias: number; peakSlipFront: number; peakSlipRear: number;
   slideRatioFront: number; slideRatioRear: number; powerOversteer: number; handbrakeGrip: number;
@@ -89,7 +89,7 @@ function makeCar(meta: Pick<CarSpec, 'id' | 'name' | 'category' | 'tagline' | 'u
   const m = t.mass;
   return {
     ...meta,
-    drivetrain: (t.frontDrive ?? 0) > 0 ? 'AWD' : 'RWD',
+    drivetrain: t.frontDrive === 1 ? 'FWD' : (t.frontDrive ?? 0) > 0 ? 'AWD' : 'RWD',
     mass: m,
     inertia: m * T.inertiaPerKg * wbScale * (t.inertia ?? 1),
     cgToFront: wb * (1 - fw), cgToRear: wb * fw,
@@ -216,6 +216,20 @@ export const HANDMADE: CarSpec[] = [
       tailpipe: [0.43, 0.279, 0.885] },
     // all-wheel drive with the engine ahead of the front axle: the most weight on the nose of all cars
     { mass: 1450, topSpeed: 31, power: 0.98, frontDrive: 0.3, frontWeight: 0.54 },
+  ),
+  makeCar(
+    { id: 'zafira-b', name: 'OPEL ZAFIRA B', category: 'German Family Van', tagline: 'School run by day, drift van by night.',
+      unlockScore: 0,
+      paints: [P('Star Silver', '#b4b8bc', 0.6, 0.28), P('Ultra Blue', '#1c3f96', 0.6, 0.26), P('Magma Red', '#b3101c', 0.15, 0.22), P('Casablanca White', '#eceae2', 0.05, 0.22), P('Metro Grey', '#6f6a62', 0.6, 0.3), P('Sapphire Black', '#121317', 0.15, 0.1)],
+      stats: { power: 0.35, grip: 0.7, drift: 0.7, weight: 0.52 } },
+    { kind: 'wagon', length: 4.467, width: 1.801, height: 1.645, wheelbase: 2.703, frontOverhang: 0.94,
+      wheelR: 0.316, rimR: 0.213, tireW: 0.205, groundClear: 0.13,
+      noseTop: 0.8, beltH: 1.0, deckH: 1.05, tailTop: 1.05, bumperBotF: 0.2, bumperBotR: 0.27,
+      cowl: 0.2, windshield: 1.0, roofRear: -0.5, cabinEnd: -0.8, sideGlassEnd: -0.5, doors: 4,
+      noseLen: 0.75, tailLen: 0.35, nosePow: 4.0, tailPow: 4.5, flare: 0.01, tumble: 0.8,
+      head: 'angular', tail: 'lshape', grille: 'wide', spoiler: 'roof', exhaust: 'twin', roofRails: true, defaultRim: 0, caliper: '#4a4c50' },
+    // 1.6 litres and 115 hp for a tonne and a half: slower than the Audi, but the driven front wheels pull it through a slide
+    { mass: 1503, topSpeed: 29, power: 0.82, frontDrive: 1, frontWeight: 0.54, inertia: 1.08 },
   ),
 ];
 

@@ -22,6 +22,7 @@ static class TownTests
 
     public static void Run(VehicleParams p, Action<string, bool, string> check)
     {
+        var others = Car.All.Skip(1).ToArray(); // p is as good as the first
         var file = new TownFile(File());
         Contents(file, check);
         Lap(file, check);
@@ -40,6 +41,13 @@ static class TownTests
             var r = runs[k]; int laps = k < 2 ? 1 : 2;
             check(laps == 1 ? "a lap of the town without a crash" : "two laps of the town without a crash", !r.Over && r.laps == laps && r.scorer.total > 50000 * laps,
                 $"{r.Distance / 1000f:F1} km in {r.time:F0} s, {r.laps} lap(s), last one {r.lapTime:F1} s, top {r.topSpeed * 3.6f:F0} km/h, {r.scorer.total} points, best x{r.scorer.bestMult}" + (r.Over ? ", " + r.endReason : ""));
+        }
+        foreach (var c in others)
+        {
+            var laps = new DriftRun[2];
+            System.Threading.Tasks.Parallel.For(0, laps.Length, k => laps[k] = Drive(c.handling, town, 5f, TownRoad.Line + town.Lap, 460f, new SteerBot(41 + k) { reaction = 0.1f }, size: c));
+            check("a lap of the town in the " + c.name, laps.All(r => !r.Over && r.laps == 1 && r.scorer.total > 40000),
+                string.Join("; ", laps.Select(r => $"{r.lapTime:F1} s, top {r.topSpeed * 3.6f:F0} km/h, {r.scorer.total} points, best x{r.scorer.bestMult}" + (r.Over ? ", " + r.endReason : ""))));
         }
         Crash(p, town, check);
         foreach (var v in views.Skip(3))
@@ -194,7 +202,7 @@ static class TownTests
     /// A robot's run through the town: until it crashes, gets to a metre of the road (0: none) or the time is up. With a list
     /// for its crashes it goes on after each of them, with a new run from there.
     /// </summary>
-    public static DriftRun Drive(VehicleParams p, TownRoad town, float start, float to, float seconds, SteerBot bot, Action<DriveSession, DriftRun> each = null, List<float> crashes = null)
+    public static DriftRun Drive(VehicleParams p, TownRoad town, float start, float to, float seconds, SteerBot bot, Action<DriveSession, DriftRun> each = null, List<float> crashes = null, Car size = null)
     {
         var car = new DriftVehicleSim(p);
         var track = town.Drive();
@@ -203,7 +211,8 @@ static class TownTests
         {
             ses.Respawn(s, speed);
             var r = new DriftRun(ses, s) { lapLength = town.Lap, lineS = TownRoad.Line };
-            r.SetBody(4.479f, 1.733f);
+            size ??= Car.All[0];
+            r.SetBody(size.length, size.width);
             return r;
         }
         var run = From(start, 0f);

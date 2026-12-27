@@ -50,9 +50,6 @@ namespace Slipline.Core
         /// brings an upshift and every slow corner a downshift.
         /// </summary>
         static readonly float[] Gears = { 0f, 156f, 112f, 82f, 65f, 53f };
-        /// <summary>How long the ignition is cut on an upshift (s).</summary>
-        const float ShiftCut = 0.09f;
-
         public EngineProfile engine;
         public float rpm;
         public int gear = 1;
@@ -183,7 +180,7 @@ namespace Slipline.Core
                 while (gear > 1 && road * Gears[gear - 1] < downshift) gear--;
                 limiter = wheels * Gears[gear] > redline ? limiter + dt : 0f;
                 if (limiter > 0.4f && gear < Gears.Length - 1) { gear++; limiter = 0f; }
-                if (gear > before) { cut = ShiftCut; upshifted = true; }
+                if (gear > before) { cut = e.shiftTime; upshifted = true; }
                 downshifted = gear < before;
                 target = MathF.Max(e.idleRpm * 1.25f, wheels * Gears[gear]);
                 if (throttle < 0.1f) target = MathF.Max(e.idleRpm, target * 0.92f);
@@ -209,7 +206,7 @@ namespace Slipline.Core
 
             // turbo: boost builds with revs under throttle (with lag), dumps on a shift or a lift. The whistle is
             // loudest while it spools up and settles once the boost is there, or it would be tiring to listen to.
-            float boostTarget = active && throttle > 0.5f && cut <= 0f ? Clamp01((rpm / redline - 0.3f) / 0.4f) : 0f;
+            float boostTarget = e.turbo > 0f && active && throttle > 0.5f && cut <= 0f ? Clamp01((rpm / redline - 0.3f) / 0.4f) : 0f;
             float full = boost;
             boost += (boostTarget - boost) * MathF.Min(1f, dt * (boostTarget > boost ? 2.4f : 9f));
             if (e.turbo > 0f && full > 0.3f && (upshifted || lifted))

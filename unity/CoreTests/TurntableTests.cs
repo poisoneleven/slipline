@@ -5,7 +5,8 @@ using Slipline.Core;
 /// <summary>The garage: the car stands still, follows the finger, comes to rest again, and always fits into the picture.</summary>
 static class TurntableTests
 {
-    const float Length = 4.479f, Width = 1.733f, Height = 1.38f, Degree = MathF.PI / 180f;
+    const float Degree = MathF.PI / 180f;
+    static float Length = Car.All[0].length, Width = Car.All[0].width, Height = Car.All[0].height;
 
     /// <summary>Where a point of the car (right, up, forwards from its middle on the floor) is in the picture.</summary>
     static (float x, float y) See(Turntable t, float right, float up, float ahead, float aspect)
@@ -59,7 +60,13 @@ static class TurntableTests
         t.Pinch(9f, 0f, 0f, 0f, 0f); float most = t.Zoom; t.Pinch(0.01f, 0.9f, 0.9f, -0.9f, -0.9f);
         check("garage: two fingers zoom to the place between them", kept && most > 2.5f && most < 4f && t.Zoom == 1f && t.LookX == 0f && t.LookY == 0f, $"up to {most:F1}x and back to the whole car");
 
-        // all of the car is visible, from every side, on narrow and wide screens, above the panel and below the title
+        foreach (var car in Car.All) { (Length, Width, Height) = (car.length, car.width, car.height); Fits(car.name, check); }
+        (Length, Width, Height) = (Car.All[0].length, Car.All[0].width, Car.All[0].height);
+    }
+
+    /// <summary>All of the car is visible, from every side, on narrow and wide screens, above the panel and below the title.</summary>
+    static void Fits(string name, Action<string, bool, string> check)
+    {
         float widest = 0f, highest = -1f, lowest = 1f, nearest = 99f, farthest = 0f; string where = "";
         foreach (float aspect in new[] { 0.46f, 0.5625f, 0.75f })
             for (int i = 0; i < 72; i++)
@@ -67,14 +74,16 @@ static class TurntableTests
                 {
                     var k = new Turntable(); k.Drag(i / 36f, 0f, 0f); k.Drag(0f, 0.2f, 0f); k.Drag(0f, -down, 0f);
                     float d = k.Distance(Length, Width, Height, aspect); nearest = MathF.Min(nearest, d); farthest = MathF.Max(farthest, d);
-                    foreach (var (r, u, f) in from r in new[] { -1f, 1f } from u in new[] { 0.05f, 0.7f } from f in new[] { -1f, -0.6f, 0.6f, 1f } select (r * (MathF.Abs(f) == 1f ? 0.8f : 1f), u, f))
+                    var corners = from r in new[] { -1f, 1f } from u in new[] { 0.05f, 0.7f } from f in new[] { -1f, -0.6f, 0.6f, 1f } select (r * (MathF.Abs(f) == 1f ? 0.8f : 1f), u, f);
+                    var roof = from r in new[] { -0.6f, 0.6f } from f in new[] { -0.5f, 0.1f } select (r, Height, f);
+                    foreach (var (r, u, f) in corners.Concat(roof))
                     {
                         var p = See(k, r * Width * 0.5f, u, f * Length * 0.5f, aspect);
                         if (MathF.Abs(p.x) > widest) { widest = MathF.Abs(p.x); where = $"{k.Turn / Degree:F0}° / {k.Pitch / Degree:F0}° / {aspect}"; }
                         highest = MathF.Max(highest, p.y); lowest = MathF.Min(lowest, p.y);
                     }
                 }
-        check("garage: the car fits into the picture from every side", widest < 1f && highest < 0.83f && lowest > -0.3f,
+        check($"garage: the {name} fits into the picture from every side", widest < 1f && highest < 0.83f && lowest > -0.25f,
             $"up to {widest * 100:F0} % of the width ({where}), {(1 - highest) * 50:F0} to {(1 - lowest) * 50:F0} % down the screen, from {nearest:F0} to {farthest:F0} m away");
     }
 

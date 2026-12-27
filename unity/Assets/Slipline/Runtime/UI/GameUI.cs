@@ -200,7 +200,7 @@ namespace Slipline
             Title(garage, "GARAGE", CloseGarage);
 
             // with a single car there is nothing to browse, compare or unlock: just the car and its paints
-            float compare = SeveralCars ? 98f : 0f, locked = SeveralCars ? 18f : 0f;
+            float compare = SeveralCars ? 12f : 0f, locked = Array.Exists(CarCatalog.All, c => c.unlockScore > 0) ? 18f : 0f;
             var panel = UIKit.Image(garage, "Panel", UIKit.Panel, UIKit.Rounded);
             panel.pixelsPerUnitMultiplier = 0.85f;
             float high = 256f + compare + locked;
@@ -219,22 +219,24 @@ namespace Slipline
             carInfo = UIKit.Label(p, "", 12, UIKit.Accent, TextAnchor.MiddleCenter);
             UIKit.Row(carInfo.rectTransform, true, 44f, 18f, 70f);
             carTagline = UIKit.Label(p, "", 13, UIKit.Muted, TextAnchor.MiddleCenter, FontStyle.Italic);
-            UIKit.Row(carTagline.rectTransform, true, 72f, 20f, 16f);
+            UIKit.Row(carTagline.rectTransform, true, SeveralCars ? 63f : 72f, 20f, 16f);
 
             prev.rt.gameObject.SetActive(SeveralCars);
             next.rt.gameObject.SetActive(SeveralCars);
-            string[] stats = { "TOP SPEED", "ACCELERATION", "GRIP", "DRIFT" };
+            // four short bars side by side
+            string[] stats = { "TOP SPEED", "POWER", "GRIP", "DRIFT" };
+            var compared = UIKit.Node(p, "Stats");
+            UIKit.Row(compared, true, 90f, 24f, 16f);
             for (int i = 0; i < (SeveralCars ? stats.Length : 0); i++)
             {
-                float y = 104f + i * 24f;
-                var l = UIKit.Label(p, stats[i], 11, UIKit.Muted, TextAnchor.MiddleLeft);
-                UIKit.Place(l.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -y), new Vector2(110f, 16f));
-                var bar = UIKit.Image(p, "Bar", new Color(1f, 1f, 1f, 0.12f), UIKit.Rounded);
+                var l = UIKit.Label(compared, stats[i], 10, UIKit.Muted, TextAnchor.UpperCenter);
+                l.rectTransform.anchorMin = new Vector2(i / 4f, 0f); l.rectTransform.anchorMax = new Vector2((i + 1) / 4f, 1f);
+                l.rectTransform.offsetMin = l.rectTransform.offsetMax = Vector2.zero;
+                var bar = UIKit.Image(compared, "Bar", new Color(1f, 1f, 1f, 0.12f), UIKit.Rounded);
                 bar.pixelsPerUnitMultiplier = 8f;
                 var br = bar.rectTransform;
-                br.anchorMin = new Vector2(0f, 1f); br.anchorMax = new Vector2(1f, 1f); br.pivot = new Vector2(0f, 1f);
-                br.offsetMin = new Vector2(130f, 0f); br.offsetMax = new Vector2(-20f, 0f);
-                br.anchoredPosition = new Vector2(130f, -y - 5f); br.sizeDelta = new Vector2(-150f, 6f);
+                br.anchorMin = new Vector2(i / 4f, 0f); br.anchorMax = new Vector2((i + 1) / 4f, 0f);
+                br.offsetMin = new Vector2(8f, 2f); br.offsetMax = new Vector2(-8f, 8f);
                 var fill = UIKit.Image(br, "Fill", UIKit.Accent, UIKit.Rounded);
                 fill.pixelsPerUnitMultiplier = 8f;
                 fill.rectTransform.anchorMin = Vector2.zero; fill.rectTransform.anchorMax = new Vector2(0.5f, 1f);
@@ -243,13 +245,13 @@ namespace Slipline
             }
 
             paintName = UIKit.Label(p, "", 12, UIKit.Muted, TextAnchor.MiddleCenter);
-            UIKit.Row(paintName.rectTransform, true, 108f + compare, 18f, 16f);
+            UIKit.Row(paintName.rectTransform, true, 108f + compare, 18f, 16f); // 120 with several cars
             swatchRow = UIKit.Node(p, "Swatches");
             UIKit.Row(swatchRow, true, 130f + compare, 44f, 16f);
 
             lockLabel = UIKit.Label(p, "", 12, UIKit.Muted, TextAnchor.MiddleCenter);
             UIKit.Row(lockLabel.rectTransform, false, 78f, 18f, 16f);
-            selectBtn = UIKit.Primary(p, SeveralCars ? "Select" : "Done", 20, CloseGarage);
+            selectBtn = UIKit.Primary(p, "Done", 20, CloseGarage); // the car on show is the one to drive
             UIKit.Row(selectBtn.rt, false, 14f, 58f, 16f);
         }
 
@@ -291,7 +293,7 @@ namespace Slipline
             carInfo.text = e.category.ToUpperInvariant() + "  \u00b7  " + e.drivetrain;
             carTagline.text = e.tagline;
 
-            // stats, relative to the rest of the garage
+            // stats, compared with the best in the garage
             if (SeveralCars) ShowStats(e);
 
             // paint swatches
@@ -320,23 +322,22 @@ namespace Slipline
 
             bool unlocked = SaveSystem.IsUnlocked(e);
             selectBtn.button.interactable = unlocked;
-            selectBtn.label.text = unlocked ? (SaveSystem.Data.car == e.id ? "Selected" : "Select") : "Locked";
+            selectBtn.label.text = unlocked ? "Done" : "Locked";
             lockLabel.text = unlocked ? "" : "Score " + UIKit.Score(e.unlockScore) + " in one run to unlock  ·  your best " + UIKit.Score(SaveSystem.Records.Best);
         }
 
         void ShowStats(CarEntry e)
         {
-            float[] vals = new float[4], lo = { float.MaxValue, float.MaxValue, float.MaxValue, float.MaxValue }, hi = new float[4];
+            float[] vals = Stats(e), best = new float[vals.Length];
             foreach (var c in CarCatalog.All)
             {
                 var v = Stats(c);
-                for (int i = 0; i < 4; i++) { lo[i] = Mathf.Min(lo[i], v[i]); hi[i] = Mathf.Max(hi[i], v[i]); }
+                for (int i = 0; i < v.Length; i++) best[i] = Mathf.Max(best[i], v[i]);
             }
-            vals = Stats(e);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < vals.Length; i++)
             {
-                float t = hi[i] > lo[i] ? (vals[i] - lo[i]) / (hi[i] - lo[i]) : 0.5f;
-                statFills[i].rectTransform.anchorMax = new Vector2(Mathf.Lerp(0.25f, 1f, t), 1f);
+                // 90% of the best car's value fills 77% of the bar, or small differences could not be seen
+                statFills[i].rectTransform.anchorMax = new Vector2(Mathf.Pow(vals[i] / best[i], 2.5f), 1f);
                 statFills[i].rectTransform.offsetMax = Vector2.zero;
             }
         }
@@ -393,7 +394,8 @@ namespace Slipline
             help.lineSpacing = 1.1f;
             UIKit.Row(help.rectTransform, true, y + 8f, 90f, 24f);
 
-            var notes = UIKit.Label(settings, gm.MapNotes + "\n" + EngineProfile.Default.credits + "\n" + MusicPlayer.Credits, 10, UIKit.Muted, TextAnchor.LowerCenter, FontStyle.Normal);
+            string credits = string.Join("\n", Array.ConvertAll(EngineProfile.All, x => x.engine.credits));
+            var notes = UIKit.Label(settings, gm.MapNotes + "\n" + credits + "\n" + MusicPlayer.Credits, 10, UIKit.Muted, TextAnchor.LowerCenter, FontStyle.Normal);
             UIKit.Row(notes.rectTransform, false, 10f, 58f, 24f);
         }
 

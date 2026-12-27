@@ -22,12 +22,17 @@ static class SoundTests
 
     public static void Run(VehicleParams p, Action<string, bool, string> check)
     {
-        var bank = Bank(EngineProfile.Default.sounds);
-        Recordings(bank, check);
-        Revs(bank, check);
-        Gearbox(p, check);
-        Exhaust(p, bank, check);
-        Quiet(p, check);
+        foreach (var (id, engine) in EngineProfile.All)
+        {
+            var car = Car.All.First(c => c.id == id);
+            void Check(string name, bool ok, string detail) => check(car.name + ": " + name, ok, detail);
+            var bank = Bank(engine.sounds);
+            Recordings(bank, engine, Check);
+            Revs(bank, engine, Check);
+            Gearbox(car.handling, engine, Check);
+            if (engine.pops > 0f) Exhaust(p, engine, bank, Check);
+            Quiet(p, engine, Check);
+        }
         Tyres(p, check);
         Generated(check);
     }
@@ -63,11 +68,11 @@ static class SoundTests
         return row.Select(v => (v - mean) / size).ToArray();
     }
 
-    static void Recordings(SoundBank bank, Action<string, bool, string> check)
+    static void Recordings(SoundBank bank, EngineProfile engine, Action<string, bool, string> check)
     {
-        var loops = bank.All("load ").Concat(bank.All("lift ")).Append(bank["spool"]).ToArray();
+        var loops = bank.All("load ").Concat(bank.All("lift ")).Concat(bank.All("spool")).ToArray();
         var broken = bank.clips.Where(c => !Sane(c.samples, 1f)).Concat(loops.Where(c => !Seamless(c.samples))).Select(c => c.name).ToList();
-        Check("recordings are in range and loop without a seam", broken.Count == 0 && loops.Length > 10, $"{bank.clips.Count} clips, {bank.clips.Sum(c => c.seconds):F0} s {string.Join(", ", broken)}");
+        Check("recordings are in range and loop without a seam", broken.Count == 0 && loops.Length > 10 && bank.All("spool").Length == (engine.turbo > 0f ? 1 : 0), $"{bank.clips.Count} clips, {bank.clips.Sum(c => c.seconds):F0} s {string.Join(", ", broken)}");
 
         // loops of neighbouring speeds have to begin at the same crank angle, or fading between them would sound like two engines
         string log = ""; bool ok = true;
@@ -84,6 +89,7 @@ static class SoundTests
         }
         Check("engine loops turn in step", ok, "alike" + log);
 
+        if (engine.pops <= 0f) return;
         // a bang hits at once, and then dies away; a crackle is over sooner
         float Hit(SoundBank.Clip c) { float top = Peak(c.samples); return Array.FindIndex(c.samples, v => MathF.Abs(v) > 0.7f * top) * 1000f / c.rate; }
         var shots = new[] { "pop ", "bang ", "shift ", "blowoff ", "flutter " }.ToDictionary(k => k, k => bank.All(k));
@@ -148,6 +154,7 @@ static class SoundTests
                     if (pos < c.samples.Length - 1) shots[s] = (play, pos); else shots.RemoveAt(s);
                 }
                 engine.Add(e); exhaust.Add(x);
+                if (voices.turbo < 0) { turbo.Add(0f); continue; }
                 turboVol += (voices.turboVol - turboVol) * k * 0.5f;
                 var t = voices.clips[voices.turbo];
                 turbo.Add(Read(t, turboAt) * turboVol);
@@ -157,17 +164,17 @@ static class SoundTests
     }
 
     /// <summary>One slow sweep through the revs: no speed may stand out, and nothing may jump where one loop takes over from the next.</summary>
-    static void Revs(SoundBank bank, Action<string, bool, string> check)
+    static void Revs(SoundBank bank, EngineProfile engine, Action<string, bool, string> check)
     {
         string log = ""; bool ok = true;
         foreach (float open in new[] { 1f, 0f })
         {
             var v = new CarVoices(bank);
-            var m = new CarSoundModel { open = open, engineVol = 1f, rpm = 1400f };
+            var m = new CarSoundModel(engine) { open = open, engineVol = 1f, rpm = 1400f };
             v.Update(m);
             var mix = new Mixer(v);
             const float seconds = 6f;
-            for (float t = 0f; t < seconds; t += Dt) { m.rpm = 1400f * MathF.Pow(6750f / 1400f, t / seconds); v.Update(m); mix.Play(Dt, 0f); }
+            for (float t = 0f; t < seconds; t += Dt) { m.rpm = 1400f * MathF.Pow((engine.redlineRpm - 50f) / 1400f, t / seconds); v.Update(m); mix.Play(Dt, 0f); }
             var level = new List<float>();
             int w = Rate / 5;
             for (int i = w; i + w <= mix.engine.Count; i += w / 2) level.Add(Db(Rms(mix.engine.GetRange(i, w).ToArray())));
@@ -179,9 +186,9 @@ static class SoundTests
     }
 
     /// <summary>Gearbox: the revs climb with the speed and shift up, inside the engine's range; the turbo blows off on shifts.</summary>
-    static void Gearbox(VehicleParams p, Action<string, bool, string> check)
+    static void Gearbox(VehicleParams p, EngineProfile engine, Action<string, bool, string> check)
     {
-        var m = new CarSoundModel();
+        var m = new CarSoundModel(engine);
         var car = new DriftVehicleSim(p);
         var ses = new DriveSession(car, TestCourse.Create());
         ses.Respawn(5f, 0f);
@@ -197,14 +204,14 @@ static class SoundTests
             if (m.gear > last) shifts++;
             last = m.gear; max = MathF.Max(max, m.rpm);
         }
-        check("engine revs and shifts within its range", shifts >= 2 && max <= m.engine.redlineRpm + 1f && blowOffs >= 1 && bursts == shifts,
-            $"{shifts} shifts, each with a burst, up to {max:F0} rpm, {blowOffs} blow-offs");
+        check("engine revs and shifts within its range", shifts >= 2 && max <= m.engine.redlineRpm + 1f && (engine.turbo > 0f ? blowOffs >= 1 : blowOffs == 0) && bursts == (engine.pops > 0f ? shifts : 0),
+            $"{shifts} shifts, {bursts} of them with a burst, up to {max:F0} rpm, {blowOffs} blow-offs");
     }
 
     /// <summary>A robot's drive through the town, 60 pictures a second.</summary>
-    static void Drive(VehicleParams p, float seconds, Action<float, CarSoundModel, DriftVehicleSim> each)
+    static void Drive(VehicleParams p, EngineProfile engine, float seconds, Action<float, CarSoundModel, DriftVehicleSim> each)
     {
-        var m = new CarSoundModel();
+        var m = new CarSoundModel(engine);
         var car = new DriftVehicleSim(p);
         var ses = new DriveSession(car, TownTests.Road().Drive());
         ses.Respawn(5f, 0f);
@@ -221,7 +228,7 @@ static class SoundTests
     /// Pops and bangs on a drive: when they come, how close together, and whether they stand out. The yardstick is a
     /// recording of a real twin-turbo V6 off the throttle: 25 a second, half of them within 31 ms, spread over 17 dB.
     /// </summary>
-    static void Exhaust(VehicleParams p, SoundBank bank, Action<string, bool, string> check)
+    static void Exhaust(VehicleParams p, EngineProfile engine, SoundBank bank, Action<string, bool, string> check)
     {
         const float seconds = 120f;
         int lifts = 0, silent = 0, ups = 0, wrong = 0, last = 1; bool was = false;
@@ -229,7 +236,7 @@ static class SoundTests
         var count = new int[5];
         var times = new List<float>(); var loud = new List<float>(); var wait = new List<float>();
         CarVoices v = new CarVoices(bank); Mixer mix = null;
-        Drive(p, seconds, (t, m, car) =>
+        Drive(p, engine, seconds, (t, m, car) =>
         {
             if (m.lifting && !was) { if (!banged) silent++; lifts++; liftAt = t; banged = m.rpm < 0.45f * m.engine.redlineRpm; }
             was = m.lifting;
@@ -261,17 +268,17 @@ static class SoundTests
         // loudness in slices of 40 ms: the engine runs on, and the bangs have to tower above it
         var slices = Enumerable.Range(1, mix.engine.Count / (Rate / 25) - 2).Select(i => (engine: Rms(mix.engine.GetRange(i * Rate / 25, Rate / 25).ToArray()),
             exhaust: Rms(mix.exhaust.GetRange(i * Rate / 25, Rate / 25).ToArray()), turbo: Rms(mix.turbo.GetRange(i * Rate / 25, Rate / 25).ToArray()))).Skip(50).ToList();
-        float engine = Db(slices.Select(s => s.engine).OrderBy(x => x).ElementAt(slices.Count / 2)), bangs = Db(slices.Select(s => s.exhaust).OrderBy(x => x).ElementAt(slices.Count * 98 / 100));
+        float running = Db(slices.Select(s => s.engine).OrderBy(x => x).ElementAt(slices.Count / 2)), bangs = Db(slices.Select(s => s.exhaust).OrderBy(x => x).ElementAt(slices.Count * 98 / 100));
         float whistle = Db(slices.Max(s => s.turbo));
-        check("bangs tower above the engine, the turbo stays below it", bangs - engine > 6f && bangs - engine < 16f && whistle < engine - 3f && whistle > engine - 22f, $"engine {engine:F1} dB, bangs {bangs:F1} dB, turbo at most {whistle:F1} dB");
+        check("bangs tower above the engine, the turbo stays below it", bangs - running > 6f && bangs - running < 16f && whistle < running - 3f && whistle > running - 22f, $"engine {running:F1} dB, bangs {bangs:F1} dB, turbo at most {whistle:F1} dB");
     }
 
     /// <summary>No pops without a reason: standing, after a crash, on a straight road, in a held slide.</summary>
-    static void Quiet(VehicleParams p, Action<string, bool, string> check)
+    static void Quiet(VehicleParams p, EngineProfile engine, Action<string, bool, string> check)
     {
         int heard = 0;
         var car = new DriftVehicleSim(p) { speed = 25f };
-        var m = new CarSoundModel();
+        var m = new CarSoundModel(engine);
         void Go(float seconds, float throttle, bool active, bool count)
         {
             for (int i = 0; i < seconds / Dt; i++) { m.Update(Dt, car, throttle, false, active); if (count) heard += m.shots.Count; }
@@ -319,12 +326,16 @@ static class SoundTests
 
     // ---- to listen to ----
 
-    /// <summary>24 s of driving, then the effects in a row.</summary>
-    public static void Preview(VehicleParams p, string path)
+    /// <summary>24 s of driving in each car, then the effects in a row.</summary>
+    public static void Preview(string path)
     {
-        var v = new CarVoices(Bank(EngineProfile.Default.sounds)); Mixer mix = null;
-        Drive(p, 24f, (t, m, car) => { v.Update(m); mix ??= new Mixer(v); mix.Play(Dt * 2, m.turboPitch); });
-        var sound = mix.engine.Select((e, i) => Ceiling(e + mix.exhaust[i] + mix.turbo[i])).ToList();
+        var sound = new List<float>();
+        foreach (var (id, engine) in EngineProfile.All)
+        {
+            var v = new CarVoices(Bank(engine.sounds)); Mixer mix = null;
+            Drive(Car.All.First(c => c.id == id).handling, engine, 24f, (t, m, car) => { v.Update(m); mix ??= new Mixer(v); mix.Play(Dt * 2, m.turboPitch); });
+            sound.AddRange(mix.engine.Select((e, i) => Ceiling(e + mix.exhaust[i] + mix.turbo[i])));
+        }
         void Add(string name, float gain, float pitch = 1f, float gap = 0.25f)
         {
             var b = Effects.First(x => x.name == name).make();

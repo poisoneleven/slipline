@@ -2,7 +2,7 @@
  * Exports the garage of the Unity game: its catalogue (names, paints, handling) and, for cars from the web game,
  * their models as binary glTF (.glb). Run with `npm run export-cars` (Vite + headless Chromium).
  *
- * The garage holds the hand-made car only (its model comes from tools/build-car). To bring a car of the web
+ * The garage holds the hand-made cars only (their models come from tools/build-car). To bring a car of the web
  * game back, add it to GARAGE, e.g. `...CARS.filter(c => c.id === 'kaze-s')`.
  *
  * The web model is built in its own frame (x forward, y up, z right). glTF faces +Z with +Y up, so the

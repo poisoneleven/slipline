@@ -12,20 +12,39 @@ namespace Slipline.Core
         /// <summary>Who made them; has to be shown in the game.</summary>
         public string credits;
         public float idleRpm = 850f, redlineRpm = 7400f;
-        /// <summary>0..1: how loud the turbo is: whistle, blow-off, flutter when the driver lifts.</summary>
+        /// <summary>Seconds without pull on an upshift.</summary>
+        public float shiftTime = 0.09f;
+        /// <summary>0..1: how loud the turbo is: whistle, blow-off, flutter when the driver lifts (0: the engine has none).</summary>
         public float turbo;
         /// <summary>0..1: how much the exhaust pops when the driver lifts and bangs on upshifts (0: never).</summary>
         public float pops;
 
         // Audi A4 B5: tuned twin-turbo V6, with bigger turbos and a map that pops and bangs
-        public static readonly EngineProfile Default = new EngineProfile
+        static readonly EngineProfile Audi = new EngineProfile
         {
             name = "Tuned twin-turbo V6", sounds = "biturbo-v6",
             credits = "Sounds made from recordings by RAUDI TT Racing (Audi RS4) and nick7100 (blow-off valve), CC BY 3.0, changed",
             idleRpm = 780, redlineRpm = 6800, turbo = 1f, pops = 1f,
         };
 
-        /// <summary>The engine of a car in the garage. So far there is one.</summary>
-        public static EngineProfile For(string carId) => Default;
+        // Opel Zafira B 1.6: a family car's sixteen-valve four with 115 hp and five gears changed by hand: no turbo, no pops
+        static readonly EngineProfile Opel = new EngineProfile
+        {
+            name = "1.6 litre four-cylinder", sounds = "opel-16v",
+            credits = "Opel engine made from recordings of an Opel Astra 1.6 16V by qubodup, CC BY 3.0 and 4.0, changed",
+            idleRpm = 780, redlineRpm = 6500, shiftTime = 0.24f,
+        };
+
+        /// <summary>Every engine: the car it is in, and the engine.</summary>
+        public static readonly (string car, EngineProfile engine)[] All = { ("osprey-95", Audi), ("zafira-b", Opel) };
+
+        public static EngineProfile Default => Audi;
+
+        /// <summary>The engine of a car in the garage.</summary>
+        public static EngineProfile For(string carId)
+        {
+            foreach (var (car, engine) in All) if (car == carId) return engine;
+            return Default;
+        }
     }
 }

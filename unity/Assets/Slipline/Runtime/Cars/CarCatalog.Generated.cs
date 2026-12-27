@@ -28,6 +28,23 @@ namespace Slipline
                     new CarPaint("Midnight Black", new Color32(17, 18, 22, 255), 0.1f, 0.92f),
                 },
             },
+            new CarEntry
+            {
+                id = "zafira-b", displayName = "OPEL ZAFIRA B", category = "German Family Van",
+                tagline = "School run by day, drift van by night.", unlockScore = 0, drivetrain = "FWD",
+                wheelRadius = 0.316f, length = 4.467f, width = 1.801f, height = 1.645f,
+                caliper = new Color32(74, 76, 80, 255), exhaust = new Vector3(0f, 0f, 0f),
+                physics = new VehicleParams { mass = 1503f, inertia = 1823.87246f, cgToFront = 1.24338f, cgToRear = 1.45962f, engineForce = 8134.236f, topSpeed = 29f, frontDrive = 1f, grip = 1.6f, rearGripBias = 0.84f, maxSteer = 0.55f },
+                paints = new[]
+                {
+                    new CarPaint("Star Silver", new Color32(180, 184, 188, 255), 0.6f, 0.72f),
+                    new CarPaint("Ultra Blue", new Color32(28, 63, 150, 255), 0.6f, 0.74f),
+                    new CarPaint("Magma Red", new Color32(179, 16, 28, 255), 0.15f, 0.78f),
+                    new CarPaint("Casablanca White", new Color32(236, 234, 226, 255), 0.05f, 0.78f),
+                    new CarPaint("Metro Grey", new Color32(111, 106, 98, 255), 0.6f, 0.7f),
+                    new CarPaint("Sapphire Black", new Color32(18, 19, 23, 255), 0.15f, 0.9f),
+                },
+            },
         };
     }
 }

@@ -24,7 +24,7 @@ namespace Slipline.Core
         /// <summary>Half the height of the picture of the whole car, as an angle, and its tangent.</summary>
         public const float HalfHeight = 18f * Degree, Up = 0.32492f;
         /// <summary>The middle of the car (m above the floor) stands here in the picture: the panel is below it.</summary>
-        public const float Middle = 0.62f, MiddleAt = 0.24f;
+        public const float Middle = 0.62f, MiddleAt = 0.27f;
 
         const float Degree = MathF.PI / 180f;
         const float StartTurn = 35f * Degree, StartPitch = 9f * Degree, Lowest = 2f * Degree, Highest = 75f * Degree;
