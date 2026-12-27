@@ -152,7 +152,7 @@ if __name__ == "__main__":
     side_ = lambda P, w: where((P[:, 1] > 0.55) & (P[:, 2] < 0.84), band(P, w))
     cuts["bF"] = lambda P: side_(P, 0)
     cuts["bR"] = lambda P: side_(P, 1)
-    bowl = lambda P: where(P[:, 1] > 0.6, np.min([np.hypot(P[:, 0] - x, P[:, 2] - z) for x, z in BOWLS], 0) - 0.066)
+    bowl = lambda P: where(P[:, 1] > 0.6, np.min([np.hypot(P[:, 0] - x, P[:, 2] - z) for x, z in BOWLS], 0) - 0.072)
     cuts["bowl"] = bowl
     for k, o in PANES.items():
         cuts["g" + k] = lambda P, o=o: where(at(P), sdf(XZ(P), o))
@@ -164,7 +164,7 @@ if __name__ == "__main__":
     take("paint", body, V, T, ~(I["dlo"] | I["ws"] | I["rs"] | I["bF"] | I["bR"] | I["bowl"]))
     take("paintF", body, V, T, I["bF"])
     take("paintR", body, V, T, I["bR"])
-    take("bowls", body, V, T, I["bowl"], 0.0002, 0.02, 9.0)
+    take("bowls", body, V, T, I["bowl"], 0.00015, 0.022, 8.0)
     take("frame", body, V, T, I["dlo"] & ~glass)
     for k in PANES:
         take("glass" + k, body, V, T, I["g" + k])

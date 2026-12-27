@@ -31,12 +31,12 @@ def keel(y, z):  # the tailgate comes to a soft point in the middle
 def dent(x, y, z):  # bowls behind the door handles
     r = 0
     for c, zc in BOWLS:
-        q = np.clip(1 - ((x - c) ** 2 + (z - zc) ** 2) / 0.064**2, 0, 1)
-        r = r + 0.018 * q
+        q = np.clip(1 - ((x - c) ** 2 + (z - zc) ** 2) / 0.071**2, 0, 1)
+        r = r + 0.0235 * q**1.7  # the rim is soft
     return r * (y > 0.6)
 
 
-BOWLS = ((-1.268, 0.858), (-2.291, 0.913))
+BOWLS = ((-1.271, 0.857), (-2.303, 0.912))
 # hollow around the rear number plate, from the bright bar down; corners (y, z)
 HOLLOW = np.array([(0.392, 0.860), (0.345, 0.594), (-0.345, 0.594), (-0.392, 0.860)])
 
