@@ -177,14 +177,15 @@ Updated with every milestone. Newest first within each section.
 - Trees beside the lap keep their crowns out of the camera's way (`yards.real_trees`): with the smallest change that is enough they
   step back, are slimmer, or stand above or below the camera. Without that it was turned aside for 31 % of a wild lap, now 23 %
   (22 % with the made-up trees before).
-- **Open:** the owner reports less than 60 FPS on an iPhone 16 Pro Max (26 Dec 2026, no number yet). Not measured: memory, and how the
-  walls feel in the hand.
+- **Known and accepted:** less than 60 FPS in Safari on the owner's iPhone 16 Pro Max (no number yet; 60 on a Samsung Galaxy). The owner
+  decided on 27 Dec 2026 to keep the full quality: no lighter car, no lower resolution, no cheaper shadows for Safari's sake.
+- Not measured: memory, and how the walls feel in the hand.
 
 ## The map "Test" (26 Dec 2026)
 
 - Play leads to the choice of map again: the town, or a plain, flat surface without a road, an edge or anything standing on it.
-- There is nothing to crash into, so a run lasts until the player leaves through the pause menu. It is always free driving,
-  whichever mode is chosen for the town, points only count for the display, and nothing is saved as a record.
+- There is nothing to crash into, so a run lasts until the player leaves through the pause menu. It is always free driving:
+  points only count for the display, and nothing is saved as a record.
 - For the rules it is a road wider than anybody can drive (`TrackPath.Plane`). `CoreTests` drives on it for a quarter of an hour:
   the car moves exactly as it does without any map.
 - The ground is one mesh that moves along with the car in steps of its pattern (`Runtime/Look/FlatGround.cs`,
