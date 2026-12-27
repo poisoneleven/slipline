@@ -6,6 +6,7 @@
 //   test              the flat map: somebody steers, first to the right and then to the left, and leaves through the pause menu
 //   screens           garage (the car has to stand still and to follow a finger), settings, records, choice of map, countdown,
 //                     pause, a crash and the results
+//   cars              the garage's other cars: shown from all sides, behind the menu and driven on both maps
 //   menu              every scene behind the main menu
 //   tour:<metre>:<n>  n places along the lap, 400 m apart, with the test driver at the wheel
 //   speed             no pictures: how long the game's own code takes per frame (the rest is the graphics card's work)
@@ -155,6 +156,20 @@ try {
     await open("play", 5); await look("maps"); await tap(65, 37, 5); await play(0, 9); await look("countdown");
     await drawn(20); await tap(40, 37, 5); await look("pause"); await tap(220, 470, 3);
     for (let i = 0; i < 9; i++) { await drawn(8); await look("unsteered-" + i); } // nobody steers: into the first wall
+  } else if (what === "cars") {
+    await open("garage", 12); let shown = await look("car-0");
+    for (let i = 1; i <= +(from || 1); i++) {
+      await tap(385, 680, 14); const now = await look("car-" + i); // the arrow to the next car
+      if (!moved(shown, now)) errors.push(`car ${i} does not appear in the garage`);
+      shown = now;
+      await swipe([[100, 420, 220, 420]]); await look(`car-${i}-side`); await swipe([[100, 420, 220, 420]]); await look(`car-${i}-back`);
+      await swipe([[220, 300, 220, 470]]); await look(`car-${i}-above`); await swipe([[220, 470, 220, 300]]);
+      await swipe([[190, 380, 90, 380], [250, 380, 350, 380]]); await look(`car-${i}-near`);
+    }
+    await tap(142, 822, 6); await look("car-paint"); await tap(220, 894, 14); await look("menu-car");
+    await play(0, 40); // 3, 2, 1
+    await look("run-car"); await steer(300, 20, "run-car-right"); await steer(140, 20, "run-car-left"); await tap(40, 37, 5); await tap(220, 593, 14);
+    await play(1, 40); await steer(340, 30, "test-car-right"); await steer(100, 40, "test-car-left");
   } else if (what === "menu") {
     for (let i = 0; i < 7; i++) { await tell("ShowScene", i); await drawn(12); await look("scene-" + i); await drawn(9); await look("scene-" + i + "b"); }
   } else if (what === "speed") {
