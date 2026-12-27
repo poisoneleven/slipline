@@ -11,9 +11,11 @@ const d = fs.readFileSync(S + 's_path.txt', 'utf8');
 const k = 3.2, tx = 512 - k * 126.5, ty = 512 - k * 106.75;
 // the slip line: a long thin blade from the lower left to the upper right, rising like the one in the title
 const blade = (w) => `M-60 ${742} Q 470 ${612 - w * 0.55} 1090 ${300} Q 520 ${612 + w} -60 ${742} Z`;
+const dark = { s: ['#FF8A6E', '#EC5A5D', '#D5304E'], line: '#FFFFFF', size: 1 };
 const looks = {
-  dark: { s: ['#FF8A6E', '#EC5A5D', '#D5304E'], line: '#FFFFFF' },
-  coral: { s: ['#FFFFFF', '#FFFFFF', '#FFE9E4'], line: '#3A1233' },
+  dark,
+  'dark-android': { ...dark, size: 0.84 }, // Android cuts icons into circles: the sign stays inside
+  coral: { s: ['#FFFFFF', '#FFFFFF', '#FFE9E4'], line: '#3A1233', size: 1 },
 };
 const svg = (c) => `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 <defs>
@@ -22,9 +24,10 @@ const svg = (c) => `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height=
 <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><rect width="1024" height="1024" fill="#fff"/><path d="${blade(34)}" fill="#000" stroke="#000" stroke-width="30"/></mask>
 <filter id="sh" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="22"/></filter>
 </defs>
+<g transform="translate(512 512) scale(${c.size}) translate(-512 -512)">
 <g mask="url(#cut)"><g transform="translate(${tx} ${ty + 26}) scale(${k})" filter="url(#sh)" opacity=".42"><path d="${d}" fill="#12061C"/></g>
 <g transform="translate(${tx} ${ty}) scale(${k})"><path d="${d}" fill="url(#s)"/></g></g>
-<path d="${blade(20)}" fill="url(#ln)"/>
+<path d="${blade(20)}" fill="url(#ln)"/></g>
 </svg>`;
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1024, height: 1024 }, deviceScaleFactor: 1 });

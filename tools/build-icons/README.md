@@ -22,3 +22,7 @@ PYTHON=<python with bpy, scipy, pillow> CAR_PYTHON=<python for the car models> b
 ```
 
 `build.sh 128 4` makes a quick small test. A full run takes about 15 minutes on four cores.
+
+The game uses icon 5. `use.py icon-5-s-dark` puts an icon from `branding/icon-options/` into the game, in every
+place and size: the web page (iPhone, Android, browser tab), the iPhone app projects and the Three.js page.
+`icon-5-s-dark-android.png` has more room around the sign, because Android cuts icons into circles.

@@ -6,8 +6,10 @@ from PIL import Image
 
 O = os.path.join(os.path.dirname(os.path.abspath(__file__)), "work", "out", "")
 rgb = lambda h: np.array([int(h[i : i + 2], 16) for i in (1, 3, 5)], float)
+dark = ["#38264F", "#1C1233", "#4A1A34"]
 looks = {
-    "dark": (["#38264F", "#1C1233", "#4A1A34"], "#C23B5C", "icon-5-s-dark"),
+    "dark": (dark, "#C23B5C", "icon-5-s-dark"),
+    "dark-android": (dark, "#C23B5C", "icon-5-s-dark-android"),
     "coral": (["#FF8468", "#EC5058", "#C92B4E"], "#FFB08E", "icon-6-s-coral"),
 }
 y, x = (np.mgrid[0:1024, 0:1024] + 0.5) / 1024

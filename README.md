@@ -14,8 +14,8 @@ hug the edges for bonus points, and don't leave the tarmac.
 > `dotnet run -c Release --project unity/CoreTests`. This Three.js version stays live until the Unity one
 > reaches parity.
 >
-> App icon: `branding/slipline-icon-source.png` (square crops in `branding/`, `public/`, the iOS asset
-> catalog and `unity/Assets/Slipline/Branding/`).
+> App icon: `branding/icon-options/icon-5-s-dark.png`, put in every place and size by
+> `tools/build-icons/use.py`. The first icon was `branding/slipline-icon-source.png`.
 
 ## Develop from an iPhone (no computer needed)
 

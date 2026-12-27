@@ -70,7 +70,7 @@ namespace Slipline.EditorTools
             // WebGL preview build (served by GitHub Pages, which cannot send compressed-file headers)
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
             PlayerSettings.WebGL.decompressionFallback = false;
-            // app icon (branding/slipline-icon-source.png, cropped square; iOS applies its own corner mask)
+            // app icon (chosen with tools/build-icons/use.py; iOS applies its own corner mask)
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "/Branding/AppIcon.png");
             if (icon != null) PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
             else Debug.LogWarning("Slipline: Branding/AppIcon.png not found; app icon not set.");

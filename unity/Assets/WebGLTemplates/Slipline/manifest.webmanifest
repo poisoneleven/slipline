@@ -9,7 +9,8 @@
   "background_color": "#231a40",
   "theme_color": "#231a40",
   "icons": [
-    { "src": "TemplateData/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "TemplateData/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+    { "src": "TemplateData/icon.png?v=706cda82", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "TemplateData/icon-android.png?v=36c34595", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "TemplateData/apple-touch-icon.png?v=3acf94a1", "sizes": "180x180", "type": "image/png" }
   ]
 }
