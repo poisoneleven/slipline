@@ -102,9 +102,9 @@ def build(K, PT):
 
         return at
 
-    w = lettering(K, "ZAFIRA", on_bar(0.5270), 0.0195, gap=0.24, wide=1.02)
+    w = lettering(K, "ZAFIRA", on_bar(0.5270), 0.0195, gap=0.24, wide=1.02, mat="Silver")
     print("name %.3f m wide" % w)
-    lettering(K, "1.6", on_bar(-0.4600), 0.0195, gap=0.18, wide=0.95)
+    lettering(K, "1.6", on_bar(-0.4600), 0.0195, gap=0.18, wide=0.95, mat="Silver")
     # the maker's sign above it
     zc = 0.9770
     c = np.array([float(xb(F, 0.0, zc)), 0, zc])

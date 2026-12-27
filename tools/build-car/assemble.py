@@ -86,6 +86,8 @@ print(
 sc = np.array([a.width / res, a.height / res])
 newP = []
 edge = []
+outer = getattr(SHL, "panel", lambda parts, k: parts[k])
+noround = getattr(SHL, "noround", SHL.noedge)
 for i, (V, T, N, uv, mir) in enumerate(P):
     vm, ix, u = a[i]
     vm = np.asarray(vm).astype(int)
@@ -93,7 +95,7 @@ for i, (V, T, N, uv, mir) in enumerate(P):
     u = np.asarray(u) * sc
     newP.append((V[vm], ix, N[vm], u, mir))
     if i < np_:
-        G, T2, M_, R = rounds(PT[SHL.PANELS[i]], SHL.noedge)
+        G, T2, M_, R = rounds(outer(PT, SHL.PANELS[i]), noround)
         m = len(R)
         ua = u[ix[R[:, 0], R[:, 1]]]
         ub = u[ix[R[:, 0], (R[:, 1] + 1) % 3]]
@@ -117,7 +119,7 @@ for w, (x, y) in AXLE.items():
         for m, (V, T, N, uv) in WH[k].merged().items():
             for s in (1, -1):
                 c = np.array([x, s * y, ZW])
-                addocc(V * [1, s, 1] + c, T, None if k == "cal" + w else c)
+                addocc(V * ([1, s, 1] if k == "cal" + w else [s, s, 1]) + c, T, None if k == "cal" + w else c)
 n = 0
 OV = []
 OT = []
@@ -320,6 +322,7 @@ PLAIN = dict(
     Rim=((0.584, 0.604, 0.644), 1.0, 0.26),
     Disc=((0.205, 0.216, 0.235), 0.85, 0.42),
     Caliper=((0.50, 0.016, 0.012), 0.15, 0.32),
+    Silver=((0.52, 0.53, 0.55), 0.35, 0.33),  # silver paint, as on wheel covers
 )
 FIELD = 4  # pixels: a field is larger than one, so that neighbours never mix
 SHINE = dict(Trim=0.15, Interior=0.5, Lining=0.5, Under=0.5)  # grained plastic, film and cloth: share of a plain surface's shine
@@ -379,19 +382,12 @@ g.node("Body", root, g.mesh("Body", join(bodyparts, seen)))
 print("soft shading of the parts %.1fs" % (time.time() - t0))
 
 
-def wheel(kit, s, seen):
-    return join(
-        {
-            m: (
-                to_gl(V * [1, s, 1]),
-                T if s > 0 else T[:, ::-1],
-                to_gl(N * [1, s, 1]),
-                uv if uv is None or s > 0 else uv * [-1, 1],
-            )
-            for m, (V, T, N, uv) in kit.merged().items()
-        },
-        seen,
-    )
+def wheel(kit, s, seen, turned):
+    """a wheel for the left (s = 1) or the right side: there it is the same wheel, turned round, so that signs and lettering
+    stay readable; the brake calipers are mirrored"""
+    f = np.array([s if turned else 1, s, 1])
+    flip = s < 0 and not turned
+    return join({m: (to_gl(V * f), T[:, ::-1] if flip else T, to_gl(N * f), uv) for m, (V, T, N, uv) in kit.merged().items()}, seen)
 
 
 def both(a, b):
@@ -424,8 +420,8 @@ print("and of the wheels %.1fs" % (time.time() - t0))
 for nm, s, x, y in (("WheelFL", 1, 0, TF), ("WheelFR", -1, 0, TF), ("WheelRL", 1, -WB, TR), ("WheelRR", -1, -WB, TR)):
     w = nm[5]
     pv = g.node(nm, root, None, (s * y, ZW, x + CGF))
-    g.node("Spin", pv, g.mesh(nm, wheel(SPIN[w], s, seen[w, True])))
-    g.node("Caliper", pv, g.mesh("Caliper" + nm[5:], wheel(WH["cal" + w], s, seen[w, False])))
+    g.node("Spin", pv, g.mesh(nm, wheel(SPIN[w], s, seen[w, True], True)))
+    g.node("Caliper", pv, g.mesh("Caliper" + nm[5:], wheel(WH["cal" + w], s, seen[w, False], False)))
 size = g.save(OUT)
 tri = sum(len(v[1]) for v in bodyparts.values())
 wt = sum(WH[k].count()[m] for k in ("spin", "discF", "calF") for m in WH[k].count())

@@ -1,6 +1,7 @@
 # the Zafira's outer shape as smooth implicit functions (negative = inside), built from shape.json
 # car frame everywhere in this folder: x forward from the front axle, y to the left, z up from the ground, metres
 import json, os, numpy as np
+from scipy.interpolate import PchipInterpolator
 from geo import *
 from splines import *
 
@@ -37,15 +38,15 @@ def dent(x, y, z):  # bowls behind the door handles
 
 
 BOWLS = ((-1.271, 0.857), (-2.303, 0.912))
-# hollow around the rear number plate, from the bright bar down; corners (y, z)
-HOLLOW = np.array([(0.392, 0.860), (0.345, 0.594), (-0.345, 0.594), (-0.392, 0.860)])
+# hollow around the rear number plate, from the bright bar down; outline (y, z)
+HOLLOW = rounded([(0.392, 0.860), (0.345, 0.594), (-0.345, 0.594), (-0.392, 0.860)], [0, 0.045, 0.045, 0], 8)
 
 
 def hollow(x, y, z):
     k = x < -3.2
     d = np.full(x.shape, 1.0)
     d[k] = sdf(np.stack([y[k], z[k]], 1), HOLLOW)
-    return 0.024 * (1 - ss(d, -0.050, 0.004)) * (1 - ss(z, 0.785, 0.812))  # it ends behind the bright bar
+    return 0.024 * (1 - ss(d, -0.036, 0.003)) * (1 - ss(z, 0.785, 0.812))  # it ends behind the bright bar
 
 
 def U(P, plain=False):
@@ -118,6 +119,8 @@ def flare(P):  # how far the arches stand out: from nothing at the crease to the
 
 # ---- front bumper with the grille's surround
 _S = ([-0.62, -0.40, -0.31, -0.26, -0.235, -0.129, -0.043, 0.059, 0.140, 0.157, 0.399], [0.570, 0.576, 0.600, 0.617, 0.621, 0.630, 0.642, 0.656, 0.664, 0.660, 0.546])
+_t = np.linspace(_S[0][0], _S[0][-1], 600)
+_S = _t, np.convolve(np.pad(PchipInterpolator(*_S)(_t), 20, "edge"), np.hanning(43)[1:-1] / np.hanning(43).sum(), "valid")  # without kinks
 ZB = 0.7425  # the bonnet ends here, above the grille
 
 
@@ -155,6 +158,7 @@ def fb(P):
 
 # ---- rear bumper: its back stands out behind the tailgate, which sinks into a niche with a bevelled edge
 _G = np.array([(0.0, 0.5155), (0.207, 0.5165), (0.407, 0.520), (0.470, 0.527), (0.515, 0.545), (0.540, 0.575), (0.556, 0.640), (0.577, 0.745), (0.585, 0.90)])
+_G = smooth(resample(_G, 300), 160)
 NICHE = np.concatenate([_G, (_G * [-1, 1])[::-1][:-1]])
 _XG = L["rbumpgap"][np.argsort(L["rbumpgap"][:, 2])]
 _XG = np.concatenate([[(-2.90, 0, 0.500), (-2.955, 0, 0.5375)], _XG, [(-3.180, 0, 0.775)]])
@@ -171,7 +175,7 @@ def bQ(P):
 
 def rb(P):
     x, z = P[:, 0], P[:, 2]
-    e = 0.030 * ss(x, -3.24, -3.18)  # the skin runs on beyond its edge, where it is cut off
+    e = 0.030 * np.maximum(ss(x, -3.24, -3.18), ss(P[:, 1], 0.560, 0.580))  # the skin runs on beyond its edge, where it is cut off
     f = smax(np.maximum(bQ(P), (x - np.interp(z, *_XG)) * 0.8 - e), shelf(P, 0.7655 + e, U(P, True)), 0.012 + 0.030 * ss(-x, 3.20, 3.36))
     return f - flare(P) * (x > -3.2)
 

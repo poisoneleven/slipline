@@ -151,6 +151,7 @@ def edges(p, skip):
             continue
         P = V[i]
         o = edgeframes(P, N[i], cl)
+        o[mid(P)] *= [1, 0, 1]  # both halves of the car meet there
         sk = skip(P)
         m = len(i)
         for k in range(m if cl else m - 1):

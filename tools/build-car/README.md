@@ -1,38 +1,55 @@
-# Audi A4 B5 model (id `osprey-95`)
+# The game's own car models
 
-Scripts that build the car model `osprey-95.glb`. The other six cars come from the web game's parametric
-builder (`npm run export-cars`); this one has its own shape, interior, lamps and wheels.
+Scripts that build the two cars of the Unity game. The other cars come from the web game's parametric builder
+(`npm run export-cars`); these have their own shape, cabin, lamps and wheels.
+
+| Folder | Car | Model |
+|---|---|---|
+| `audi/` | Audi A4 B5, a mid-nineties saloon | `osprey-95.glb` |
+| `zafira/` | Opel Zafira B 1.6, facelift, seven seats | `zafira-b.glb` |
 
 ```bash
-tools/build-car/build.sh          # writes osprey-95.glb and its pictures to unity/Assets/Slipline/Resources/Slipline/Cars
+tools/build-car/build.sh audi     # writes the model and its pictures to unity/Assets/Slipline/Resources/Slipline/Cars
+tools/build-car/build.sh zafira   # about 40 s on four cores
 ```
 
-**The shape** is in `shape.json`: smooth surfaces and the outlines of windows, lamps and panel gaps, in metres.
-They were fitted to published dimensions and to points measured in photographs of a mid-nineties German sedan.
-No photograph is in this folder. The rear window is the one part that differs on purpose: the real glass is bowed by
-20 cm, which looks bent from the game's high camera, so the owner wanted it straight (`rearscreen` in `surfaces.py`).
+**The shape** of a car is in its `shape.json`: smooth surfaces and the outlines of windows, lamps and panel gaps, in metres.
+They were fitted to published dimensions and to points measured in photographs (the Audi in a few, the Opel in twelve,
+whose cameras were worked out first, so that one point seen in two photographs has one place in space).
+No photograph is in this folder. The Audi's rear window is the one part that differs on purpose: the real glass is bowed by
+20 cm, which looks bent from the game's high camera, so the owner wanted it straight (`rearscreen` in `audi/surfaces.py`).
 
-**Name and badge:** the garage shows the real model name, and the maker's rings are on the grille, the boot lid and the
-wheel caps, because the owner wants them (private project). Both are trademarks: before the game is sold or put in a
-store, set `BADGES = False` in `kit.py`, build the model again, and give the car its own name in `src/cars/cars.ts`.
+**Names and badges:** the garage shows the real model names, and the makers' signs are on the cars (the Audi's rings; the
+Opel's flash on grille, tailgate, wheel covers and steering wheel, and the lettering on its tailgate), because the owner wants
+them (private project). They are trademarks: before the game is sold or put in a store, set `BADGES = False` in `kit.py`,
+take the lettering out of `zafira/rear.py`, build the models again, and give the cars their own names in `src/cars/cars.ts`.
+
+Shared scripts:
+
+| Script | Does |
+|---|---|
+| `geo.py`, `mesh.py`, `kit.py`, `onbody.py`, `splines.py` | tools: geometry, meshing, simplifying, tubes, boxes, edges, parts that lie on the body |
+| `turned.py` | tyres and other parts turned around an axis |
+| `textures.py`, `glb.py` | plate and tyre pictures; the .glb writer |
+| `assemble.py` | joins everything, bakes panel gaps and soft shading into the paint texture, writes the model and its pictures |
+| `check.py` | checks the finished file (normals, winding, texture positions) |
+
+In each car's folder:
 
 | Script | Builds |
 |---|---|
-| `raised.py`, `surfaces.py` | the outer shape as smooth functions, from `shape.json` |
-| `geo.py`, `mesh.py`, `kit.py` | tools: geometry, meshing, simplifying, tubes, boxes, edges |
+| `surfaces.py` (the Audi also `raised.py`) | the outer shape as smooth functions, from `shape.json` |
 | `cutbody.py` | the outer panels, cut along the measured lines |
 | `shell.py` | painted panels with rounded edges, wheel arches, floor |
 | `front.py`, `rear.py`, `sides.py`, `inside.py` | lamps and grille, tail and exhaust, windows and mirrors, cabin |
-| `wheel.py` | tyre, rim, brake disc, caliper |
-| `textures.py`, `glb.py` | tail lamp, plate and tyre pictures; the .glb writer |
-| `assemble.py` | joins everything, bakes panel gaps and soft shading into the paint texture, writes the model and its pictures |
-| `check.py` | checks the finished file (normals, winding, texture positions) |
+| `wheel.py` | tyre, rim or wheel cover, brake disc, caliper |
+| `car.py` | its name, wheelbase, track and wheel height; the lines drawn into the paint; the picture of the tail lamps |
 
 **What the game expects:** nodes `Body` and `WheelFL/FR/RL/RR`, each wheel with a child `Spin`; a material whose name
 starts with `Paint` (garage colours) and one that starts with `TailLight` (brighter when braking). Pictures are files of
 their own next to the model, named after it and the material (`osprey-95-Paint.png`; `-glow` at the end for its light),
 because Unity compresses only those. To open the complete car in another program, build it with the pictures inside:
-`cd work && python ../assemble.py osprey-95 car.glb 2048 embed`.
+`cd work/audi && PYTHONPATH=../../audi:../.. python ../../assemble.py car.glb 2048 embed`.
 
 **Few parts, few draw calls:** all materials without a picture (chrome, trim, lamps, rims, cabin) are one material, `Parts`,
 with three tiny tables for colour, surface (red: how much of a plain surface's shine it has, little for grained plastic;

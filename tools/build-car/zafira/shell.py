@@ -3,7 +3,7 @@ from cutbody import *
 from onbody import *
 from surfaces import _radius
 
-PANELS = ("paint", "paintF", "paintR", "bowls", "fpaint", "rpaint", "rpaintR", "rpad", "bevel", "sill")
+PANELS = ("paint", "paintF", "paintR", "bowls", "hollow", "fpaint", "rpaint", "rpaintR", "rpad", "bevel", "sill")
 
 
 def noedge(p):
@@ -13,11 +13,21 @@ def noedge(p):
     win = (y > 0.35) & (z > 0.88) & (x < -0.15) & (x > -3.12) & (np.abs(sdf(XZ(p), dlo)) < e)
     low_ = (y > 0.55) & (z < 0.845)
     crease_ = low_ & ((np.abs(band(p, 0)) < e) | (np.abs(band(p, 1)) < e))
-    bowl = (y > 0.6) & np.any([np.abs(np.hypot(x - a, z - b) - 0.066) < e for a, b in BOWLS], 0)
+    bowl = (y > 0.6) & np.any([np.abs(np.hypot(x - a, z - b) - 0.072) < e for a, b in BOWLS], 0)
+    plate_ = (x < -3.2) & (z < 0.83) & (np.abs(np.maximum(sdf(YZ(p), HOLLOW) - 0.005, z - 0.80)) < e)
     grille = (x > 0.55) & (np.abs(sdf(YZ(p), grO)) < e)
     pad = (x < -2.95) & (z > 0.5) & (y > 0.3) & (np.abs(sdf(V45r(p), padO)) < e) & (rb(p) < 0.002)
-    step = (x < -3.3) & (z > 0.4) & (y < 0.60) & (np.abs(bevel(p)) < 0.0030)
-    return mid(p) | win | crease_ | bowl | grille | pad | step
+    step = (x < -3.3) & (z > 0.4) & (y < 0.60) & (np.abs(bevel(p)) < 0.0030) & (np.abs(U(p)) > 0.0010)
+    return mid(p) | win | crease_ | bowl | plate_ | grille | pad | step
+
+
+def noround(p):
+    "a rounded edge around the screens would only be a line of specks: there is a black seal"
+    x, z = p[:, 0], p[:, 2]
+    e = 0.0022
+    front = (x > -1.2) & (x < 0.15) & (z > 0.90) & (np.abs(sdf(XY2(p), wsO)) < e)
+    rear = (x < -3.04) & (z > 1.0) & (np.abs(sdf(around(p), rsO)) < e)
+    return noedge(p) | front | rear
 
 
 def panel(PT, k):
@@ -32,6 +42,7 @@ def build(K, PT):
         K.add("Under", V, T, N, mirror=True)
     K.add("Trim", *withrim(moved(PT["flip"], -0.0040), r=0.0012, depth=0.016, skip=mid), mirror=True)
     K.add("Trim", *withrim(PT["rstrip"], r=0.0012, depth=0.016, skip=mid), mirror=True)
+    K.add("Under", *PT["gapback"], mirror=True)
     # ---- wheel wells: they follow the arch, closed towards the middle
     for w, c, A, yi, a0, a1, zl in ((0, WF, AF, 0.450, -104, 104, 0.200), (1, WR, AR, 0.475, -98, 100, 0.215)):
         a = np.radians(np.linspace(a0, a1, 34))

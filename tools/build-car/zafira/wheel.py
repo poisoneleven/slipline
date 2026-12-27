@@ -125,7 +125,7 @@ def turnpart(K, mat, prof, n, angle, inner=False, at=(0, 0)):
 
 
 def build(K):
-    sec = tyre(K, WALL, CROWN, TREAD, GROOVES, 64)
+    sec = tyre(K, WALL, CROWN, TREAD, GROOVES, 48)
     print("section of the tyre %.4f m, side wall %.4f" % (sec, np.linalg.norm(np.diff(WALL, axis=0), axis=1).sum()))
     # ---- the cover: face, rounded edges and walls of the openings, pockets of the bolts
     W0 = window(FACE, 0.0060)
@@ -166,7 +166,7 @@ def build(K):
         P, T = patch(q2, None, holes=[(co, hc)])
         r = np.hypot(P[:, 0], P[:, 1])
         V = lift(P, level(P) - np.interp(r, [0.046, 0.066, 0.098], [0.0150, 0.0130, 0.0035]))
-        K.add("Rim", V, outward(V, T), angle=40)
+        K.add("Silver", V, outward(V, T), angle=40)
         yb = LIP - 0.0185
         turnpart(K, "Under", [(0.0088, yb + 0.0030), (0.0086, yb - 0.012), (0, yb - 0.012)], 14, 35, inner=True, at=hc)
         turnpart(K, "Trim", [(0.0074, yb - 0.012), (0.0074, yb - 0.0025), (0.0060, yb - 0.0006), (0, yb - 0.0002)], 6, 25, at=hc)
@@ -180,10 +180,10 @@ def build(K):
     m = V[T].mean(1)
     L.append((V, facing(V, T, unit(m * [1, 0, 1]) + [0, 0.6, 0])))
     V, T = weld(L)
-    K.add("Rim", V, T, angle=44)
+    K.add("Silver", V, T, angle=44)
     # ---- cap with the maker's sign, set in a groove
     y = LIP - 0.0042
-    turnpart(K, "Rim", [(0.0372, y), (0.0367, y - 0.0012), (0.0361, y - 0.0012), (0.0357, y + 0.0002), (0.0345, y + 0.0014), (0.0290, y + 0.0028), (0.0150, y + 0.0038), (0, y + 0.0040)], 30, 40)
+    turnpart(K, "Silver", [(0.0372, y), (0.0367, y - 0.0012), (0.0361, y - 0.0012), (0.0357, y + 0.0002), (0.0345, y + 0.0014), (0.0290, y + 0.0028), (0.0150, y + 0.0038), (0, y + 0.0040)], 30, 40)
     dome = lambda r: np.interp(r, [0, 0.0150, 0.0290, 0.0345], [y + 0.0040, y + 0.0038, y + 0.0028, y + 0.0014])
     for V, T in ring_and_flash(lambda u, v, d: np.stack([-u, dome(np.hypot(u, v)) + d, v], 1), 0.0200, 0.0032, 0.0016, 0.0008, 30, 2):
         K.add("Chrome", V, T, angle=50)

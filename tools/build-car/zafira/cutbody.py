@@ -83,9 +83,11 @@ grO = closed(both(np.concatenate([np.stack([_y, _w(_y**2)], 1), _g[_g[:, 1] >= 0
 fogO = closed(smooth(V45f(L["intake"]), 1, closed=True), 0.004, 90)
 lowO = closed(both(np.array([(0.0, 0.2745), (0.066, 0.2755), (0.134, 0.2795), (0.198, 0.2855), (0.245, 0.297), (0.2745, 0.323), (0.306, 0.368), (0.339, 0.4075), (0.334, 0.4165), (0.0, 0.4165)])), 0.007, 150)
 # ---- rear: black strip at the bottom
-_v = lambda y: np.interp(np.abs(y), [0.0, 0.50, 0.565, 0.605, 0.655], [0.3835, 0.3835, 0.379, 0.366, 0.322])
+_v = PchipInterpolator([0.0, 0.50, 0.560, 0.585, 0.602, 0.618, 0.636, 0.70, 1.2], [0.3835, 0.3835, 0.3822, 0.3780, 0.3690, 0.3520, 0.3270, 0.22, 0.10])  # it ends at the corner
 low = lambda y: np.interp(np.abs(y), [0, 0.5, 0.66, 0.74, 0.86], [0.297, 0.292, 0.276, 0.272, 0.268])  # lower edge of the rear bumper
-padO = closed(smooth(V45r(L["pad"]), 1, closed=True), 0.010, 80) if "pad" in L else None
+# rub pad on the corner of the bumper: straight above, rounded in front, running out to a point beside the tailgate
+padO = rounded([(-1.7455, 0.6170), (-1.7505, 0.6860), (-1.7950, 0.6875), (-1.8700, 0.6885), (-1.9450, 0.6880), (-2.0260, 0.6850), (-2.0800, 0.6115), (-2.0200, 0.6150), (-1.9200, 0.6175), (-1.8155, 0.6180)], [0.014, 0.016, 0, 0, 0, 0.070, 0.004, 0, 0, 0], 12)
+padO = resample(padO if sg.Polygon(padO).exterior.is_ccw else padO[::-1], 130, closed=True)
 
 if __name__ == "__main__":
     np.set_printoptions(precision=3, suppress=True, linewidth=180)
@@ -154,6 +156,7 @@ if __name__ == "__main__":
     cuts["bR"] = lambda P: side_(P, 1)
     bowl = lambda P: where(P[:, 1] > 0.6, np.min([np.hypot(P[:, 0] - x, P[:, 2] - z) for x, z in BOWLS], 0) - 0.072)
     cuts["bowl"] = bowl
+    cuts["hollow"] = lambda P: where((P[:, 0] < -3.2) & (P[:, 2] < 0.90), np.maximum(sdf(YZ(P), HOLLOW) - 0.005, P[:, 2] - 0.80))
     for k, o in PANES.items():
         cuts["g" + k] = lambda P, o=o: where(at(P), sdf(XZ(P), o))
     for k, g in cuts.items():
@@ -161,10 +164,11 @@ if __name__ == "__main__":
     print("inner cuts", len(T), "%.1fs" % (time.time() - t0))
     I = {k: side(V, T, g) for k, g in cuts.items()}
     glass = np.any([I["g" + k] for k in PANES], 0)
-    take("paint", body, V, T, ~(I["dlo"] | I["ws"] | I["rs"] | I["bF"] | I["bR"] | I["bowl"]))
+    take("paint", body, V, T, ~(I["dlo"] | I["ws"] | I["rs"] | I["bF"] | I["bR"] | I["bowl"] | I["hollow"]))
     take("paintF", body, V, T, I["bF"])
     take("paintR", body, V, T, I["bR"])
     take("bowls", body, V, T, I["bowl"], 0.00015, 0.022, 8.0)
+    take("hollow", body, V, T, I["hollow"], 0.00018, 0.05, 9.0)
     take("frame", body, V, T, I["dlo"] & ~glass)
     for k in PANES:
         take("glass" + k, body, V, T, I["g" + k])
@@ -205,18 +209,17 @@ if __name__ == "__main__":
         lambda P: arch(P, 1),
         gTail,
         lambda P: np.where(P[:, 0] < -3.2, -bevel(P), 0.5),
-        lambda P: where(P[:, 1] > 0.585, -edge_rb(P) - 0.0005),
+        lambda P: where(P[:, 1] > 0.585, 0.0020 - edge_rb(P)),
         lambda P: np.where(P[:, 2] > 0.48, U(P) - flare(P) + 0.012, 0.1),
         lambda P: P[:, 2] - low(P[:, 1]),
     ):
         V, T, K = cutaway(V, T, K, g, rb)
-    cb = dict(strip=lambda P: where(P[:, 0] < -3.2, P[:, 2] - _v(P[:, 1])), bR=lambda P: side_(P, 1))
-    if padO is not None:
-        cb["pad"] = lambda P: where((P[:, 0] < -2.95) & (P[:, 2] > 0.5) & (P[:, 1] > 0.3), sdf(V45r(P), padO))
+    cb = dict(strip=lambda P: where(P[:, 0] < -3.2, P[:, 2] - _v(np.abs(P[:, 1]))), bR=lambda P: side_(P, 1))
+    cb["pad"] = lambda P: where((P[:, 0] < -2.95) & (P[:, 2] > 0.5) & (P[:, 1] > 0.3), sdf(V45r(P), padO))
     for k, g in cb.items():
         V, T, K = cut(V, T, K, g, rb)
     I = {k: side(V, T, g) for k, g in cb.items()}
-    pad = I.get("pad", np.zeros(len(T), bool))
+    pad = I["pad"]
     # the slope between its edge and the tailgate, as a strip between two clean lines
     k = max(loops(T), key=lambda l: (np.abs(bevel(V[l])) < 1e-3).sum())
     k = np.array(k)
@@ -239,15 +242,23 @@ if __name__ == "__main__":
     from kit import crease
 
     PARTS["bevel"] = crease(V_, T_, 40)
-    take("rpaint", rb, V, T, ~(I["strip"] | pad | I["bR"]))
+    # the bottom of the gap between bumper and tailgate
+    c = np.gradient(a[:, 1:], axis=0)
+    c = np.stack([-c[:, 1], c[:, 0]], 1) / np.linalg.norm(c, axis=1)[:, None]
+    c = c * np.sign((c * ([0, 0.75] - a[:, 1:])).sum(1))[:, None]
+    c[0, 0] = 0
+    b = a + np.concatenate([np.full((n_, 1), 0.0125), 0.0105 * c], 1)
+    V_ = np.concatenate([a, b])
+    T_ = T_ if np.cross(V_[T_[0, 1]] - V_[T_[0, 0]], V_[T_[0, 2]] - V_[T_[0, 0]])[0] < 0 else T_[:, ::-1]
+    PARTS["gapback"] = V_, T_, np.tile([-1.0, 0, 0], (len(V_), 1))
+    take("rpaint", rb, V, T, ~(I["strip"] | pad | I["bR"]), angle=13.0)
     take("rpaintR", rb, V, T, I["bR"])
     take("rstrip", rb, V, T, I["strip"], 0.0005)
     v = PARTS["rstrip"][0]  # its corner in the middle must meet the paint
     i = np.flatnonzero(np.abs(v[:, 1]) < 1e-6)
     i = i[v[i, 2].argmax()]
     v[i] = M.project_on(rb, np.array([[v[i, 0], 0, _v(0.0)]]), 2)[0]
-    if pad.any():
-        take("rpad", rb, V, T, pad)
+    take("rpad", rb, V, T, pad)
     # --- sill
     V, T = M.iso(sill, (-2.55, 0.58, 0.17), (-0.15, 0.86, 0.38), H_ * 0.8, 2)
     K = None

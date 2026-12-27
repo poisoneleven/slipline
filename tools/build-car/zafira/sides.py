@@ -47,7 +47,7 @@ def build(K, PT):
         q = loc(P)
         a, b, c = q[:, 0], q[:, 1], q[:, 2]
         out = np.clip((a + 0.12) / 0.235, 0, 0.995)
-        front = 0.118 * np.sqrt(1 - out**2.4) - 0.62 * np.clip(c + 0.030, 0, None)  # the front face leans back
+        front = 0.118 * np.sqrt(1 - out**2.4) - 0.62 * smax(c + 0.030, 0 * c, 0.022)  # the front face leans back
         top = 0.0660 - 0.075 * np.clip(a + 0.080, 0, None)
         r = smax(smax(b - front, c - top, 0.050), -0.0600 + 0.10 * np.clip(a + 0.12, 0, None) - c, 0.026)
         return smax(smax(r, a - 0.1010, 0.050), -0.1215 - a, 0.024)
@@ -61,9 +61,10 @@ def build(K, PT):
         sel = side(V, T, h) == (mat == "Trim")
         v, t = compact(V, T[sel])
         v, t = tidy(v, t)
-        v, t, n = simplify(v, t, M.normals(F1, v), eps=0.0005, maxlen=0.06, angle=24)
+        v, t, n = simplify(v, t, M.normals(F1, v), eps=0.00035 if mat == "Paint" else 0.0010, maxlen=0.05, angle=16 if mat == "Paint" else 34)
         n = M.normals(F1, v)
-        K.add(mat, v - n * (0.0009 if mat == "Trim" else 0), t, n, mirror=True)
+        d = 0.0009 + 0.0024 * ss(low(v), -0.0035, -0.0005) if mat == "Trim" else 0 * low(v)
+        K.add(mat, v - n * d[:, None], t, n, mirror=True)
     # mirror glass: the outline of the shell at the back, a little further in
     an = np.linspace(0, 2 * np.pi, 40, endpoint=False)
     o = c0 + u * (-0.012)
