@@ -111,8 +111,8 @@ Updated with every milestone. Newest first within each section.
 
 ## Sound
 
-- All sound is generated in code at startup (`Core/Audio/SynthBank.cs`, `SynthSfx.cs`), so there are no audio
-  files to license.
+- Effects and clicks are generated in code at startup (`Core/Audio/SynthBank.cs`, `SynthSfx.cs`, `SynthUi.cs`); the engine and the
+  menu's song are recordings (see below).
 - Engines: one `EngineProfile` per car (cylinders, exhaust resonances, rasp, V-engine burble, rev range,
   turbo, pops). The Audi A4 B5 has a tuned twin-turbo V6.
 - `CarSoundModel`: 5-speed gearbox in each car's rev range, squeal from the drift angle, gravel off
@@ -125,9 +125,11 @@ Updated with every milestone. Newest first within each section.
 - `GameSfx`: countdown beeps and GO, multiplier ticks rising up a scale, banked-drift chimes (bigger at x5+ or
   5,000+), pot-lost tone, close-call whoosh, finish fanfare, crash.
 - `dotnet run -- --wav out.wav` in CoreTests renders every car plus the effects for listening.
-- Music (`SynthMusic.cs`): one original loop for the main menu and its screens, 8 bars in A minor (Am F C G) at 92 BPM with pads,
-  bass and an echoing arpeggio, sequenced and synthesised in code at 22 kHz. None from the start of a run until the player is back
-  in the menu (owner's wish, 26 Dec 2026).
+- Music: the song "Iceman Drizzy" by TheTrappLab (`Assets/StreamingAssets/menu-theme.mp3`) in the main menu and its screens, from
+  its beginning each time; none from the start of a run until the player is back in the menu (owner's wishes, 26 and 27 Dec 2026).
+  The page fetches it after the game has started, so it does not lengthen loading, and it is only unpacked while it plays.
+  The owner supplied the song and says we may use it. Nothing else in this project gives anybody the right to pass it on; get that
+  permission in writing before the game is sold or put in a store. `MusicPlayer.Credits` names its maker in the settings.
 - Menu buttons click (confirm for Play/Retry/Resume/Select, a lower note for Back/Menu).
 - Settings: Music and Sound, each Off / Quiet / Full.
 - Walls and kerbs: a thud, and a scraping loop as long as the car rubs along a wall.

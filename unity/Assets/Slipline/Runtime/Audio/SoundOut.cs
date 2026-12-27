@@ -32,6 +32,8 @@ namespace Slipline
         [DllImport("__Internal")] static extern void SlipAudio_GroupSet(int id, float[] volumes, float[] pitches, float cutoff, float tau);
         [DllImport("__Internal")] static extern void SlipAudio_GroupStop(int id);
         [DllImport("__Internal")] static extern void SlipAudio_OneShot(int clip, float volume, float pitch, int bus, float delay);
+        [DllImport("__Internal")] static extern int SlipAudio_Song(string url, int bus);
+        [DllImport("__Internal")] static extern void SlipAudio_SongSet(int id, float volume, float tau);
         [DllImport("__Internal")] static extern void SlipAudio_Bus(int bus, float volume, float tau);
         const bool Web = true;
 #else
@@ -200,6 +202,60 @@ namespace Slipline
 #endif
             return g;
         }
+
+        /// <summary>A whole song, looped; see <see cref="LoadSong"/>.</summary>
+        public sealed class Song
+        {
+            internal int id = -1;
+            internal Voice voice;
+
+            /// <summary>Fades the song in, from its beginning, or out (volume 0).</summary>
+            public void Set(float volume, float glide)
+            {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                SlipAudio_SongSet(id, volume, glide);
+#else
+                if (volume > 0f && voice.src.volume < 0.001f && voice.src.clip != null) voice.Restart();
+                voice.Set(volume, 1f, 0f, glide);
+#endif
+            }
+        }
+
+        /// <summary>
+        /// Loads a song from Assets/StreamingAssets in the background: it is not part of the game's own data, so nobody
+        /// waits for it at the start. Silent until <see cref="Song.Set"/>; it comes in as soon as it is there.
+        /// </summary>
+        public static Song LoadSong(string file, Bus bus)
+        {
+            var s = new Song();
+            string url = Application.streamingAssetsPath + "/" + file;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            s.id = SlipAudio_Song(url, (int)bus);
+#else
+            var go = new GameObject("Song " + file);
+            go.transform.SetParent(Host.transform, false);
+            var src = go.AddComponent<AudioSource>();
+            src.loop = true; src.playOnAwake = false; src.spatialBlend = 0f; src.volume = 0f; src.priority = 0;
+            src.ignoreListenerPause = true;
+            voices.Add(s.voice = new Voice { src = src, bus = bus });
+            Host.GetComponent<Updater>().StartCoroutine(Fetch("file://" + url, src));
+#endif
+            return s;
+        }
+
+#if !UNITY_WEBGL || UNITY_EDITOR
+        static System.Collections.IEnumerator Fetch(string url, AudioSource src)
+        {
+            using (var get = UnityEngine.Networking.UnityWebRequestMultimedia.GetAudioClip(url, AudioType.MPEG))
+            {
+                ((UnityEngine.Networking.DownloadHandlerAudioClip)get.downloadHandler).compressed = true; // stays packed in memory
+                yield return get.SendWebRequest();
+                if (get.error != null) { Debug.LogWarning("No song: " + get.error); yield break; }
+                src.clip = UnityEngine.Networking.DownloadHandlerAudioClip.GetContent(get);
+                src.Play();
+            }
+        }
+#endif
 
         /// <summary>Plays a clip once, after a delay (s): several can follow each other faster than the picture changes.</summary>
         public static void OneShot(Clip clip, Bus bus, float volume, float pitch = 1f, float delay = 0f)

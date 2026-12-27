@@ -1,25 +1,27 @@
-using Slipline.Core;
 using UnityEngine;
 
 namespace Slipline
 {
     /// <summary>
-    /// Music behind the main menu and its screens; from the start of a run until the player is back there it is silent.
-    /// One calm loop, generated in code (SynthBank) at startup and played on the music bus of <see cref="SoundOut"/>.
+    /// The theme behind the main menu and its screens, from its beginning each time the player gets there. Silent from the
+    /// start of a run on. The song is Assets/StreamingAssets/menu-theme.mp3, chosen by the owner.
     /// </summary>
     public class MusicPlayer : MonoBehaviour
     {
-        public bool on = true;
+        /// <summary>Who made the song; shown in the settings.</summary>
+        public const string Credits = "Menu theme: Iceman Drizzy by TheTrappLab";
 
-        static SoundOut.Clip clip;
-        SoundOut.Voice voice;
+        public bool on;
 
-        void Start()
+        SoundOut.Song song;
+        bool playing;
+
+        void Update()
         {
-            clip ??= SoundOut.MakeClip("Menu music", SynthBank.MenuMusic(), SynthBank.MusicRate);
-            voice = SoundOut.Loop(clip, SoundOut.Bus.Music);
+            if (on == playing) return;
+            playing = on;
+            song ??= SoundOut.LoadSong("menu-theme.mp3", SoundOut.Bus.Music); // not before somebody wants music
+            song.Set(on ? 0.6f : 0f, on ? 0.35f : 0.2f); // gone within a second, before the countdown ends
         }
-
-        void Update() => voice.Set(on ? 0.5f : 0f, 1f, 0f, on ? 0.35f : 0.2f); // gone within a second, before the countdown ends
     }
 }

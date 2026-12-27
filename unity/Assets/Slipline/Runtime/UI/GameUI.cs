@@ -393,7 +393,7 @@ namespace Slipline
             help.lineSpacing = 1.1f;
             UIKit.Row(help.rectTransform, true, y + 8f, 90f, 24f);
 
-            var notes = UIKit.Label(settings, gm.MapNotes + "\n" + EngineProfile.Default.credits, 10, UIKit.Muted, TextAnchor.LowerCenter, FontStyle.Normal);
+            var notes = UIKit.Label(settings, gm.MapNotes + "\n" + EngineProfile.Default.credits + "\n" + MusicPlayer.Credits, 10, UIKit.Muted, TextAnchor.LowerCenter, FontStyle.Normal);
             UIKit.Row(notes.rectTransform, false, 10f, 58f, 24f);
         }
 

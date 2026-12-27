@@ -2,7 +2,7 @@
 //
 //   node tools/check-build.mjs <folder with index.html, or the address of a game that is online> [folder for pictures] [what to look at]
 //
-//   play              (default) it has to load, reach the menu, start a run and show a moving picture of the town
+//   play              (default) it has to load, reach the menu, fetch its song, start a run and show a moving picture of the town
 //   test              the flat map: somebody steers, first to the right and then to the left, and leaves through the pause menu
 //   screens           garage (the car has to stand still and to follow a finger), settings, records, choice of map, countdown,
 //                     pause, a crash and the results
@@ -43,7 +43,8 @@ const page = await context.newPage(), errors = [], notes = new Set();
 const harmless = /favicon|orientation\.lock/;
 page.on("pageerror", (e) => { if (!harmless.test(String(e))) errors.push(String(e).slice(0, 400)); });
 page.on("console", (m) => { const t = m.text(); if (m.type() === "error" && !harmless.test(t)) errors.push(t.slice(0, 400)); else if (/exception|slipline:|shader error/i.test(t)) notes.add(t.slice(0, 300)); });
-page.on("response", (r) => { if (r.status() >= 400) errors.push(`${r.status()} for ${new URL(r.url()).pathname}`); });
+let song = false; // the menu's song comes as a file of its own, after the start
+page.on("response", (r) => { if (r.url().endsWith("/menu-theme.mp3")) song = r.ok(); if (r.status() >= 400) errors.push(`${r.status()} for ${new URL(r.url()).pathname}`); });
 await page.addInitScript(() => { // what the game asks the graphics card to draw, frame by frame
   const c = { calls: 0, triangles: 0 }, frames = (window.__frames = []), P = WebGL2RenderingContext.prototype;
   window.__drawn = 0;
@@ -128,6 +129,7 @@ try {
     await play(0, 16);
     const start = await look("run"); await drawn(14);
     if (!moved(start, await look("run-later"))) errors.push("the run's picture stands still");
+    if (!song) errors.push("the menu's song was not loaded");
   } else if (what === "test") {
     await play(1, 8); const start = await look("test"); await drawn(40); // 3, 2, 1
     if (!moved(start, await steer(340, 30, "test-right"))) errors.push("the car on the flat map stands still");

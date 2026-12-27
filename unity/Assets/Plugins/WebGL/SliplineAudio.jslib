@@ -6,7 +6,7 @@
 // interrupts it (phone call, screen lock, switching apps).
 var SliplineAudio = {
   $SA: {
-    ctx: null, master: null, buses: [], clips: [], voices: [], groups: [],
+    ctx: null, master: null, buses: [], clips: [], voices: [], groups: [], songs: [],
 
     init: function () {
       if (SA.ctx) return true;
@@ -63,6 +63,21 @@ var SliplineAudio = {
       src.connect(v.filter || v.gain);
       src.start(0, offset || 0);
       v.src = src;
+    },
+
+    /** Decodes a song and plays it from the top, if it is still wanted by then. */
+    sing: function (s) {
+      if (!s.on || !s.file || s.src || s.decoding) return;
+      s.decoding = true;
+      var failed = function (e) { s.decoding = false; console.error("The song could not be decoded: " + e); };
+      SA.ctx.decodeAudioData(s.file.slice(0), function (buffer) { // decoding uses up the bytes it is given
+        s.decoding = false;
+        if (!s.on) return;
+        s.src = SA.ctx.createBufferSource();
+        s.src.buffer = buffer; s.src.loop = true;
+        s.src.connect(s.gain);
+        s.src.start();
+      }, failed);
     },
   },
 
@@ -169,6 +184,35 @@ var SliplineAudio = {
     src.connect(g);
     src.onended = function () { src.disconnect(); g.disconnect(); };
     src.start(delay > 0 ? SA.ctx.currentTime + delay : 0);
+  },
+
+  /** A song from a file beside the page. It is fetched now and stays packed until it is wanted; returns its id. */
+  SlipAudio_Song: function (url, bus) {
+    if (!SA.init()) return -1;
+    var s = { file: null, gain: SA.ctx.createGain(), src: null, on: false, decoding: false, end: 0 };
+    s.gain.gain.value = 0;
+    s.gain.connect(SA.buses[bus]);
+    fetch(UTF8ToString(url)).then(function (r) {
+      if (!r.ok) throw new Error(r.status + " for the song");
+      return r.arrayBuffer();
+    }).then(function (file) { s.file = file; SA.sing(s); }).catch(function (e) { console.warn(e); });
+    SA.songs.push(s);
+    return SA.songs.length - 1;
+  },
+
+  /**
+   * Fades a song in, from its beginning, or out (volume 0). Unpacked it takes some 40 MB, so once it has faded away
+   * that is given back: nothing of it is left while the player is driving.
+   */
+  SlipAudio_SongSet: function (id, volume, tau) {
+    var s = SA.songs[id]; if (!s) return;
+    s.on = volume > 0;
+    s.gain.gain.setTargetAtTime(volume, SA.ctx.currentTime, tau);
+    clearTimeout(s.end);
+    if (s.on) SA.sing(s);
+    else s.end = setTimeout(function () {
+      if (s.src) { s.src.stop(); s.src.disconnect(); s.src = null; }
+    }, 6000 * tau);
   },
 
   /** Glides a bus (0 car, 1 effects, 2 menu clicks, 3 music) to a volume. */

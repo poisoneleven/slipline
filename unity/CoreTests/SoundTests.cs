@@ -313,19 +313,13 @@ static class SoundTests
         var bad = Effects.Select(x => (x.name, buf: x.make())).Where(x => !Sane(x.buf, 0.9f) || x.buf.Skip(x.buf.Length - 200).Any(v => MathF.Abs(v) > 0.05f)).Select(x => x.name).ToList();
         check("effects are in range and fade out", bad.Count == 0, $"{Effects.Length} effects {string.Join(", ", bad)}");
 
-        // the menu's music: whole bars, seamless, in range; and how long generating it takes
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        var music = SynthBank.MenuMusic();
-        long ms = sw.ElapsedMilliseconds;
-        check("the menu's music is clean and seamless", Sane(music, 0.85f) && Seamless(music) && Rms(music) > 0.05f,
-            $"{music.Length / (float)SynthBank.MusicRate:F1} s, rms {Rms(music):F2}, generated in {ms} ms");
         var clicks = Enumerable.Range(0, 3).Select(i => SynthBank.UiClick(i)).ToArray();
         check("button clicks are short and clean", clicks.All(c => c.Length < Rate / 4 && MathF.Abs(c[^1]) < 0.01f && Sane(c, 0.5f)), string.Join(", ", clicks.Select(c => $"{c.Length * 1000 / Rate} ms")));
     }
 
     // ---- to listen to ----
 
-    /// <summary>24 s of driving, then the effects in a row, then the music (in a file of its own).</summary>
+    /// <summary>24 s of driving, then the effects in a row.</summary>
     public static void Preview(VehicleParams p, string path)
     {
         var v = new CarVoices(Bank(EngineProfile.Default.sounds)); Mixer mix = null;
@@ -342,10 +336,7 @@ static class SoundTests
         Add("bank", 0.6f, 1f, 0.4f); Add("bank big", 0.8f, 1.06f, 0.5f); Add("fail", 0.65f, 1f, 0.4f);
         Add("whoosh", 0.5f, 1f, 0.4f); Add("crash", 1f, 1f, 0.5f);
         WriteWav(path, sound);
-        var music = new List<float>();
-        for (int r = 0; r < 2; r++) foreach (float x in SynthBank.MenuMusic()) { music.Add(x * 0.7f); music.Add(x * 0.7f); }
-        WriteWav(path.Replace(".wav", "-music.wav"), music);
-        Console.WriteLine($"rendered {sound.Count / (float)Rate:F0} s to {path}, and the music");
+        Console.WriteLine($"rendered {sound.Count / (float)Rate:F0} s to {path}");
     }
 
     /// <summary>The rounded ceiling of the game's sound player.</summary>

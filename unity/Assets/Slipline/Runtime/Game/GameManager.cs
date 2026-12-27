@@ -203,7 +203,6 @@ namespace Slipline
             // engine quieter behind the menu and results; everything stops while paused
             if (audio != null) { audio.background = s == State.Results; audio.muted = s == State.Menu; }
             ApplyVolumes();
-            if (music != null) music.on = s == State.Menu;
             StateChanged?.Invoke(s);
         }
 
@@ -420,6 +419,7 @@ namespace Slipline
             SoundOut.SetBus(SoundOut.Bus.Sfx, paused ? 0f : sound, 0.06f);
             SoundOut.SetBus(SoundOut.Bus.Ui, sound);
             SoundOut.SetBus(SoundOut.Bus.Music, musicVol, 0.3f);
+            if (music != null) music.on = state == State.Menu && st.music > 0;
         }
 
         public void ApplySettings()
