@@ -1,121 +1,30 @@
 # one wheel in its own frame: x forward, y outwards, z up, origin at the hub. 225/40 R18, own rim design
 import sys, pickle
-from kit import *
-import mesh as M
-from surfaces import smax, smin, ss
-
-R0 = 0.3172
-HW = 0.1125
+from turned import *
 
 
-def tyre(K):
-    # section (radius, y): bead, bulged side wall with a rim guard, rounded shoulder, slightly curved tread with two real grooves
-    side = np.array(
-        [
-            (0.2235, -0.1030),
-            (0.2310, -0.1066),
-            (0.2385, -0.1078),
-            (0.2430, -0.1108),
-            (0.2570, -0.1125),
-            (0.2740, -0.1122),
-            (0.2900, -0.1096),
-            (0.3030, -0.1040),
-            (0.3115, -0.0975),
-            (0.3152, -0.0900),
-        ]
-    )
-    crown = lambda y: 0.3172 - 0.16 * y * y
-    tr = [(crown(-0.064), -0.064)]
-    for g in (-0.0225, 0.0225):
-        tr += [
-            (crown(g - 0.0055), g - 0.0055),
-            (crown(g) - 0.0068, g - 0.0042),
-            (crown(g) - 0.0068, g + 0.0042),
-            (crown(g + 0.0055), g + 0.0055),
-        ]
-    tr += [(crown(0.064), 0.064)]
-    pr = np.concatenate([side, np.array(tr), side[::-1] * [1, -1]])
-    n = 60
-    m = len(pr)
-    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pr, axis=0), axis=1))]
-    # split the section at sharp edges so the grooves stay crisp
-    d = unit(np.diff(pr, axis=0))
-    nr = np.stack([d[:, 1], -d[:, 0]], 1)
-    nr = nr if (nr * (pr[:-1] - [0.27, 0])).sum() > 0 else -nr
-    rows = []
-    nn = []
-    ss_ = []
-    seg = []
-    k = 0
-    for i in range(m):
-        a = nr[i - 1] if i > 0 else nr[0]
-        b = nr[i] if i < m - 1 else nr[-1]
-        if (a * b).sum() < 0.80:
-            rows += [pr[i], pr[i]]
-            nn += [a, b]
-            ss_ += [s[i]] * 2
-            k += 2
-        else:
-            rows.append(pr[i])
-            nn.append(unit(a + b))
-            ss_.append(s[i])
-            k += 1
-        if i < m - 1:
-            seg.append(k - 1)
-    R = np.array(rows)
-    Q = np.array(nn)
-    M_ = len(R)
-    a = np.linspace(0, 2 * np.pi, n + 1)
-    V = np.stack(
-        [
-            R[:, 0][None] * np.cos(a)[:, None],
-            np.broadcast_to(R[:, 1][None], (n + 1, M_)),
-            R[:, 0][None] * np.sin(a)[:, None],
-        ],
-        -1,
-    ).reshape(-1, 3)
-    N = np.stack(
-        [
-            Q[:, 0][None] * np.cos(a)[:, None],
-            np.broadcast_to(Q[:, 1][None], (n + 1, M_)),
-            Q[:, 0][None] * np.sin(a)[:, None],
-        ],
-        -1,
-    ).reshape(-1, 3)
-    T = []
-    for g in seg:
-        i = np.arange(n)
-        A = i * M_ + g
-        B = (i + 1) * M_ + g
-        T += [np.stack([A, B, B + 1], 1), np.stack([A, B + 1, A + 1], 1)]
-    T = np.concatenate(T)
-    f = V[T]
-    fn = np.cross(f[:, 1] - f[:, 0], f[:, 2] - f[:, 0])
-    T = T if (fn * N[T[:, 0]]).sum() > 0 else T[:, ::-1]
-    K.add(
-        "Tire",
-        V,
-        T,
-        N,
-        uv=np.stack([np.repeat(np.linspace(0, 1, n + 1), M_), np.tile(np.array(ss_) / s[-1], n + 1)], 1),
-    )
-
-
-def polar(r, a, y):
-    return np.stack([r * np.sin(a), np.broadcast_to(y, np.shape(a * np.ones_like(r))), r * np.cos(a)], -1)
+# section (radius, y): bead, bulged side wall with a rim guard, rounded shoulder
+WALL = [
+    (0.2235, -0.1030),
+    (0.2310, -0.1066),
+    (0.2385, -0.1078),
+    (0.2430, -0.1108),
+    (0.2570, -0.1125),
+    (0.2740, -0.1122),
+    (0.2900, -0.1096),
+    (0.3030, -0.1040),
+    (0.3115, -0.0975),
+    (0.3152, -0.0900),
+]
 
 
 def face(r):
     return 0.0435 + 0.0330 * np.clip((r - 0.055) / 0.160, 0, 1.1) ** 1.65  # dished: the spokes rise towards the lip
 
 
-def outward(V, T, up=1):
-    a = V[T]
-    return T if np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0])[:, 1].sum() * up > 0 else T[:, ::-1]
-
-
 def build(K):
-    tyre(K)
+    # slightly curved tread with two real grooves
+    tyre(K, WALL, lambda y: 0.3172 - 0.16 * y * y, 0.064, [(g, 0.0055, 0.0042, 0.0068) for g in (-0.0225, 0.0225)])
     p = 2 * np.pi / 5
     # rim well: outer lip, step, drop centre (seen from outside and inside)
     pr = np.array(
