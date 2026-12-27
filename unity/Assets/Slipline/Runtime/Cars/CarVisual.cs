@@ -8,8 +8,8 @@ namespace Slipline
     /// and animates them from the simulation (body roll and pitch, steered front wheels, rolling tyres).
     /// It also owns the paint, so the garage can recolour the car without new materials per frame.
     ///
-    /// The model comes from the web game's parametric builder (tools/export-cars) or, for the Audi A4 B5, from
-    /// its own build scripts (tools/build-car). Part names:
+    /// The models of the garage's cars come from build scripts of their own (tools/build-car); the web game's parametric
+    /// builder (tools/export-cars) makes them the same way. Part names:
     /// Body (rolls and pitches), WheelFL / WheelFR / WheelRL / WheelRR (steer), each with a child Spin
     /// (rolls); material names: Paint, TailLight. The model's origin is the physics centre of mass
     /// on the ground, facing +Z.

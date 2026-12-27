@@ -1,7 +1,7 @@
 """
-Builds the car's sound bank from the recordings in work/ (see README.md):
+Builds a car's sound bank from the recordings in work/ (see README.md):
 
-    python build.py [--fetch]
+    python build.py audi|opel [--fetch] [--out file]
 
 --fetch downloads the recordings first. The result goes straight into the game.
 """
@@ -18,27 +18,34 @@ from scipy.signal import resample_poly
 import bank
 import engine
 import exhaust
+import opel
 import turbo
 from filters import RATE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.join(HERE, "work")
-OUT = os.path.join(HERE, "../../unity/Assets/Slipline/Resources/Slipline/Sound/biturbo-v6.bytes")
+OUT = os.path.join(HERE, "../../unity/Assets/Slipline/Resources/Slipline/Sound")
 LOOP_RATE = 32000  # the engine has nothing to say above 16 kHz
 
 COMMONS = "https://upload.wikimedia.org/wikipedia/commons/transcoded/"
 RS4 = "Audi_RS4_with_Milltek_exhaust_-_engine_and_exhaust_sound_%28YouTube_ujv2iRp8MYw%29.opus"
 VALVE = "Peugeot_406_Turbo_%28turbocharged%2C_HKS_blow-off_valve%29_-_engine_and_exhaust_sound_%28YouTube_kx0Tvu4_K04%29.opus"
-SOURCES = {
+AUDI = {
     "rs4.mp3": f"{COMMONS}0/0b/{RS4}/{RS4}.mp3",
     "p406.mp3": f"{COMMONS}e/e3/{VALVE}/{VALVE}.mp3",
     **{f"explode-{c}.wav": f"https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/2-117615-{c}-48.wav" for c in "ABCDE"},
 }
+GITHUB = "https://raw.githubusercontent.com/"
+OPEL = {
+    "astra-fast.wav": f"{GITHUB}raimieltan/pang-daily-desktop/HEAD/assets/audio/raw/engine-loop/engine-loop-1.wav",
+    "astra-middle.ogg": f"{GITHUB}eiwe/ascii-racer/HEAD/assets/audio/sfx/engine_mid.ogg",
+    "astra-idle.ogg": f"{GITHUB}eiwe/ascii-racer/HEAD/assets/audio/sfx/engine_idle.ogg",
+}
 
 
-def fetch():
+def fetch(sources):
     os.makedirs(WORK, exist_ok=True)
-    for name, url in SOURCES.items():
+    for name, url in sources.items():
         path = os.path.join(WORK, name)
         if not os.path.exists(path):
             print("fetching", name)
@@ -66,20 +73,37 @@ def as_loop(y, rate):
     return three[n:2 * n]
 
 
-def main():
-    if "--fetch" in sys.argv:
-        fetch()
-    rs4, clips = load("rs4.mp3"), []
-    for name, _, cycles, y in engine.build(rs4):
-        y = np.clip(as_loop(y, LOOP_RATE) * 0.16, -1, 1)
-        clips.append(dict(name=name, rate=LOOP_RATE, samples=y, rpm=LOOP_RATE * 120 * cycles / len(y), cycles=cycles))
+def engine_loop(name, cycles, y):
+    y = np.clip(as_loop(y, LOOP_RATE), -1, 1)
+    return dict(name=name, rate=LOOP_RATE, samples=y, rpm=LOOP_RATE * 120 * cycles / len(y), cycles=cycles)
+
+
+def audi():
+    rs4 = load("rs4.mp3")
+    clips = [engine_loop(name, cycles, y * 0.16) for name, _, cycles, y in engine.build(rs4)]
     for name, y in exhaust.build(rs4, lambda c: load(f"explode-{c}.wav")).items():
         clips.append(dict(name=name, rate=RATE, samples=y))
     for name, y in turbo.build(load("p406.mp3")).items():
         loops = name == "spool"
         clips.append(dict(name=name, rate=LOOP_RATE if loops else RATE, samples=np.clip(as_loop(y, LOOP_RATE) if loops else y, -1, 1)))
-    out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else OUT
-    os.makedirs(os.path.dirname(out), exist_ok=True)
+    return clips
+
+
+def the_opel():
+    loops = opel.build(load("astra-fast.wav"), load("astra-middle.ogg"), load("astra-idle.ogg"))
+    return [engine_loop(name, cycles, y) for name, _, cycles, y in loops]
+
+
+CARS = {"audi": ("biturbo-v6", AUDI, audi), "opel": ("opel-16v", OPEL, the_opel)}
+
+
+def main():
+    name, sources, build = CARS[sys.argv[1]]
+    if "--fetch" in sys.argv:
+        fetch(sources)
+    clips = build()
+    out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else os.path.join(OUT, name + ".bytes")
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     size = bank.write(out, clips)
     print(f"{len(clips)} clips, {sum(len(c['samples']) / c['rate'] for c in clips):.1f} s, {size // 1024} KB")
 

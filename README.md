@@ -132,7 +132,8 @@ spins throw away the pending pot and reset the chain. Leaving the road ends the 
 
 ### Cars
 
-The Unity game's garage holds a single, hand-built car (`tools/build-car`). The web game has six:
+The Unity game's garage holds two hand-built cars, an Audi A4 B5 and an Opel Zafira B (`tools/build-car`, their sounds
+`tools/build-sound`). The web game has six:
 
 Original designs that evoke real categories (no brand names, logos or
 copied trade dress). Each uses real-world dimensions (length, width, height,
@@ -154,7 +155,8 @@ and the body rolls and pitches on a spring-damper.
 
 **Adding a car to the Unity game:** put the model into `unity/Assets/Slipline/Resources/Slipline/Cars/<id>.glb` (how its parts
 have to be named: `tools/build-car/README.md`), add an entry to `HANDMADE` in `src/cars/cars.ts` and run
-`node tools/export-cars/run.mjs`, which writes the game's car catalogue.
+`node tools/export-cars/run.mjs`, which writes the game's car catalogue. Its engine goes into `EngineProfile.All`
+(`Core/Audio`), with a sound bank made by `tools/build-sound`; `CoreTests` then checks both and drives a lap with it.
 
 **Adding a car to the web game:** add a `makeCar(...)` entry in `src/cars/cars.ts` (metadata +
 `CarDesign` + tuning), then check it with

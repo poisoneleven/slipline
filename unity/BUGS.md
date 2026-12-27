@@ -15,8 +15,8 @@ Updated with every milestone. Newest first within each section.
 
 ## Game modes, menus and scoring (22 Dec 2026)
 
-- Main menu (with the car driving behind it), garage (car and paint; browsing, stats and unlocks appear as soon
-  as the catalogue holds more than one car), settings,
+- Main menu (with the car driving behind it), garage (car and paint; browsing and stats appear as soon
+  as the catalogue holds more than one car, unlocks as soon as one of them costs points), settings,
   records (top 10), pause and results screens. Built from code in `Runtime/UI`.
 - A run goes on lap after lap until a crash (`DriftRun`). There was a second mode, one lap from start to finish against the
   clock; it was removed at the owner's request on 26 Dec 2026 and is in the history up to `c63080d`.
@@ -25,8 +25,8 @@ Updated with every milestone. Newest first within each section.
 
 ## Graphics upgrade (22 Dec 2026)
 
-- **The garage holds one car, the Audi A4 B5** (owner's request, 25 Dec 2026). The six parametric cars of the web
-  game were in it before; to bring one back, add it to `GARAGE` in `tools/export-cars/export.ts` and run
+- **The garage holds two cars, the Audi A4 B5 and the Opel Zafira B** (owner's requests, 25 and 27 Dec 2026). The six parametric
+  cars of the web game were in it before; to bring one back, add it to `GARAGE` in `tools/export-cars/export.ts` and run
   `npm run export-cars`. Models are glTF, imported by glTFast. At load time every glTF material is converted to the car's own shader (`MaterialLibrary.FromGltf`,
   see "Car material"): glTFast's own shaders drew nothing in the first web build.
 - **Rim styles and rim finishes from the web garage are not in Unity yet.** The model has one rim. Paint colours
@@ -49,6 +49,19 @@ Updated with every milestone. Newest first within each section.
   pictures are compressed files of their own (they took 30 MB of the build inside the model, half of everything). Unmeasured
   on a phone.
 - The rim, exhaust and lowered ride height are this car's own; the cabin is simplified (no instruments).
+
+## Opel Zafira B, id `zafira-b` (27 Dec 2026)
+
+- **Own model, built by scripts** (`tools/build-car/zafira`, about 130k triangles): the facelift of 2008 with the 1.6 petrol engine.
+  Its lines were traced from free photographs and fitted to them in 3D, its size is the published one. The photographs are not
+  in the repository. The cabin is simplified (no instruments), the underside plain.
+- **Name, badge and lettering are trademarks**, there at the owner's request (private project); `BADGES` in `tools/build-car` takes
+  them off, see its README.
+- **Data sheet:** 115 PS, 1503 kg, front-wheel drive. The game's handling law has no driven axles: next to the Audi the Opel
+  accelerates less, turns in a little lazier and is braked less by a slide. A real one would push straight on instead of drifting.
+- **Its engine is a relative's:** no free recording of a Zafira B was found, so its sound is made from recordings of an Opel Astra
+  1.6 16V (idle, 2300 and 2600 rpm, without load). Higher revs and the open throttle are made of the same real cycles, after what
+  was measured on another small car (`tools/build-sound/opel.py`). Judged by measurements only, never by ear.
 
 ## Sound of the Audi (26 Dec 2026)
 

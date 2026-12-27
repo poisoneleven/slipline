@@ -11,10 +11,9 @@ from scipy.signal import butter, resample_poly, sosfiltfilt
 
 RATE = 44100
 POINTS = 720  # per working cycle, when cycles are compared
-CYLINDERS = 6
 
 
-def follow(x, lo, hi, window=0.12, steepest=9000, hint=None, hop=0.01):
+def follow(x, lo, hi, window=0.12, steepest=9000, hint=None, hop=0.01, cylinders=6):
     """Engine speed over time: a comb of the firing orders over the whitened spectrum, then the smoothest path through it."""
     rate = RATE / 8
     y = resample_poly(x, 1, 8)
@@ -26,7 +25,7 @@ def follow(x, lo, hi, window=0.12, steepest=9000, hint=None, hop=0.01):
     spectrum = spectrum - np.apply_along_axis(lambda v: np.convolve(np.pad(v, k // 2, "edge"), smooth, "valid"), 1, spectrum)
     grid = np.exp(np.arange(np.log(lo), np.log(hi), 0.006))
     score, norm = np.zeros((len(at), len(grid))), np.zeros(len(grid)) + 1e-9
-    half = CYLINDERS / 2
+    half = cylinders / 2
     for order, weight in [(half * j, 1.0) for j in range(1, 9)] + [(half * (j - 0.5), 0.55) for j in range(1, 7)]:
         hz = grid / 60 * order
         ok = (hz < 1800) & (hz > 25)

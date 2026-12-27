@@ -167,9 +167,9 @@ try {
       await swipe([[190, 380, 90, 380], [250, 380, 350, 380]]); await look(`car-${i}-near`);
     }
     await tap(142, 822, 6); await look("car-paint"); await tap(220, 894, 14); await look("menu-car");
-    await play(0, 40); // 3, 2, 1
-    await look("run-car"); await steer(300, 20, "run-car-right"); await steer(140, 20, "run-car-left"); await tap(40, 37, 5); await tap(220, 593, 14);
-    await play(1, 40); await steer(340, 30, "test-car-right"); await steer(100, 40, "test-car-left");
+    await play(0, 30); await look("run-car"); await tap(40, 37, 5); await tap(220, 593, 14); // the town, and back through the pause menu
+    await play(1, 48); // the flat map after 3, 2, 1: room to slide
+    await steer(340, 24, "slide-right"); await steer(120, 30, "slide-left"); await steer(300, 24, "slide-right-again");
   } else if (what === "menu") {
     for (let i = 0; i < 7; i++) { await tell("ShowScene", i); await drawn(12); await look("scene-" + i); await drawn(9); await look("scene-" + i + "b"); }
   } else if (what === "speed") {
