@@ -17,8 +17,7 @@ def noedge(p):
     grille = (x > 0.55) & (np.abs(sdf(YZ(p), grO)) < e)
     pad = (x < -2.95) & (z > 0.5) & (y > 0.3) & (np.abs(sdf(V45r(p), padO)) < e) & (rb(p) < 0.002)
     step = (x < -3.3) & (z > 0.4) & (y < 0.60) & (np.abs(bevel(p)) < 0.0030)
-    step2 = (x < -3.3) & (z > 0.4) & (np.abs(niche(p)) < e) & (np.abs(U(p, True) - 0.004) < 0.0015)
-    return mid(p) | win | crease_ | bowl | grille | pad | step | step2
+    return mid(p) | win | crease_ | bowl | grille | pad | step
 
 
 def panel(PT, k):

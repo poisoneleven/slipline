@@ -45,7 +45,7 @@ def hollow(x, y, z):
     k = x < -3.2
     d = np.full(x.shape, 1.0)
     d[k] = sdf(np.stack([y[k], z[k]], 1), HOLLOW)
-    return 0.024 * (1 - ss(d, -0.050, 0.004))
+    return 0.024 * (1 - ss(d, -0.050, 0.004)) * (1 - ss(z, 0.785, 0.812))  # it ends behind the bright bar
 
 
 def U(P, plain=False):
@@ -55,8 +55,10 @@ def U(P, plain=False):
     b = z - smax(s["D"](x, y), s["T"](x, y), 0.018)
     c = x - s["XF"](z, y)
     d = s["XR"](z, y) - x
-    kb = 0.13 - 0.03 * ss(-x, -0.15, 0.25) + 0.03 * ss(-x, 0.9, 1.5) - 0.05 * ss(-x, 2.7, 3.05)
-    f = smax(smax(smax(a, c, 0.25 + 0.30 * ss(z, 0.30, 0.46)), b, kb), d, 0.24 - 0.16 * ss(z, 1.03, 1.15))
+    kb = 0.13 - 0.03 * ss(-x, -0.15, 0.25) - 0.03 * ss(-x, 1.2, 1.9) - 0.045 * ss(-x, 2.85, 3.05)
+    a = smax(a, c, 0.25 + 0.30 * ss(z, 0.30, 0.46))
+    lip = ss(z, 1.27, 1.51)  # the roof ends in a crisp edge above the rear screen
+    f = smax(smax(a, b, kb), d, 0.24 - 0.16 * ss(z, 1.03, 1.15) - 0.050 * lip)
     return f if plain else f - fold(x, y, z) + dent(x, y, z) + hollow(x, y, z) - keel(y, z) * (x < -3.2)
 
 
