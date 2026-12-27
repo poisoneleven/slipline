@@ -136,12 +136,12 @@ def build(K, PT):
     K.add("Interior", V, facing(V, np.array([(0, 1, 2), (0, 2, 3)]), np.broadcast_to([-1.0, 0, 0], (2, 3))))
     # ---- dashboard
     y = np.linspace(-0.735, 0.735, 17)
-    q = np.minimum(np.abs(y), 0.64)
+    q = np.abs(y) * 0.62 / 0.735  # in front it is only as wide as the glass
     cz = np.minimum(panel(on_pane(q, 1.03), q) - 0.012, 1.014)  # it begins behind the foot of the windscreen
     cx = on_pane(q, cz + 0.016)
     prof = np.array([(-0.17, 1.010), (-0.32, 1.019), (-0.46, 1.014), (-0.555, 0.996), (-0.618, 0.962), (-0.645, 0.915), (-0.646, 0.868), (-0.640, 0.836), (-0.622, 0.745), (-0.598, 0.640), (-0.545, 0.560), (-0.40, 0.520)])
     e = np.abs(y / 0.735) ** 4  # it falls a little towards the doors
-    R = [np.stack([cx, y, cz], 1)] + [np.stack([0 * y + px, y, pz - 0.030 * e * np.clip((pz - 0.60) / 0.4, 0, 1)], 1) for px, pz in prof]
+    R = [np.stack([cx, q * np.sign(y), cz], 1)] + [np.stack([0 * y + px, y, pz - 0.030 * e * np.clip((pz - 0.60) / 0.4, 0, 1)], 1) for px, pz in prof]
     V = np.concatenate(R)
     T = grid(len(R), 17)
     m = V[T].mean(1)
@@ -217,7 +217,7 @@ def build(K, PT):
     K.add("Interior", *tube([c - ax * 0.03, c - ax * 0.24], 0.034, 10))
     # ---- roof lining and pillars: the body pushed inwards, only where it can be seen
     F = lambda P: upper(P) + 0.011
-    V, T = M.iso(F, (-3.62, -0.03, 0.92), (-0.05, 0.84, 1.62), 0.030, 2)
+    V, T = M.iso(F, (-3.62, -0.03, 0.92), (-0.14, 0.84, 1.62), 0.030, 2)  # it ends at the foot of the pillars
     g = lambda P: P[:, 1]
     V, T, k = split(V, T, g)
     T = T[~side(V, T, g)]
