@@ -36,7 +36,7 @@ def marks(shade, Q, part, near, px):
     frame = side_line(FRAME, 120)
     between = side_line(np.array([(-1.5245, 1.5320), (-1.5220, 1.480)]), 12)
     b = L["bonnetgap"]
-    b = np.concatenate([[(0.392, 0.647, 0.868)], b, [(-0.112, 0.640, 1.016)]])
+    b = np.concatenate([[(0.392, 0.647, 0.868)], b, [PT["WSB"] - [0, 0.003, 0]]])
     b[:, 2] = zt(body, b[:, 0], b[:, 1])
     wing = L["gapP"][:, [0, 2]]
     wing = np.stack([np.linspace(-0.224, -0.243, 12), np.interp(np.linspace(0, 1, 12), np.linspace(0, 1, len(wing)), wing[:, 1])], 1)

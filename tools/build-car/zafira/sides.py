@@ -1,5 +1,6 @@
 # details of the sides and the top: glass, bright strips, mirrors, handles, rub strips, roof rails, wipers, aerial
 from front import *
+from screen import lay, DEEP
 
 
 def gapx(k, z):  # where a door gap runs at a given height
@@ -18,9 +19,11 @@ def build(K, PT):
     K.add("Trim", *withrim(moved(PT["frame"], -0.0020), r=0.0009, depth=0.009, skip=lambda p: np.abs(sdf(XZ(p), dlo)) < 0.003), mirror=True)
     for g in ("glassP", "glassF", "glassR", "glassS", "glassQ"):
         K.add("Glass", *moved(PT[g], -0.0050), mirror=True)
-    for b, g in (("wsborder", "wsglass"), ("rsborder", "rsglass")):
+    for b, g, d in (("wsborder", "wsglass", DEEP), ("rsborder", "rsglass", 0.0024)):
         K.add("GlossBlack", *moved(PT[b], -0.0022), mirror=True)
-        K.add("Glass", *moved(PT[g], -0.0024), mirror=True)
+        K.add("Glass", *moved(PT[g], -d), mirror=True)
+    K.add("Under", *PT["wsseal"][:2], angle=30, mirror=True)
+    K.add("Trim", *PT["wspanel"][:2], angle=50, mirror=True)
     # bright strip below the windows, one piece on every door
     zb = lambda x: belt(x) + 0.0042
     ed = [float(dlo[:, 0].max()) - 0.018]
@@ -159,22 +162,17 @@ def build(K, PT):
             T = grid(3, len(A))
             row, col = T.min(1) // len(A), T.min(1) % len(A)
             K.add(mat, W, facing(W, T, np.where(row[:, None] == 0, o[col] * s_, n[k][col])), angle=40, mirror=True)
-    # ---- wipers: they are parked against each other, with their axles at the sides
-    upper = lambda P: P[:, 2] - SF["U"]["T"](P[:, 0], P[:, 1])  # the windscreen, running on below the bonnet's edge
-    fs = lambda y, z: xf(upper, y, z, -1.25, 0.10)
-    cz = lambda y: np.polyval([0.125, -0.108, 1.047], np.asarray(y, float) ** 2)
-    for sgn, d0, d1 in ((1.0, 0.004, 0.013), (-1.0, 0.004, 0.026)):
-        y = np.linspace(0.400, -0.165, 15) * sgn
-        z = cz(y) + np.linspace(d0, d1, 15)
-        P = np.stack([fs(y, z), y, z], 1)
-        n = M.normals(upper, P)
+    # ---- wipers: parked one above the other, their axles at the sides; places measured in four photographs
+    for sgn, line in ((1.0, lambda y: -0.067 - 0.095 * y**2), (-1.0, lambda y: -0.040 - 0.105 * y**2)):
+        y = np.linspace(0.285, -0.365, 15) * sgn
+        P, n = lay(np.stack([line(y), y], 1), -DEEP)
         K.add("Trim", *sweep(P + n * 0.0078, np.array([(-0.0060, 0.004), (-0.0012, 0.004), (-0.0010, -0.0068), (0.0010, -0.0068), (0.0012, 0.004), (0.0060, 0.004), (0.0042, 0.0088), (-0.0042, 0.0088)]), n), angle=40)
-        py = 0.470 * sgn
-        A = np.array([float(fs(np.array([py]), cz(np.array([py])) - 0.002)[0]) + 0.004, py, float(cz(py)) - 0.004])
-        e = P[6] + n[6] * 0.019
-        m_ = 0.5 * (A + e) + n[6] * 0.012
-        K.add("Trim", *sweep(resample(np.array([A, 0.5 * (A + m_), m_, e]), 8), np.array([(-0.0085, -0.003), (0.0085, -0.003), (0.0062, 0.0045), (-0.0062, 0.0045)]), n[6], scale=np.linspace(1.35, 0.7, 8)), angle=40)
-        K.add("Trim", *disc(A, (0.45, 0, 1), [(0.016, -0.02), (0.016, 0.007), (0.011, 0.013), (0, 0.014)], 16), angle=40)
+        A, a = lay([[-0.086, 0.480 * sgn]], 0.004)
+        y = np.linspace(0.480, 0.285 - 0.65 / 2, 9) * sgn  # the arm reaches the middle of its blade
+        E, m_ = lay(np.stack([line(y) - 0.010 * np.sin(np.linspace(0, np.pi, 9)), y], 1), 0.0135 + 0.012 * np.sin(np.linspace(0, np.pi, 9)))
+        E[0] = A[0]
+        K.add("Trim", *sweep(E, np.array([(-0.0085, -0.003), (0.0085, -0.003), (0.0062, 0.0045), (-0.0062, 0.0045)]), m_, scale=np.linspace(1.35, 0.7, 9)), angle=40)
+        K.add("Trim", *disc(A[0], a[0], [(0.016, -0.02), (0.016, 0.007), (0.011, 0.013), (0, 0.014)], 16), angle=40)
     # ---- aerial: a black foot that leans back, and its rod
     z = float(zt(U, -2.945, 0.0))
     P = np.array([(-2.938, 0, z - 0.004), (-2.948, 0, z + 0.010), (-2.966, 0, z + 0.034), (-2.990, 0, z + 0.066)])

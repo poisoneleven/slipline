@@ -55,6 +55,12 @@ Updated with every milestone. Newest first within each section.
 - **Own model, built by scripts** (`tools/build-car/zafira`, about 130k triangles): the facelift of 2008 with the 1.6 petrol engine.
   Its lines were traced from free photographs and fitted to them in 3D, its size is the published one. The photographs are not
   in the repository. The cabin is simplified (no instruments), the underside plain.
+- **The windscreen is a pane of its own since 27 Dec 2026** (owner: it looked off and wobbly). It used to be cut out of the body's
+  skin, which was too flat across: the measured edges came out wavy, and the black border had kinks. Now its edges are smooth
+  curves, fitted to seven photographs at once (about a pixel off), the glass bows as much as the side view shows, and border,
+  mirror patch, seal, wipers and the black panel in front of it follow the glass (`tools/build-car/zafira/screen.py`).
+- Left as it is: up close and in strong light the reflections are a little uneven on the bonnet beside the lamps and along the
+  roof's rear edge.
 - **Name, badge and lettering are trademarks**, there at the owner's request (private project); `BADGES` in `tools/build-car` takes
   them off, see its README.
 - **Data sheet:** 115 PS, 1503 kg, front-wheel drive. The game's handling law has no driven axles: next to the Audi the Opel

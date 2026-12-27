@@ -1,6 +1,7 @@
 # cabin: seven seats, dashboard with the silver centre console, steering wheel, trim of doors and boot, roof lining.
 # Where the seats stand was measured through the side windows of a photograph, the rest is laid out after photographs of the cabin.
 from front import *
+from screen import on_pane, panel, lay, half
 
 upper = lambda P: U(P, True)
 
@@ -135,12 +136,12 @@ def build(K, PT):
     K.add("Interior", V, facing(V, np.array([(0, 1, 2), (0, 2, 3)]), np.broadcast_to([-1.0, 0, 0], (2, 3))))
     # ---- dashboard
     y = np.linspace(-0.735, 0.735, 17)
-    co = L["cowl"]
-    cx = np.polyval(np.polyfit(co[:, 1] ** 2, co[:, 0], 2), y**2)
-    cz = np.polyval([0.125, -0.108, 1.047], y**2)
+    q = np.minimum(np.abs(y), 0.64)
+    cz = np.minimum(panel(on_pane(q, 1.03), q) - 0.012, 1.014)  # it begins behind the foot of the windscreen
+    cx = on_pane(q, cz + 0.016)
     prof = np.array([(-0.17, 1.010), (-0.32, 1.019), (-0.46, 1.014), (-0.555, 0.996), (-0.618, 0.962), (-0.645, 0.915), (-0.646, 0.868), (-0.640, 0.836), (-0.622, 0.745), (-0.598, 0.640), (-0.545, 0.560), (-0.40, 0.520)])
     e = np.abs(y / 0.735) ** 4  # it falls a little towards the doors
-    R = [np.stack([np.minimum(cx + 0.030, 0.085), y, cz - 0.026], 1)] + [np.stack([0 * y + px, y, pz - 0.030 * e * np.clip((pz - 0.60) / 0.4, 0, 1)], 1) for px, pz in prof]
+    R = [np.stack([cx, y, cz], 1)] + [np.stack([0 * y + px, y, pz - 0.030 * e * np.clip((pz - 0.60) / 0.4, 0, 1)], 1) for px, pz in prof]
     V = np.concatenate(R)
     T = grid(len(R), 17)
     m = V[T].mean(1)
@@ -242,12 +243,17 @@ def build(K, PT):
         V, T, N = PT[b]
         K.add("Under", V - N * 0.0065, T[:, ::-1], -N, mirror=True)  # and of the black borders of the screens
     # ---- inner mirror and sun visors
-    xm = float(xf(upper, np.array([0.0]), np.array([1.405]), -1.6, -0.2)[0])
-    box(K, "Trim", (xm - 0.080, 0, 1.392), (0.026, 0.245, 0.070), 0.011, -8, 2, 60)
-    K.add("Trim", *tube([(xm - 0.070, 0, 1.405), (xm - 0.014, 0, 1.432)], 0.008, 6))
-    for yy in (0.36,):
-        xv = float(xf(upper, np.array([yy]), np.array([1.455]), -1.6, -0.2)[0])
-        box(K, "Lining", (xv - 0.115, yy, 1.462), (0.165, 0.40, 0.016), 0.007, 24, 1, 50, True)
+    f = lay([[-0.785, 0]], -0.009)[0][0]  # its foot, behind the black tab at the top of the glass
+    box(K, "Trim", f - [0.075, 0, 0.062], (0.026, 0.245, 0.070), 0.011, -8, 2, 60)
+    K.add("Trim", *tube([f, f - [0.030, 0, 0.022], f - [0.070, 0, 0.050]], 0.008, 6))
+    front = half(L["wscreentop"])
+    y = np.linspace(0.165, 0.525, 12)
+    x = np.interp(y, front[:, 1], front[:, 0]) - 0.014
+    o = rounded(np.concatenate([np.stack([x, y], 1), [(-1.085, 0.525), (-1.070, 0.165)]]), [0.02] + [0] * 10 + [0.02, 0.03, 0.03], 5)
+    P, T = patch(o, 0.07)
+    V = np.stack([P[:, 0], P[:, 1], zt(upper, P[:, 0], P[:, 1])], 1)
+    N = M.normals(upper, V)
+    K.add("Lining", *withrim((V - N * 0.030, facing(V, T, -N[T].mean(1)), -N), r=0.004, depth=0.014), mirror=True)
 
 
 if __name__ == "__main__":

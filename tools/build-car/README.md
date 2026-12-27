@@ -16,6 +16,7 @@ tools/build-car/build.sh zafira   # about 40 s on four cores
 **The shape** of a car is in its `shape.json`: smooth surfaces and the outlines of windows, lamps and panel gaps, in metres.
 They were fitted to published dimensions and to points measured in photographs (the Audi in a few, the Opel in twelve,
 whose cameras were worked out first, so that one point seen in two photographs has one place in space).
+The Opel's windscreen was solved once more on its own, edges and cameras together (`pane` and `clear` in its `shape.json`).
 No photograph is in this folder. The Audi's rear window is the one part that differs on purpose: the real glass is bowed by
 20 cm, which looks bent from the game's high camera, so the owner wanted it straight (`rearscreen` in `audi/surfaces.py`).
 
@@ -40,6 +41,7 @@ In each car's folder:
 |---|---|
 | `surfaces.py` (the Audi also `raised.py`) | the outer shape as smooth functions, from `shape.json` |
 | `cutbody.py` | the outer panels, cut along the measured lines |
+| `screen.py` (the Opel only) | the windscreen: opening, glass with its black border, seal, the black panel in front of it |
 | `shell.py` | painted panels with rounded edges, wheel arches, floor |
 | `front.py`, `rear.py`, `sides.py`, `inside.py` | lamps and grille, tail and exhaust, windows and mirrors, cabin |
 | `wheel.py` | tyre, rim or wheel cover, brake disc, caliper |

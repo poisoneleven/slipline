@@ -3,6 +3,8 @@ import sys, time, pickle
 import shapely.geometry as sg
 from surfaces import *
 from onbody import *
+import screen as glass_
+from screen import wsO
 
 H_ = float(sys.argv[1]) if len(sys.argv) > 1 else 0.012
 
@@ -53,17 +55,6 @@ gR = pane((-1.567, -1.592), (-2.229, -2.271))
 gS = pane((-2.246, -2.288), (-2.398, -2.368))
 gQ = pane((-2.494, -2.436), (-3.4, -3.4))
 PANES = dict(P=gP, F=gF, R=gR, S=gS, Q=gQ)
-# ---- windscreen, seen from above
-_c = L["cowl"][np.abs(L["cowl"][:, 1]) < 0.53]
-_s = L["wscreenside"]
-wsO, wsC = screen(
-    L["wscreentop"],
-    np.concatenate([_s[_s[:, 0] < -0.25], [(-0.2225, 0.641, 1.05), (-0.147, 0.639, 1.03), (-0.112, 0.636, 1.02)]]),
-    np.concatenate([_c, [(-0.105, 0.574, 1.02), (-0.112, 0.634, 1.02)] * 5]),
-    0.016,
-)
-_g = sg.Polygon(wsO).buffer(-0.026, quad_segs=8)
-wsI = np.array(max(_g.intersection(_g.buffer(0)).geoms, key=lambda a: a.area).exterior.coords if hasattr(_g, "geoms") else _g.exterior.coords)[:-1]
 
 
 # ---- rear screen: it wraps around the corners, so it is measured on the unrolled surface (way around the corner, height)
@@ -149,8 +140,7 @@ if __name__ == "__main__":
     at = lambda P: (P[:, 1] > 0.35) & (P[:, 2] > 0.88) & (P[:, 0] < -0.15) & (P[:, 0] > -3.12)
     gWs = lambda P: where((P[:, 0] > -1.2) & (P[:, 0] < 0.15) & (P[:, 2] > 0.90), sdf(XY2(P), wsO))
     gRs = lambda P, o: where((P[:, 0] < -3.04) & (P[:, 2] > 1.0), sdf(around(P), o))
-    wsin = lambda P: np.maximum(sdf(XY2(P), wsI), P[:, 0] - np.interp(np.abs(P[:, 1]), [0, 0.3, 0.5, 0.65], [0.030, -0.022, -0.098, -0.165]))
-    cuts = dict(dlo=lambda P: where(at(P), sdf(XZ(P), dlo)), ws=gWs, wsG=lambda P: where((P[:, 0] > -1.2) & (P[:, 0] < 0.15) & (P[:, 2] > 0.90), wsin(P)), rs=lambda P: gRs(P, rsO), rsG=lambda P: gRs(P, rsI))
+    cuts = dict(dlo=lambda P: where(at(P), sdf(XZ(P), dlo)), ws=gWs, rs=lambda P: gRs(P, rsO), rsG=lambda P: gRs(P, rsI))
     side_ = lambda P, w: where((P[:, 1] > 0.55) & (P[:, 2] < 0.84), band(P, w))
     cuts["bF"] = lambda P: side_(P, 0)
     cuts["bR"] = lambda P: side_(P, 1)
@@ -172,8 +162,7 @@ if __name__ == "__main__":
     take("frame", body, V, T, I["dlo"] & ~glass)
     for k in PANES:
         take("glass" + k, body, V, T, I["g" + k])
-    take("wsborder", body, V, T, I["ws"] & ~I["wsG"])
-    take("wsglass", body, V, T, I["wsG"])
+    PARTS.update(glass_.parts())  # the windscreen is a pane of its own
     take("rsborder", body, V, T, I["rs"] & ~I["rsG"])
     take("rsglass", body, V, T, I["rsG"])
     # --- front bumper with the grille's surround
