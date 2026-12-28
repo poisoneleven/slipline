@@ -49,6 +49,7 @@ static class Program
         FlatGround(p);
         CarFileTests.Run(Check);
         GrassTests.Run(Check);
+        AirTests.Run(Check);
         TurntableTests.Run(Check);
         TownTests.Run(p, Check);
         SoundTests.Run(p, Check);

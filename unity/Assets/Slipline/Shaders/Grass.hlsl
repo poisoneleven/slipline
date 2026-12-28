@@ -21,7 +21,7 @@ float4 _GrassList[128];     // for each tuft: number of its square times 8, plus
 struct GrassVaryings
 {
     float4 positionCS : SV_POSITION;
-    half4 around : TEXCOORD0; // light from the sky and from around, sent back; clearness of the air
+    half4 around : TEXCOORD0; // light from the sky and from around, sent back; distance (m)
     half3 sun : TEXCOORD1;    // sunlight sent back
     float3 positionWS : TEXCOORD2;
 };
@@ -112,7 +112,7 @@ GrassVaryings GrassVertex(float3 corner : POSITION, uint tuft : SV_InstanceID)
     o.positionWS = p;
     o.positionCS = TransformWorldToHClip(p);
     o.sun = half3(colour * sun * gain);
-    o.around = half4(colour * around * 0.95, saturate(d * unity_FogParams.z + unity_FogParams.w));
+    o.around = half4(colour * around * 0.95, d);
     return o;
 }
 
@@ -123,6 +123,6 @@ half4 GrassFragment(GrassVaryings i) : SV_Target
     float2 d = i.positionWS.xz - _TownCar.xz;
     UNITY_BRANCH if (dot(d, d) < TOWN_CAR_SHADOW * TOWN_CAR_SHADOW) sun *= MainLightRealtimeShadow(TransformWorldToShadowCoord(i.positionWS));
 #endif
-    return half4(lerp(half3(unity_FogColor.rgb), i.around.rgb + sun, i.around.a), 1.0h);
+    return half4(TownFog(i.around.rgb + sun, i.around.a, i.positionCS), 1.0h);
 }
 #endif

@@ -17,7 +17,8 @@ namespace Slipline
     /// triangles are listed chapter by chapter, so that a frame needs about fifteen draw calls for the whole town (batching).
     /// Trees turn into pictures of themselves in the distance (level of detail, impostors). The sun's shadows and the light
     /// that falls in from all around were worked out beforehand (light baking); only the car casts a shadow of its own.
-    /// The wet road mirrors all that (planar reflections): it is drawn a second time by <see cref="RoadMirror"/>.
+    /// The wet road mirrors all that (planar reflections): it is drawn a second time by <see cref="RoadMirror"/>. In front of
+    /// everything lies the light in the air (volumetric light): <see cref="SunAir"/>.
     /// While driving, nothing is built, copied or thrown away.
     /// </summary>
     [DefaultExecutionOrder(1000)] // after the camera has moved
@@ -67,6 +68,12 @@ namespace Slipline
         public float MirrorScale { set => mirror.Scale = value; }
         /// <summary>Draw calls and size of that picture in the last frame (for tests).</summary>
         public (int calls, Vector2Int size) Mirrored => (mirror.Calls, mirror.Size);
+        SunAir air;
+        bool beams = true;
+        /// <summary>Beams of the sun in the air: they go with the quality of the graphics.</summary>
+        public bool Beams { set { beams = value; if (air != null) air.On = value; } }
+        /// <summary>Tiles of the air around the camera whose shade is known (for tests).</summary>
+        public int KnownAir => air.On ? air.Known : 0;
         static readonly int StripId = Shader.PropertyToID("_TownStrip"), StripAtId = Shader.PropertyToID("_TownStripAt"), StripWayId = Shader.PropertyToID("_TownStripWay");
 
         /// <summary>A corner as the graphics card gets it.</summary>
@@ -166,6 +173,9 @@ namespace Slipline
             var lawns = Resources.Load<TextAsset>(Folder + "grass");
             grass = new Grass(lawns.bytes, Resources.Load<Shader>(Folder + "Grass")) { density = density };
             Resources.UnloadAsset(lawns);
+            var shade = Resources.Load<TextAsset>(Folder + "air");
+            air = new SunAir(shade.bytes, Resources.Load<Shader>(Folder + "Air")) { On = beams };
+            Resources.UnloadAsset(shade);
             file.Close();
             Debug.Log($"Slipline: town ready in {clock.ElapsedMilliseconds} ms (file {read}, light {lit - read}, {batches.Count} batches {clock.ElapsedMilliseconds - lit}); light map {light.width} x {light.height} {light.format}");
         }
@@ -365,10 +375,18 @@ namespace Slipline
             Shader.SetGlobalVector(StripWayId, new Vector4(Mathf.Cos(heading), Mathf.Sin(heading), k, file.PerMetreAcross));
         }
 
-        /// <summary>The car is not in the town: no shade.</summary>
-        void OnDisable() => Shader.SetGlobalVector(StripId, Vector4.zero);
+        /// <summary>The car is not in the town: no shade, and no light in the air.</summary>
+        void OnDisable()
+        {
+            Shader.SetGlobalVector(StripId, Vector4.zero);
+            air?.Rest();
+        }
 
-        void OnDestroy() => mirror.Close();
+        void OnDestroy()
+        {
+            mirror.Close();
+            air?.Close();
+        }
 
         void LateUpdate()
         {
@@ -413,6 +431,8 @@ namespace Slipline
             grass.Draw(view, metre);
             horizon.how.worldBounds = new Bounds(p, Vector3.one * 1000f); // always in view
             Graphics.RenderMesh(horizon.how, horizon.mesh, 0, Matrix4x4.identity);
+            var sun = RenderSettings.sun;
+            if (sun != null) air.Draw(view, -sun.transform.forward, car.y);
         }
     }
 }

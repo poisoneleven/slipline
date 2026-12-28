@@ -31,7 +31,7 @@ unity/
       SliderSteering     one-thumb analog slider (dynamic/fixed), keyboard, gamepad
       VehicleController  runs DriveSession, interpolates, animates suspension and wheels
       Cars/              CarCatalog, CarVisual (the model: paint, wheels, lights)
-      Town/              TownWorld (builds the town's meshes, draws what is in view), Grass (blades on the lawns), RoadMirror (what the wet road mirrors)
+      Town/              TownWorld (builds the town's meshes, draws what is in view), Grass (blades on the lawns), RoadMirror (what the wet road mirrors), SunAir (beams of light in the air)
       Game/              GameManager (menu, choice of map, countdown, run, results), SaveSystem, Map
       UI/                GameUI (screens), HudView, UIKit
       Look/              SceneLook (light, air), FinalPicture (the glow, and the last step to the screen), FlatGround (the map "Test"), TyreEffects, ExhaustFlames

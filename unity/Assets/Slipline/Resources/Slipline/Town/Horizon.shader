@@ -15,7 +15,7 @@ Shader "Slipline/Horizon"
             #pragma target 3.0
             #pragma vertex HorizonVertex
             #pragma fragment HorizonFragment
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Slipline/Shaders/Air.hlsl"
 
             struct Attributes
             {
@@ -47,7 +47,7 @@ Shader "Slipline/Horizon"
 
             half4 HorizonFragment(Varyings i) : SV_Target
             {
-                return half4(lerp(half3(unity_FogColor.rgb), i.tint.rgb, i.tint.a), 1.0h);
+                return half4(lerp(half3(unity_FogColor.rgb), i.tint.rgb, i.tint.a) + AirLight(i.positionCS, 1e3) * _AirColour.a, 1.0h);
             }
             ENDHLSL
         }

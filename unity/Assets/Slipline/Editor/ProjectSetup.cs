@@ -174,7 +174,7 @@ namespace Slipline.EditorTools
             GameTextures.Check(dir + "water.png");
             GameTextures.Check(dir + "leaf.png");
             GameTextures.Check(dir + "trees.png");
-            foreach (var name in new[] { "Town/Town", "Town/TownGround", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Grass", "Town/Horizon", "Look/Picture", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car", "Car/CarDrive" })
+            foreach (var name in new[] { "Town/Town", "Town/TownGround", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Grass", "Town/Horizon", "Town/Air", "Look/Picture", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car", "Car/CarDrive" })
             {
                 var shader = AssetDatabase.LoadAssetAtPath<Shader>(ResourcesDir + "/" + name + ".shader");
                 if (shader == null) throw new System.InvalidOperationException("Slipline: no shader " + name);
@@ -186,7 +186,8 @@ namespace Slipline.EditorTools
                 }
                 if (broken) throw new System.InvalidOperationException("Slipline: the shader " + name + " does not work.");
             }
-            Debug.Log($"Slipline: town of {town.trees.Length} trees in {town.blocks.Length} blocks, lap of {town.length} m in {town.chapters} chapters.");
+            var air = new Slipline.Core.AirFile(AssetDatabase.LoadAssetAtPath<TextAsset>(dir + "air.bytes").bytes);
+            Debug.Log($"Slipline: town of {town.trees.Length} trees in {town.blocks.Length} blocks, lap of {town.length} m in {town.chapters} chapters, {air.kept} tiles of air.");
             town.Close();
         }
 

@@ -439,6 +439,7 @@ namespace Slipline
             look.SetQuality(s.quality);
             town.GrassDensity = s.quality == 2 ? 1f : s.quality == 1 ? 0.6f : 0.3f;
             town.MirrorScale = look.Scale * (s.quality == 2 ? 0.5f : s.quality == 1 ? 0.4f : 0f);
+            town.Beams = s.quality > 0;
             ApplyVolumes();
             if (ui != null) ui.ApplySettings();
 

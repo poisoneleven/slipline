@@ -258,6 +258,12 @@ light, color grading.
    (`Shaders/Shine.hlsl`), so edges stay as smooth as they were. The glow is one pass of our own (`Runtime/Look/FinalPicture.cs`),
    not Unity's: it also takes over the last step of the pipeline, which copies the picture to the screen. Costs 9 more draw calls
    in a tenth of the picture's pixels, and one more texture for each pixel of the last step. Not drawn when "Graphics" is on low.
+5. **Light in the air (volumetric light).** Where the sun gets between houses and trees, the morning haze shines; behind them it
+   doesn't, and that makes beams. Which part of the air lies in the shade was worked out beforehand for every ray of the sun that
+   one can look through while driving (0.6 MB). Cost: a small picture of 192 x 256 for each frame (three passes, one look into it
+   for each pixel of the town) and one draw call for the sky. The beams get no brighter than a third of white, so that the road
+   towards the sun stays visible, and those next to the camera are left out, because they would flicker past. The car and the smoke
+   do not show them. Off at the lowest quality.
 
 ## Speed: less to draw, the same picture (28 Dec 2026)
 

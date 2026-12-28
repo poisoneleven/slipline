@@ -17,6 +17,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "Assets/Slipline/Shaders/Shine.hlsl"
+#include "Assets/Slipline/Shaders/Air.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
     float _UvScale;
@@ -96,9 +97,11 @@ Varyings TownVertex(Attributes v)
     return o;
 }
 
-half3 TownFog(half3 color, float distance)
+// What the eye gets of a place's light: the haze swallows some, and the light in the air in front of it comes on top.
+half3 TownFog(half3 color, float distance, float4 pixel)
 {
-    return lerp(half3(unity_FogColor.rgb), color, half(saturate(distance * unity_FogParams.z + unity_FogParams.w)));
+    half clear = half(saturate(distance * unity_FogParams.z + unity_FogParams.w));
+    return Shine(max(lerp(half3(unity_FogColor.rgb), color, clear) + AirLight(pixel, distance) * lerp(_AirColour.a, 1.0h, clear), 0.0h));
 }
 
 // Nothing may stand between the camera and the car: 0 = cut away, 1 = to be seen.
@@ -178,7 +181,7 @@ half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass, half4
         half spark = pow(saturate(dot(r, l)), 400.0h) * 6.0h;
         c = lerp(c, c * 0.6h + seen * ((0.24h + 0.92h * fresnel) * open) + sun * spark, glass);
     }
-    return half4(Shine(TownFog(c, d)), 1.0h);
+    return half4(TownFog(c, d, i.positionCS), 1.0h);
 }
 
 #define TOWN_UNKNOWN half4(0, 0, 0, -1)
@@ -297,7 +300,7 @@ half4 LeafFragment(Varyings i) : SV_Target
     half3 sun = _MainLightColor.rgb * TownSun(i.positionWS, i.uv.zw, i.light.a);
     half facing = dot(normalize(i.normalWS), half3(_MainLightPosition.xyz));
     half3 c = t.rgb * i.tint.rgb * (sun * (saturate(facing) + 0.25h * saturate(-facing)) + TownAround(i.light.rgb)); // some light shines through
-    return half4(TownFog(c, length(_WorldSpaceCameraPos - i.positionWS)), cover);
+    return half4(TownFog(c, length(_WorldSpaceCameraPos - i.positionWS), i.positionCS), cover);
 }
 
 // ---- pictures of trees (foliage.py)
@@ -318,7 +321,7 @@ struct TreeVaryings
     float4 uv : TEXCOORD0;    // place in the two pictures
     half4 leaf : TEXCOORD1;   // colour of the leaves; how much of the picture is to be seen
     half4 wood : TEXCOORD2;   // colour of the wood; how much of the second picture to take
-    half3 light : TEXCOORD3;  // sun, light from the sky, clearness of the air
+    half3 light : TEXCOORD3;  // sun, light from the sky, distance (m; in the mirror: clearness of the air)
 };
 
 TreeVaryings TreeVertex(Attributes v)
@@ -345,7 +348,7 @@ TreeVaryings TreeVertex(Attributes v)
     o.leaf = half4(TownLinear(v.color.rgb) * _TownLeaves[kind].rgb, shown);
     o.wood = half4(_TownBarks[kind].rgb, smoothstep(0.3, 0.7, side - first));
     // what leaks into the shade is already in the picture, but the more of the tree lies in the shade, the more it counts
-    o.light = half3(0.24h + 0.76h * lerp(v.light.r, v.light.g, half(up)), v.light.b * v.light.b, saturate(far * unity_FogParams.z + unity_FogParams.w));
+    o.light = half3(0.24h + 0.76h * lerp(v.light.r, v.light.g, half(up)), v.light.b * v.light.b, far);
     return o;
 }
 
@@ -360,7 +363,7 @@ half4 TreeFragment(TreeVaryings i) : SV_Target
 {
     half4 c = TreeStuff(i);
     clip(c.a - 0.02h);
-    return half4(lerp(half3(unity_FogColor.rgb), c.rgb, i.light.z), c.a);
+    return half4(TownFog(c.rgb, i.light.z, i.positionCS), c.a);
 }
 
 // ---- what the wet road mirrors (RoadMirror.cs)
