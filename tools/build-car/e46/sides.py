@@ -11,12 +11,27 @@ def gapx(k, z):  # where a door gap runs at a given height
 
 ccw = lambda q: q if (q[:, 0] * np.roll(q[:, 1], -1) - q[:, 1] * np.roll(q[:, 0], -1)).sum() > 0 else q[::-1]
 strip = lambda x: np.interp(-x, [0.35, 0.5, 1.1, 1.47, 2.0, 2.42], [0.5290, 0.5345, 0.5535, 0.5625, 0.5720, 0.5790])  # middle of the rub strips
-# ---- the mirror's own axes: a outwards along its glass, b forwards, c up. Place and angle were fitted to four photographs
+# ---- the mirror's own axes: a outwards along its glass, b forwards, c up. Place and angle were fitted to four photographs, its shape to
+# the outlines and the fold in seven (about 2 mm off)
 SWEEP = np.radians(15.1)
 C0 = np.array([-0.9263, 0.7986, 0.9675])
 MU, MF = np.array([-np.sin(SWEEP), np.cos(SWEEP), 0]), np.array([np.cos(SWEEP), np.sin(SWEEP), 0])
 loc = lambda P: (P - C0) @ np.stack([MU, MF, [0, 0, 1.0]]).T
-low_ = lambda a, b: -0.0600 + 0.085 * np.clip(a, 0, 0.19) * (1 - ss(b, 0.0, 0.05))  # lower edge of its painted part
+MIR = SH["mirror"]
+ramp = lambda t, w: 0.5 * (t + np.sqrt(t * t + w * w))  # 0 below, t above, soft in between
+
+
+def face(a, c):  # how far forward its face lies: less towards the outer end and the top, and a little bulged
+    f = MIR["face"]
+    return f[0] - f[1] * a - f[2] * c - f[3] * (a - 0.075) ** 2 - f[4] * c * c
+
+
+lip = lambda a: MIR["lip"][0] + MIR["lip"][1] * a  # height of the ledge's edge
+ahead = lambda a: face(a, lip(a)) + MIR["ledge"][0] * (ramp(MIR["ledge"][1] - a, 0.02) / MIR["ledge"][1]) ** 1.4  # how far forward it lies
+
+
+base = lambda a: MIR["bottom"][0] + MIR["bottom"][1] * np.clip(a, -0.06, 0.2)  # its underside, which rises towards the ledge's edge:
+low_ = lambda a, b: base(a) + MIR["bottom"][2] * (ramp(b - (ahead(a) - 0.052), 0.015) / 0.052) ** 1.3
 
 
 def rmax(a, b, r):  # like max, the edge between both rounded with a radius
@@ -24,20 +39,19 @@ def rmax(a, b, r):  # like max, the edge between both rounded with a radius
 
 
 def house(P):
+    "the shell: a face, four sides that run back to the rim, and along the lower half a ledge that ends in a nose towards the pillar"
     a, b, c = loc(P).T
-    face = 0.0865 - 0.17 * a - 0.25 * c - 0.5 * (a - 0.075) ** 2
-    edge = 0.1120 - 0.38 * a  # a ledge runs along its lower half and ends in a nose towards the pillar
-    e = np.maximum(edge, 0.0885 - 0.17 * a)
-    # below the ledge it runs back at a slant; the fold turns up at the outer end
-    out = a - 0.1875 + 0.0170 * np.clip((b - 0.024) / 0.030, 0, 1.3) ** 1.5
-    low = low_(a, b) - 0.0085 - c + 0.0300 * np.clip(1 - (e - b) / np.clip(e - 0.016, 0.03, 0.055), 0, 1.25)
-    top = c - 0.0605 + 0.20 * np.clip(b - 0.02, 0, None)
-    inn = np.clip(b / 0.09, 0, 1.3) * (-0.0125 + 0.33 * c) - a
-    k = np.clip(b / 0.08, 0, 1)
-    main = rmax((b - face) / 1.05, rmax(np.maximum(out, inn), np.maximum(low, top), 0.0270 + 0.012 * k), 0.005 + 0.017 * ss(c, 0.0, 0.045) + 0.005 * ss(a, 0.10, 0.16))
-    nose = rmax((b - edge) / 1.06, (c + 0.0165 + 0.35 * (b - face - 0.004)) / 1.06, 0.0050)
-    nose = rmax(nose, rmax(np.maximum((0.006 - 0.52 * b - a) / 1.13, out + 0.008), low, 0.012), 0.0095)
-    return smin(main, nose, 0.012)
+    f = np.clip(b, -0.01, 0.13)
+    out = a - MIR["out"][0] + MIR["out"][1] * (ramp(f - 0.012, 0.012) / 0.045) ** 1.6
+    inn = ss(b, 0, 0.08) * (MIR["inner"][0] + MIR["inner"][1] * c) - a
+    top = c - MIR["top"][0] + MIR["top"][1] * ramp(b - 0.02, 0.015)
+    low = low_(a, f) - c
+    main = smax(smax(out, inn, 0.01), smax(top, low, 0.01), 0.044)
+    main = smax((b - face(a, c)) / np.hypot(1, MIR["face"][1]), main, 0.018 + 0.022 * ss(c, -0.005, 0.045))
+    nose = smax((b - ahead(a)) / 1.06, (c - lip(a) + 0.32 * (b - ahead(a)) - 0.004) / 1.05, 0.014)
+    nose = smax(nose, low, 0.022)
+    nose = smax(nose, smax((MIR["nose"][0] - MIR["nose"][1] * b - a) / 1.12, a - MIR["ledge"][1] + 0.01, 0.01), 0.022)
+    return smin(main, nose, 0.018)
 
 
 def foot(P):  # its black foot: a small prow between the nose and the door
@@ -52,7 +66,7 @@ def mirror(K):
     well = lambda P: np.where(loc(P)[:, 1] < 0.004, -house(P) - 0.0080, -0.01)  # the hollow for the glass is built below
     V0, T0, _ = split(V0, T0, well, snap=0.2)
     V0, T0 = compact(V0, T0[side(V0, T0, well)])
-    dark = lambda P: np.minimum(loc(P)[:, 1] - 0.0165, loc(P)[:, 2] - low_(loc(P)[:, 0], loc(P)[:, 1]))  # rim and underside stay black
+    dark = lambda P: np.minimum(loc(P)[:, 1] - 0.0210, loc(P)[:, 2] - base(loc(P)[:, 0]) - 0.0035)  # rim and underside stay black
     V, T = M.iso(foot, (-0.92, 0.755, 0.885), (-0.76, 0.805, 0.945), 0.0040, 3)
     V, T, n = simplify(V, T, M.normals(foot, V), eps=0.0010, maxlen=0.06, angle=45)
     K.add("Trim", V, T, M.normals(foot, V), mirror=True)
@@ -61,12 +75,19 @@ def mirror(K):
         sel = side(V, T, h) == (mat == "Trim")
         v, t = compact(V, T[sel])
         v, t = tidy(v, t)
-        v, t, n = simplify(v, t, M.normals(F1, v), eps=0.0007 if mat == "Paint" else 0.0022, maxlen=0.09, angle=24 if mat == "Paint" else 60)
+        v, t, n = simplify(v, t, M.normals(F1, v), eps=0.0004 if mat == "Paint" else 0.0010, maxlen=0.04 if mat == "Paint" else 0.09, angle=20 if mat == "Paint" else 45)
         n = M.normals(F1, v)
         if mat == "Paint":
-            v, t, n = refine(F1, v, t, n, 4.0, 0.010, 2)
+            v, t, n = refine(F1, v, t, n, 2.0, 0.007, 3)
         d = 0.0009 + 0.0022 * ss(dark(v), -0.0035, -0.0005) if mat == "Trim" else 0 * dark(v)
         K.add(mat, v - n * d[:, None], t, n, mirror=True)
+    for a in 0.005 + 0.0203 * np.arange(5):  # five little ridges on its top edge keep the wind quiet
+        u, w = [q.ravel() for q in np.meshgrid(np.linspace(-1, 1, 9), np.linspace(-1, 1, 7), indexing="ij")]
+        P = C0 + MU * (a + 0.0048 * w)[:, None] + MF * (0.037 + 0.0135 * u)[:, None]
+        P = P + np.array([0, 0, 1.0]) * bis(lambda t: house(P + np.array([0, 0, 1.0]) * t[:, None]), np.zeros(63), np.full(63, 0.09))[:, None]
+        V = P + M.normals(house, P) * (0.0028 * np.sqrt(np.maximum(1 - u * u, 0)) * np.cos(w * np.pi / 2) ** 1.3 - 0.0004)[:, None]
+        T = grid(9, 7)
+        K.add("Paint", V, facing(V, T, np.array([0, 0, 1.0])), angle=180, mirror=True)
     # the rim's inner edge, the hollow and its glass
     m = 52
     q = np.linspace(0, 2 * np.pi, m, endpoint=False)

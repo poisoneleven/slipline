@@ -71,7 +71,7 @@ Updated with every milestone. Newest first within each section.
 
 ## BMW E46 Coupé, id `bmw-e46` (28 Dec 2026)
 
-- **Own model, built by scripts** (`tools/build-car/e46`, about 145k triangles): the 330Ci after the facelift of 2003, with the
+- **Own model, built by scripts** (`tools/build-car/e46`, about 148k triangles): the 330Ci after the facelift of 2003, with the
   M Sport bumpers and sills and the 18-inch double-spoke wheels. Its lines were traced from free photographs of that car and of its
   sister, the M3, whose doors, roof and windows are the same, and fitted to them in 3D; its size is the published one. The
   photographs are not in the repository. The cabin is simplified, the underside plain, and all four wheels are alike (the real rear
