@@ -5,7 +5,7 @@ from textures import st, img, srgb
 
 ID = "bmw-e46"
 WB = 2.725  # wheelbase
-REAR = float(os.environ.get("CGF", 0.46))  # share of the wheelbase from the front axle back to the centre of mass
+REAR = float(os.environ.get("CGF", 0.49))  # share of the wheelbase from the front axle back to the centre of mass
 ZW = 0.3186  # height of the wheel centres
 TF, TR = 0.7355, 0.7400  # half tracks
 LOWF, LOWR = 0.0, 0.0  # the body was measured on cars with the sports suspension, it already stands as low as it should

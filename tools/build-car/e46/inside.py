@@ -35,7 +35,7 @@ def seats(K):
 def shell(K):
     "doors, sides and floor: one trough from the pedals to the shelf; the shelf; the wall in front of the pedals"
     x = np.array([-0.44, -0.62, -0.84, -0.96, -1.30, -1.60, -1.72, -1.94, -2.14, -2.40, -2.68])
-    zb = belt(x) + 0.006
+    zb = np.minimum(belt(x) + 0.006, np.interp(-x, [0.44, 0.62, 0.72, 0.84], [0.780, 0.845, 0.880, 1.0]))  # below the windscreen's corner
     yb = ys(body, x, zb) - 0.015
     a = np.interp(-x, [0.84, 0.96, 1.60, 1.72], [0, 1, 1, 0])  # the arm rests of the doors
     b = ss(-x, 1.90, 2.10)  # beside the back seats the trim stands further in

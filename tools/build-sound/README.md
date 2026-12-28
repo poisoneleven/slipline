@@ -4,11 +4,13 @@ Scripts that build the sound banks of the garage's cars, one file each in `Slipl
 
 - `biturbo-v6.bytes`, the Audi: a twin-turbo V6 with a loud exhaust, its pops and bangs, and its turbos
 - `opel-16v.bytes`, the Opel: a small four-cylinder without any of that
+- `bmw-i6.bytes`, the BMW: a straight six that breathes without a turbo
 
 ```bash
 pip install numpy scipy soundfile
 python tools/build-sound/build.py audi --fetch     # downloads the recordings once, then builds (about 15 seconds)
 python tools/build-sound/build.py opel --fetch     # (3 seconds)
+python tools/build-sound/build.py bmw --fetch      # (50 MB to download, then 8 seconds)
 ```
 
 | Script | Does |
@@ -18,6 +20,7 @@ python tools/build-sound/build.py opel --fetch     # (3 seconds)
 | `exhaust.py` | Audi: crackles and the burst of an upshift out of the same recording; bangs from explosions sent through a tail pipe |
 | `turbo.py` | Audi: five releases of a real blow-off valve, freed from the car around them; whistle and compressor flutter, made of filtered noise |
 | `opel.py` | Opel: loops at 9 speeds under load and 9 off the throttle, made of the cycles of an engine recorded at three speeds without load |
+| `bmw.py` | BMW: loops at 8 speeds under load and 8 off the throttle, made like the Audi's |
 | `bank.py` | writes the file; `Core/Audio/SoundBank.cs` reads it |
 
 **In the game** `CarSoundModel` works out from the car's motion what the engine does (revs, gear, throttle, boost, when it pops),
@@ -35,6 +38,12 @@ to the balance of the overtones was measured on another small four-cylinder that
 ([BigSoundBank 0291](https://bigsoundbank.com/car-engine-2-s0291.html), CC0; nothing of it is in the game): `FREE` and `PULLING` in
 `opel.py`. The Opel goes half to two thirds of the way there and keeps the rest of its own voice.
 
+**The BMW's recording** is of a BMW M3 on an airstrip, with the microphone fixed to the car. That it is the straight six and not the
+later V8 was checked: under load all its overtones lie at sixths of the firing's, none at eighths. The loops are made of 2,300
+of its working cycles, from 27 pulls through the gears, nine stretches of coasting and one of idling. Two things were changed: a
+hollow around 500 Hz that stays there at all revs, so it comes from the microphone's place, was filled, and the wind was taken out
+(below 230 Hz only what repeats from one cycle to the next is kept).
+
 ## Sources
 
 | What | Recording | By | Licence |
@@ -43,6 +52,7 @@ to the balance of the overtones was measured on another small four-cylinder that
 | Blow-off valve | [Peugeot 406 Turbo with an HKS valve](https://commons.wikimedia.org/wiki/File:Peugeot_406_Turbo_(turbocharged,_HKS_blow-off_valve)_-_engine_and_exhaust_sound_(YouTube_kx0Tvu4_K04).opus) | nick7100 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | The Opel's engine | [Car Engine Loop 96kHz, 4s](https://opengameart.org/content/car-engine-loop-96khz-4s) (also [Freesound 147242](https://freesound.org/s/147242/)): an Opel Astra 1.6 16V at 2600 rpm | qubodup | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | The Opel's engine | [Car Engine Ignition Running and Turn Off](https://freesound.org/s/147243/), of the same car: idle and 2300 rpm, as cut for [ascii-racer](https://github.com/eiwe/ascii-racer) | qubodup | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| The BMW's engine | [BMWM3_02.wav](https://freesound.org/s/415275/): a BMW M3 at full throttle, coasting and idling; the original file, as used in [a game of GMTK Jam 2021](https://github.com/boateye/GMTKJam2021-JoinedTogether) | ikbenraar | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Raw material of the bangs | [Freesound 117615](https://freesound.org/s/117615/), as cut for [ESC-50](https://github.com/karolpiczak/ESC-50) | soundmary | CC0 |
 
 All but the last ask for credit, which the game gives in its settings (`EngineProfile.credits`). All were cut, filtered and rearranged.

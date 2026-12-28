@@ -1,7 +1,7 @@
 """
 Builds a car's sound bank from the recordings in work/ (see README.md):
 
-    python build.py audi|opel [--fetch] [--out file]
+    python build.py audi|opel|bmw [--fetch] [--out file]
 
 --fetch downloads the recordings first. The result goes straight into the game.
 """
@@ -16,6 +16,7 @@ import soundfile
 from scipy.signal import resample_poly
 
 import bank
+import bmw
 import engine
 import exhaust
 import opel
@@ -40,6 +41,10 @@ OPEL = {
     "astra-fast.wav": f"{GITHUB}raimieltan/pang-daily-desktop/HEAD/assets/audio/raw/engine-loop/engine-loop-1.wav",
     "astra-middle.ogg": f"{GITHUB}eiwe/ascii-racer/HEAD/assets/audio/sfx/engine_mid.ogg",
     "astra-idle.ogg": f"{GITHUB}eiwe/ascii-racer/HEAD/assets/audio/sfx/engine_idle.ogg",
+}
+BMW = {  # the original file, as a small game of a game jam uses it
+    "m3.wav": "https://media.githubusercontent.com/media/boateye/GMTKJam2021-JoinedTogether/HEAD/"
+              "GameShell2D/Assets/Audio/415275__ikbenraar__bmwm3-02.wav",
 }
 
 
@@ -94,7 +99,11 @@ def the_opel():
     return [engine_loop(name, cycles, y) for name, _, cycles, y in loops]
 
 
-CARS = {"audi": ("biturbo-v6", AUDI, audi), "opel": ("opel-16v", OPEL, the_opel)}
+def the_bmw():
+    return [engine_loop(name, cycles, y) for name, _, cycles, y in bmw.build(load("m3.wav"))]
+
+
+CARS = {"audi": ("biturbo-v6", AUDI, audi), "opel": ("opel-16v", OPEL, the_opel), "bmw": ("bmw-i6", BMW, the_bmw)}
 
 
 def main():

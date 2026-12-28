@@ -158,7 +158,7 @@ try {
     for (let i = 0; i < 9; i++) { await drawn(8); await look("unsteered-" + i); } // nobody steers: into the first wall
   } else if (what === "cars") {
     await open("garage", 12); let shown = await look("car-0");
-    for (let i = 1; i <= +(from || 1); i++) {
+    for (let i = 1; i <= +(from || 2); i++) { // the last one is driven
       await tap(385, 680, 14); const now = await look("car-" + i); // the arrow to the next car
       if (!moved(shown, now)) errors.push(`car ${i} does not appear in the garage`);
       shown = now;

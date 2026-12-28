@@ -8,7 +8,6 @@ from splines import *
 HERE = os.path.dirname(os.path.abspath(__file__))
 SH = json.load(open(os.path.join(HERE, "shape.json")))
 L = {k: np.array(v) for k, v in SH["lines"].items()}
-PT = {k: np.array(v) for k, v in SH["points"].items()}
 SF = {m: {n: Spline(d) for n, d in g.items()} for m, g in SH["surf"].items()}
 WB = 2.725
 

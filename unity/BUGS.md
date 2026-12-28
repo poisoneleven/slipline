@@ -25,7 +25,7 @@ Updated with every milestone. Newest first within each section.
 
 ## Graphics upgrade (22 Dec 2026)
 
-- **The garage holds two cars, the Audi A4 B5 and the Opel Zafira B** (owner's requests, 25 and 27 Dec 2026). The six parametric
+- **The garage holds three cars: Audi A4 B5, Opel Zafira B and BMW E46 Coupé** (owner's requests, 25, 27 and 28 Dec 2026). The six parametric
   cars of the web game were in it before; to bring one back, add it to `GARAGE` in `tools/export-cars/export.ts` and run
   `npm run export-cars`. Models are glTF, imported by glTFast. At load time every glTF material is converted to the car's own shader (`MaterialLibrary.FromGltf`,
   see "Car material"): glTFast's own shaders drew nothing in the first web build.
@@ -68,6 +68,21 @@ Updated with every milestone. Newest first within each section.
 - **Its engine is a relative's:** no free recording of a Zafira B was found, so its sound is made from recordings of an Opel Astra
   1.6 16V (idle, 2300 and 2600 rpm, without load). Higher revs and the open throttle are made of the same real cycles, after what
   was measured on another small car (`tools/build-sound/opel.py`). Judged by measurements only, never by ear.
+
+## BMW E46 Coupé, id `bmw-e46` (28 Dec 2026)
+
+- **Own model, built by scripts** (`tools/build-car/e46`, about 145k triangles): the 330Ci after the facelift of 2003, with the
+  M Sport bumpers and sills and the 18-inch double-spoke wheels. Its lines were traced from free photographs of that car and of its
+  sister, the M3, whose doors, roof and windows are the same, and fitted to them in 3D; its size is the published one. The
+  photographs are not in the repository. The cabin is simplified, the underside plain, and all four wheels are alike (the real rear
+  tyres are 3 cm wider).
+- **Name, badge and lettering are trademarks**, there at the owner's request (private project), like those of the other two.
+- **Data sheet:** 231 PS, 1430 kg, rear-wheel drive, 51 % of the weight in front. In the game's handling law it is closest to the car
+  that was measured in Drifto: nothing pulls it through a slide, so deep drifts cost it more speed than the other two.
+- **Its engine is a relative's:** no free recording of a 330Ci could be had, so its sound is made of the real working cycles of a
+  BMW M3's straight six, recorded on the car at full throttle, coasting and idling (`tools/build-sound/bmw.py`). The M3 revs to
+  7,800, the 330Ci to 6,500; only cycles up to there are used. No turbo, no pops: a standard car has neither. Judged by
+  measurements only, never by ear.
 
 ## Sound of the Audi (26 Dec 2026)
 

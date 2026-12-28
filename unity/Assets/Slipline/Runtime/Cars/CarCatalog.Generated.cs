@@ -45,6 +45,23 @@ namespace Slipline
                     new CarPaint("Sapphire Black", new Color32(18, 19, 23, 255), 0.15f, 0.9f),
                 },
             },
+            new CarEntry
+            {
+                id = "bmw-e46", displayName = "BMW E46 COUPE", category = "German Sports Coupe",
+                tagline = "Six in a row. All of it to the rear wheels.", unlockScore = 0, drivetrain = "RWD",
+                wheelRadius = 0.318f, length = 4.488f, width = 1.757f, height = 1.369f,
+                caliper = new Color32(69, 72, 77, 255), exhaust = new Vector3(0f, 0f, 0f),
+                physics = new VehicleParams { mass = 1430f, inertia = 1633.00942f, cgToFront = 1.33525f, cgToRear = 1.38975f, engineForce = 8871.72f, topSpeed = 30.5f, frontDrive = 0f, grip = 1.6f, rearGripBias = 0.84f, maxSteer = 0.57f },
+                paints = new[]
+                {
+                    new CarPaint("Imola Red", new Color32(156, 20, 32, 255), 0.12f, 0.8f),
+                    new CarPaint("Estoril Blue", new Color32(31, 79, 168, 255), 0.6f, 0.75f),
+                    new CarPaint("Titanium Silver", new Color32(174, 178, 182, 255), 0.6f, 0.72f),
+                    new CarPaint("Mystic Blue", new Color32(40, 66, 92, 255), 0.6f, 0.73f),
+                    new CarPaint("Alpine White", new Color32(238, 240, 240, 255), 0.05f, 0.78f),
+                    new CarPaint("Sapphire Black", new Color32(18, 19, 24, 255), 0.2f, 0.9f),
+                },
+            },
         };
     }
 }

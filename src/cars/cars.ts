@@ -231,6 +231,20 @@ export const HANDMADE: CarSpec[] = [
     // 1.6 litres and 115 hp for a tonne and a half: slower than the Audi, but the driven front wheels pull it through a slide
     { mass: 1503, topSpeed: 29, power: 0.82, frontDrive: 1, frontWeight: 0.54, inertia: 1.08 },
   ),
+  makeCar(
+    { id: 'bmw-e46', name: 'BMW E46 COUPE', category: 'German Sports Coupe', tagline: 'Six in a row. All of it to the rear wheels.',
+      unlockScore: 0,
+      paints: [P('Imola Red', '#9c1420', 0.12, 0.2), P('Estoril Blue', '#1f4fa8', 0.6, 0.25), P('Titanium Silver', '#aeb2b6', 0.6, 0.28), P('Mystic Blue', '#28425c', 0.6, 0.27), P('Alpine White', '#eef0f0', 0.05, 0.22), P('Sapphire Black', '#121318', 0.2, 0.1)],
+      stats: { power: 0.6, grip: 0.72, drift: 0.92, weight: 0.46 } },
+    { kind: 'coupe', length: 4.488, width: 1.757, height: 1.369, wheelbase: 2.725, frontOverhang: 0.74,
+      wheelR: 0.318, rimR: 0.232, tireW: 0.225, groundClear: 0.12,
+      noseTop: 0.7, beltH: 0.9, deckH: 1.0, tailTop: 1.0, bumperBotF: 0.18, bumperBotR: 0.25,
+      cowl: 0.5, windshield: 0.8, roofRear: 0.0, cabinEnd: -0.45, sideGlassEnd: 0.0, doors: 2,
+      noseLen: 0.7, tailLen: 0.5, nosePow: 4.0, tailPow: 4.0, flare: 0.01, tumble: 0.76,
+      head: 'angular', tail: 'lshape', grille: 'wide', spoiler: 'lip', exhaust: 'twin', defaultRim: 0, caliper: '#45484d' },
+    // 231 hp, rear-wheel drive and nearly half its weight at the back: a deep slide costs it more speed than the other two
+    { mass: 1430, topSpeed: 30.5, power: 0.94, frontWeight: 0.51, maxSteer: 0.57 },
+  ),
 ];
 
 export function carById(id: string): CarSpec {

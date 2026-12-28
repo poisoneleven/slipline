@@ -132,7 +132,7 @@ spins throw away the pending pot and reset the chain. Leaving the road ends the 
 
 ### Cars
 
-The Unity game's garage holds two hand-built cars, an Audi A4 B5 and an Opel Zafira B (`tools/build-car`, their sounds
+The Unity game's garage holds three hand-built cars, an Audi A4 B5, an Opel Zafira B and a BMW 330Ci (`tools/build-car`, their sounds
 `tools/build-sound`). The web game has six:
 
 Original designs that evoke real categories (no brand names, logos or
