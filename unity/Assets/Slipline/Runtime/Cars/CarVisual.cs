@@ -191,6 +191,12 @@ namespace Slipline
             foreach (var m in tails) if (m != null) SetColor(m, tailEmission * (braking ? 3.5f : 1f), "_EmissionColor");
         }
 
+        /// <summary>Draws the car into the picture that the wet road mirrors.</summary>
+        public void Mirror(RoadMirror road)
+        {
+            if (!full) drive.Mirror(road);
+        }
+
         static void SetColor(Material m, Color c, params string[] props)
         {
             foreach (var p in props) if (m.HasProperty(p)) m.SetColor(p, c);

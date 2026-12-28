@@ -182,6 +182,25 @@ half4 CarFragment(Varyings i, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_T
     return half4(min(c, 1.2h), tint.a);
 }
 
+// ---- as the wet road mirrors it (RoadMirror.cs): plain light, glass that one can't look through. The model is open from below
+// here and there: the insides of its sheets are drawn, too, all black.
+
+half4 _TownSky, _TownZenith;            // see Town.hlsl
+half4 _MirrorAir;
+
+half4 CarMirrorFragment(Varyings i, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target
+{
+    half4 tint = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv) * _BaseColor;
+    half metal = _Metallic * SAMPLE_TEXTURE2D(_SurfaceMap, sampler_SurfaceMap, i.uv).b;
+    half3 n = half3(normalize(i.normalWS)), v = half3(normalize(_WorldSpaceCameraPos - i.positionWS)), r = reflect(-v, n);
+    half away = 1.0h - saturate(dot(n, v)), away2 = away * away;
+    half3 c = tint.rgb * tint.a * (1.0h - metal) * (_MainLightColor.rgb * (CarShade(i.positionWS) * saturate(dot(n, half3(_MainLightPosition.xyz)))) + _TownSky.rgb * (0.7h + 0.3h * n.y));
+    half3 sky = lerp(half3(0.12, 0.12, 0.12), lerp(_MirrorAir.rgb, _TownZenith.rgb, saturate(r.y)), smoothstep(-0.1h, 0.25h, r.y));
+    c += sky * lerp((0.04h + 0.96h * away2 * away2 * away).xxx, tint.rgb, metal);
+    c += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionColor.rgb;
+    return half4(min(c, 1.9h) * IS_FRONT_VFACE(face, 0.5h, 0.004h), 1.0h);
+}
+
 // ---- shadows
 
 float3 _LightDirection;

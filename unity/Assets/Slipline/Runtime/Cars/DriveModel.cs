@@ -8,7 +8,8 @@ namespace Slipline
     /// <summary>
     /// The car as it is drawn while driving. It has less than half the triangles of the model in the garage, which nobody can
     /// see from where the camera is, and it is all in one mesh: the shader moves the wheels and the body (Shaders/Car.hlsl,
-    /// CAR_IN_PARTS). So it takes one draw call for each of its materials and one for its shadow, a simpler shell.
+    /// CAR_IN_PARTS). So it takes one draw call for each of its materials and one for its shadow, a simpler shell. A third,
+    /// lighter one is what the wet road mirrors.
     /// </summary>
     public class DriveModel : MonoBehaviour
     {
@@ -25,6 +26,9 @@ namespace Slipline
         readonly Vector4[] rows = new Vector4[DriveFile.Parts * 3]; // where each part is, as the upper three rows of a matrix
         readonly Vector3[] wheels = new Vector3[4];
         readonly List<Mesh> meshes = new List<Mesh>();
+        Mesh mirrored;    // what the wet road mirrors
+        Material[] looks; // of each piece of that mesh
+        int mirror;       // and the pass of their shader for it
         readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
         float metres;
 
@@ -49,11 +53,13 @@ namespace Slipline
             }
             model.Add("Seen", file, file.seen, ShadowCastingMode.Off);
             model.Add("Shadow", file, file.shadow, ShadowCastingMode.ShadowsOnly);
+            model.mirrored = model.Make("Mirrored", file, file.mirrored, out model.looks);
+            model.mirror = model.looks[0].FindPass("Mirror");
             model.Pose(Quaternion.identity, 0f, 0f, 0f);
             return model;
         }
 
-        void Add(string name, DriveFile file, DriveFile.Shape shape, ShadowCastingMode shadow)
+        Mesh Make(string name, DriveFile file, DriveFile.Shape shape, out Material[] used)
         {
             var mesh = new Mesh { name = name };
             mesh.SetVertexBufferParams(shape.corners, Corner);
@@ -61,7 +67,7 @@ namespace Slipline
             mesh.SetIndexBufferParams(shape.indices, IndexFormat.UInt16);
             mesh.SetIndexBufferData(file.bytes, shape.indicesAt, 0, shape.indices * 2, Quiet);
             mesh.subMeshCount = shape.pieces.Length;
-            var used = new Material[shape.pieces.Length];
+            used = new Material[shape.pieces.Length];
             for (int i = 0; i < used.Length; i++)
             {
                 var p = shape.pieces[i];
@@ -71,7 +77,12 @@ namespace Slipline
             mesh.bounds = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(2.8f, 2.6f, 5.6f)); // with everything turned and leaning
             mesh.UploadMeshData(true);
             meshes.Add(mesh);
+            return mesh;
+        }
 
+        void Add(string name, DriveFile file, DriveFile.Shape shape, ShadowCastingMode shadow)
+        {
+            var mesh = Make(name, file, shape, out var used);
             var go = new GameObject(name);
             go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -96,6 +107,12 @@ namespace Slipline
                 Set(5 + w, wheels[w], steered * Quaternion.AngleAxis(w < 2 ? frontSpin : rearSpin, Vector3.right));
             }
             Shader.SetGlobalVectorArray(PartId, rows);
+        }
+
+        /// <summary>Draws the car into the picture that the wet road mirrors.</summary>
+        public void Mirror(RoadMirror road)
+        {
+            for (int i = 0; i < looks.Length; i++) road.Draw(mirrored, i, looks[i], mirror, transform.localToWorldMatrix);
         }
 
         void Set(int part, Vector3 at, Quaternion turn)

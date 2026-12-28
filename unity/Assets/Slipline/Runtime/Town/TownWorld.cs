@@ -17,6 +17,7 @@ namespace Slipline
     /// triangles are listed chapter by chapter, so that a frame needs about fifteen draw calls for the whole town (batching).
     /// Trees turn into pictures of themselves in the distance (level of detail, impostors). The sun's shadows and the light
     /// that falls in from all around were worked out beforehand (light baking); only the car casts a shadow of its own.
+    /// The wet road mirrors all that (planar reflections): it is drawn a second time by <see cref="RoadMirror"/>.
     /// While driving, nothing is built, copied or thrown away.
     /// </summary>
     [DefaultExecutionOrder(1000)] // after the camera has moved
@@ -47,6 +48,7 @@ namespace Slipline
         {
             public Mesh mesh;
             public RenderParams how;
+            public int mirror;         // the pass of its shader for the picture that the wet road mirrors
             public int[] ahead, all;   // number of indices per chapter
             public Bounds[] boxes;     // per chapter: ahead, all
         }
@@ -57,6 +59,14 @@ namespace Slipline
         Grass grass;
         bool[] closed;
         float at; // metre of the lap where the car is
+        Vector3 car, road = Vector3.up; // where the car stands, and the way the road faces there
+        readonly RoadMirror mirror = new RoadMirror();
+        /// <summary>What else the wet road mirrors: the car draws itself into the picture.</summary>
+        public Action<RoadMirror> alsoMirrored;
+        /// <summary>How large the picture is that the road mirrors, compared with the screen (0: none, only the sky).</summary>
+        public float MirrorScale { set => mirror.Scale = value; }
+        /// <summary>Draw calls and size of that picture in the last frame (for tests).</summary>
+        public (int calls, Vector2Int size) Mirrored => (mirror.Calls, mirror.Size);
         static readonly int StripId = Shader.PropertyToID("_TownStrip"), StripAtId = Shader.PropertyToID("_TownStripAt"), StripWayId = Shader.PropertyToID("_TownStripWay");
 
         /// <summary>A corner as the graphics card gets it.</summary>
@@ -109,6 +119,9 @@ namespace Slipline
             var ground = Look("TownGround", null, light, TownBlock.Ground);
             ground.SetTexture("_Surfaces", Resources.Load<Texture2DArray>(Folder + "surfaces"));
             ground.SetTexture("_Reliefs", Resources.Load<Texture2DArray>(Folder + "surfaces-relief"));
+            var water = Resources.Load<Texture2D>(Folder + "water"); // four texels of the light map to one of its own
+            ground.SetTexture("_Water", water);
+            Shader.SetGlobalVector("_WaterLies", new Vector4(1f, light.height / (4f * water.height), 0f, 0f));
             var houses = Look("Town", atlas, light, TownBlock.Houses);
             var barrier = Look("TownBarrier", atlas, light, TownBlock.Closed);
             var relief = Resources.Load<Texture2D>(Folder + "atlas-relief");
@@ -271,6 +284,7 @@ namespace Slipline
             Mesh.ApplyAndDisposeWritableMeshData(all, o.mesh, Quick);
             o.mesh.bounds = whole;
             o.mesh.UploadMeshData(true); // the graphics card has it now
+            o.mirror = how.FindPass("Mirror");
             o.how = new RenderParams(how) { receiveShadows = true, shadowCastingMode = ShadowCastingMode.Off, reflectionProbeUsage = ReflectionProbeUsage.Off, lightProbeUsage = LightProbeUsage.Off, worldBounds = whole };
         }
 
@@ -342,6 +356,9 @@ namespace Slipline
         /// <param name="s">Where the car is on the lap (m), left: how far to the left of the middle of the road.</param>
         public void ShadeCar(float s, float left, float heading, float k, Vector3 car)
         {
+            this.car = car;
+            float slope = Road.Slope(s);
+            road = new Vector3(-slope * Mathf.Cos(heading), 1f, -slope * Mathf.Sin(heading)).normalized;
             file.InLight(Road.InLap(s), 0f, out float u, out float v, out float along);
             Shader.SetGlobalVector(StripId, new Vector4(u, v, along, 1f));
             Shader.SetGlobalVector(StripAtId, new Vector4(car.x, car.y, car.z, left));
@@ -350,6 +367,8 @@ namespace Slipline
 
         /// <summary>The car is not in the town: no shade.</summary>
         void OnDisable() => Shader.SetGlobalVector(StripId, Vector4.zero);
+
+        void OnDestroy() => mirror.Close();
 
         void LateUpdate()
         {
@@ -370,18 +389,26 @@ namespace Slipline
             All = allAround > 0 || aside + half > Ahead || Mathf.Abs(way.y) > 0.8f;
             if (allAround > 0) allAround--;
 
+            bool mirrored = mirror.Begin(view, car, road);
             int list = Chapter * 2 + (All ? 1 : 0);
             foreach (var b in batches)
             {
                 if ((All ? b.all : b.ahead)[Chapter] == 0) continue;
                 b.how.worldBounds = b.boxes[list];
                 Graphics.RenderMesh(b.how, b.mesh, list, Matrix4x4.identity);
+                if (mirrored) mirror.Draw(b.mesh, list, b.how.material, b.mirror, Matrix4x4.identity);
             }
             for (int i = 0; i < closed.Length; i++)
             {
                 if (!closed[i] || gates.boxes[i].SqrDistance(p) > GateRange * GateRange) continue;
                 gates.how.worldBounds = gates.boxes[i];
                 Graphics.RenderMesh(gates.how, gates.mesh, i, Matrix4x4.identity);
+                if (mirrored) mirror.Draw(gates.mesh, i, gates.how.material, gates.mirror, Matrix4x4.identity);
+            }
+            if (mirrored)
+            {
+                alsoMirrored?.Invoke(mirror);
+                mirror.End(view);
             }
             grass.Draw(view, metre);
             horizon.how.worldBounds = new Bounds(p, Vector3.one * 1000f); // always in view

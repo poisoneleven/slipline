@@ -26,5 +26,7 @@ wait $textures; wait $atlas
 "$PYTHON" light.py work/town.bytes work/sight.npz work/tex work/light.npz
 "$PYTHON" foliage.py work/town.bytes work/tex work/foliage.npz
 "$PYTHON" chapters.py work/town.bytes work/sight.npz work/light.npz work/foliage.npz work/tex "$out/town.bytes"
-cp work/tex/{atlas,leaf,surfaces,trees}.png "$out/"
+"$PYTHON" grass.py work/town.bytes work/light.npz "$out/grass.bytes"
+"$PYTHON" water.py work/town.bytes work/light.npz "$out/water.png"
+cp work/tex/{atlas,atlas-relief,leaf,surfaces,surfaces-relief,trees}.png "$out/"
 echo "Now run the game's own checks: dotnet run -c Release --project unity/CoreTests"

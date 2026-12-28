@@ -67,7 +67,7 @@ Shader "Slipline/Flat Ground"
                 v.light = half4(sqrt(_TownSky.rgb / TOWN_RANGE), 1); // nothing but sky around
                 half3 grain = SAMPLE_TEXTURE2D_ARRAY(_Surfaces, sampler_Surfaces, v.uv.xy, 0).rgb;
                 half3 relief = SAMPLE_TEXTURE2D_ARRAY(_Reliefs, sampler_Reliefs, v.uv.xy, 0).rgb;
-                return TownLight(v, grain * v.tint.rgb, TownFacing(v.positionWS, v.normalWS, v.uv.xy, relief), relief.b, 0.0h);
+                return TownLight(v, grain * v.tint.rgb, TownFacing(v.positionWS, v.normalWS, v.uv.xy, relief), relief.b, 0.0h, TOWN_UNKNOWN);
             }
             ENDHLSL
         }

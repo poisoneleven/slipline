@@ -112,6 +112,7 @@ namespace Slipline
             }
             cam.nearClipPlane = 0.5f; cam.farClipPlane = 700f;
             town.view = cam;
+            town.alsoMirrored = mirror => { if (car.visual != null) car.visual.Mirror(mirror); };
             look = new GameObject("SceneLook").AddComponent<SceneLook>();
             look.Apply(cam);
             // (no ?? here: Unity objects override == null, which ?? ignores)
@@ -437,6 +438,7 @@ namespace Slipline
             chase.preset = (ChaseCamera.Preset)Mathf.Clamp(s.camera, 0, 2);
             look.SetQuality(s.quality);
             town.GrassDensity = s.quality == 2 ? 1f : s.quality == 1 ? 0.6f : 0.3f;
+            town.MirrorScale = look.Scale * (s.quality == 2 ? 0.5f : s.quality == 1 ? 0.4f : 0f);
             ApplyVolumes();
             if (ui != null) ui.ApplySettings();
 

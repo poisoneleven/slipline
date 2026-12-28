@@ -38,6 +38,20 @@ Shader "Slipline/CarDrive"
             ENDHLSL
         }
 
+        Pass // as the wet road mirrors it: RoadMirror.cs
+        {
+            Name "Mirror"
+            Tags { "LightMode" = "Mirror" }
+            Cull Off
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex CarVertex
+            #pragma fragment CarMirrorFragment
+            #define CAR_IN_PARTS
+            #include "Assets/Slipline/Shaders/Car.hlsl"
+            ENDHLSL
+        }
+
         Pass
         {
             Name "ShadowCaster"

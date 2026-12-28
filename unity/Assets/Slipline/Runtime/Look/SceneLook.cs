@@ -145,6 +145,8 @@ namespace Slipline
 
         Camera cam;
         public int Quality { get; private set; } = 2;
+        /// <summary>How large the picture is that gets drawn, compared with the screen.</summary>
+        public float Scale { get; private set; } = 1f;
 
         /// <summary>
         /// 0 low (no shadows, 65% resolution), 1 balanced (80%), 2 high. Phones report
@@ -161,7 +163,7 @@ namespace Slipline
 #if !UNITY_EDITOR
                 cap = Mathf.Clamp(1700f / Mathf.Max(1, Screen.height), 0.5f, 1f);
 #endif
-                urp.renderScale = cap * (Quality == 2 ? 1f : Quality == 1 ? 0.8f : 0.65f);
+                urp.renderScale = Scale = cap * (Quality == 2 ? 1f : Quality == 1 ? 0.8f : 0.65f);
                 TownShadows();
             }
             if (cam != null)

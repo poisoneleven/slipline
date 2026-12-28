@@ -3,7 +3,8 @@ using System;
 namespace Slipline.Core
 {
     /// <summary>
-    /// A car as it is drawn while driving: one mesh for all that is seen, one for the shadow, and where its parts turn.
+    /// A car as it is drawn while driving: one mesh for all that is seen, one for the shadow, one for what the wet road
+    /// mirrors, and where its parts turn.
     /// tools/build-car/drive.mjs makes the file from the car's model, and says how it is laid out.
     /// </summary>
     public sealed class DriveFile
@@ -30,18 +31,19 @@ namespace Slipline.Core
         public readonly float metres;
         /// <summary>The middle of the wheels: x to the right, y up, z ahead; four times.</summary>
         public readonly float[] wheels = new float[12];
-        public readonly Shape seen, shadow;
+        public readonly Shape seen, shadow, mirrored;
 
         public DriveFile(byte[] bytes)
         {
             this.bytes = bytes;
-            if (bytes.Length < 64 || bytes[0] != 'C' || bytes[1] != 'A' || bytes[2] != 'R' || bytes[3] != '1') throw new FormatException("not a car to drive");
+            if (bytes.Length < 64 || bytes[0] != 'C' || bytes[1] != 'A' || bytes[2] != 'R' || bytes[3] != '2') throw new FormatException("not a car to drive");
             model = BitConverter.ToUInt32(bytes, 4);
             metres = BitConverter.ToSingle(bytes, 8);
             for (int i = 0; i < 12; i++) wheels[i] = BitConverter.ToSingle(bytes, 12 + i * 4);
             int at = 60;
             seen = Read(ref at);
             shadow = Read(ref at);
+            mirrored = Read(ref at);
             if (at != bytes.Length) throw new FormatException($"{bytes.Length - at} bytes too many");
         }
 

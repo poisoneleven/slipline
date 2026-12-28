@@ -8,7 +8,8 @@ namespace Slipline.EditorTools
     /// .meta files are needed: compressed for phones, with smaller copies for the distance, and sharp at the flat angle at
     /// which a driver sees the street. The picture of the town's four surfaces, which lie side by side in it, becomes a stack
     /// of four textures, so that everything made of them can be drawn at once. The pictures of the trees hold light and shape
-    /// instead of colours, and the reliefs ("-relief") which way each place faces and how rough it is.
+    /// instead of colours, the reliefs ("-relief") which way each place faces and how rough it is, and
+    /// water.png how wet the road is.
     /// </summary>
     public sealed class GameTextures : AssetPostprocessor
     {
@@ -19,16 +20,18 @@ namespace Slipline.EditorTools
         /// <summary>The platforms the game is built for, as the importer calls them.</summary>
         static readonly string[] Platforms = { "WebGL", "iPhone" };
 
-        public override uint GetVersion() => 5;
+        public override uint GetVersion() => 6;
 
         static bool Stack(string path) => path == Surfaces || path == Reliefs;
         static bool Relief(string path) => path.EndsWith("-relief.png");
+        static bool Water(string path) => path == Town + "water.png";
 
         /// <summary>
         /// The car's paint has thin panel gaps and soft shading; the town's atlas and leaves have fine edges and an alpha
         /// channel; the others are plain surfaces.
         /// </summary>
         static TextureImporterFormat Format(string path) =>
+            Water(path) ? TextureImporterFormat.R8 : // the shores of the puddles are lines of equal value in it
             path.StartsWith(Cars) || path.EndsWith("/trees.png") ? TextureImporterFormat.ASTC_5x5 :
             path.EndsWith("/atlas.png") || path.EndsWith("/leaf.png") || Relief(path) ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8;
 
@@ -38,14 +41,15 @@ namespace Slipline.EditorTools
             var t = (TextureImporter)assetImporter;
             bool trees = assetPath.EndsWith("/trees.png"), leaves = trees || assetPath.EndsWith("/leaf.png");
             t.textureType = TextureImporterType.Default;
-            t.sRGBTexture = !trees && !Relief(assetPath);
+            t.sRGBTexture = !trees && !Relief(assetPath) && !Water(assetPath);
             t.alphaSource = TextureImporterAlphaSource.FromInput;
             t.alphaIsTransparency = false; // the colours under the holes are already painted
             t.mipmapEnabled = true;
             t.mipmapFilter = TextureImporterMipFilter.KaiserFilter;
             t.mipMapsPreserveCoverage = leaves; // or trees and fences would thin out in the distance
             t.alphaTestReferenceValue = 0.5f;
-            t.wrapMode = trees ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+            t.wrapMode = trees || Water(assetPath) ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+            t.npotScale = TextureImporterNPOTScale.None;
             t.filterMode = FilterMode.Trilinear;
             t.anisoLevel = leaves ? 2 : 8;
             int size = 2048;

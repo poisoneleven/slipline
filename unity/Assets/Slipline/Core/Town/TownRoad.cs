@@ -41,6 +41,9 @@ namespace Slipline.Core
             return b + 0.5f * t * (c - a + t * (2f * a - 5f * b + 4f * c - d + t * (3f * (b - c) + d - a)));
         }
 
+        /// <summary>How steep the road is where the camera looks at it (m per m, uphill: more than 0), if the car is there.</summary>
+        public float Slope(float s) => (Height(s + 16f) - Height(s - 6f)) / 22f;
+
         /// <summary>Height of the ground (m above the middle of the road), <paramref name="lateral"/> metres to the left of it.</summary>
         public float Beside(float s, float lateral)
         {

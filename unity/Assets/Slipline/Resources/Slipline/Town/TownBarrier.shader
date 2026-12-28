@@ -26,5 +26,17 @@ Shader "Slipline/Town Barrier"
             #include "Assets/Slipline/Shaders/Town.hlsl"
             ENDHLSL
         }
+
+        Pass // as the wet road mirrors it: RoadMirror.cs
+        {
+            Name "Mirror"
+            Tags { "LightMode" = "Mirror" }
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex TownVertex
+            #pragma fragment BarrierMirrorFragment
+            #include "Assets/Slipline/Shaders/Town.hlsl"
+            ENDHLSL
+        }
     }
 }

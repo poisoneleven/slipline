@@ -244,6 +244,14 @@ light, color grading.
    reveals, slats, beams, bricks, plaster. The light is physically based: the sun mirrored in rough surfaces (GGX) and the sky or
    the street mirrored in smooth ones. No pane hangs quite straight, so windows flash one after the other. The colours are the
    same as before. Costs one more texture for each pixel of the ground and the houses, and no more draw calls.
+3. **Wet road (planar reflections).** A tenth of the road is under water, half of it is still damp: in hollows, ruts and along the
+   kerbs, less in the sun and on slopes (`tools/build-town/water.py`; where it is wet is made up). Around the car the road is taken
+   for a plane, and everything above it is drawn once more as it looks from below: houses, trees, hedges, fences and the car, which
+   has a version of its own for that (`Runtime/Town/RoadMirror.cs`). Puddles mirror that sharply, damp asphalt blurred. This is the
+   first step that costs a lot: 13 more draw calls and 60,000 to 90,000 more triangles a frame, in a quarter of the picture's
+   pixels. So it depends on "Graphics" in the settings: high draws it at half the picture's size, medium at two fifths, low not at
+   all (then puddles only mirror the sky). **Known:** the plane fits near the car; far puddles on hills mirror slightly shifted.
+   Smoke, marks and grass are not mirrored.
 
 ## Speed: less to draw, the same picture (28 Dec 2026)
 

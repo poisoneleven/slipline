@@ -58,10 +58,11 @@ their own next to the model, named after it and the material (`osprey-95-Paint.p
 because Unity compresses only those. To open the complete car in another program, build it with the pictures inside:
 `cd work/audi && PYTHONPATH=../../audi:../.. python ../../assemble.py car.glb 2048 embed`.
 
-**Two versions of each car:** the model stands in the garage, with every detail. While driving, the game shows
+**Lighter versions of each car:** the model stands in the garage, with every detail. While driving, the game shows
 `<model>-drive.bytes`: `drive.mjs` looks at the model from about 500 places, leaves out what is never seen, and simplifies the
 rest by less than a pixel. 123,000 to 147,000 triangles become 57,000 to 63,000, and 31 draw calls become 8, shadow included.
 From the driving camera, at an iPhone's full resolution, at most one pixel of the car in a hundred differs visibly.
+The same file holds what the wet road mirrors: the car seen from below the road, 8,000 to 11,000 triangles.
 After changing a model, make this file again (`build.sh` does); the tests and the build notice when it is too old.
 
 **Few parts, few draw calls:** all materials without a picture (chrome, trim, lamps, rims, cabin) are one material, `Parts`,

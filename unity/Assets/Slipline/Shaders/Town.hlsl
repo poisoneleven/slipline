@@ -8,6 +8,9 @@
 // that all of them can be drawn at once), Town.shader (houses), TownBarrier.shader (barriers, never in the way), TownLeaf.shader
 // (trees, hedges and railings, cut out by the texture) and TownTree.shader (pictures of trees in the distance).
 // Nothing in the town ever moves but leaves in the wind: its corners are places in the world.
+//
+// The road is still wet in places, and mirrors what stands beside it (planar reflections): RoadMirror.cs draws the town a second
+// time as seen from under the road, with the plainer passes at the end of this file.
 #ifndef SLIPLINE_TOWN_INCLUDED
 #define SLIPLINE_TOWN_INCLUDED
 
@@ -28,11 +31,22 @@ TEXTURE2D_ARRAY(_Surfaces); // asphalt, paving, grass, roof tiles
 SAMPLER(sampler_Surfaces);
 TEXTURE2D_ARRAY(_Reliefs);  // and theirs
 SAMPLER(sampler_Reliefs);
+TEXTURE2D(_Water);          // how wet the road is (water.py): 0 dry, 0.5 a closed film, above that water stands; laid out like the
+SAMPLER(sampler_Water);     // strips of the light map
+TEXTURE2D(_Mirror);         // what stands above the road, seen from below, half as bright; alpha: anything but the sky
+SAMPLER(sampler_Mirror);
 
 // set by SceneLook for the whole scene (linear colours)
 half4 _TownSky;    // light from above
 half4 _TownZenith; // colour of the sky straight above, for reflections
 float4 _TownCar;   // where the car is (set by GameManager)
+// set by RoadMirror
+float4x4 _MirrorView; // from a place in the world to its place in the mirror's picture
+float4 _MirrorEye;    // the camera the picture was made for (other cameras can't use it); w: how blurred it can be had
+half4 _MirrorAir;     // colour of the haze in that picture; it is drawn before the game's haze is known
+float4 _MirrorHaze;   // clearness of the air: x times the distance plus y
+// set by TownWorld
+float4 _WaterLies;    // y: from the light map to the picture of the water; x: how wet it is all in all (0: not at all)
 
 #define TOWN_SHADE 0.15h         // this share of the sunlight gets into the shade as well (Sun.shadowStrength in SceneLook.cs)
 #define TOWN_RANGE 1.6h          // the brightest light from around that a corner can hold (light.py)
@@ -122,12 +136,14 @@ half3 TownFacing(float3 p, half3 n, float2 uv, half3 relief)
     return half3(normalize(slope + n * sqrt(max(1.0 - dot(bump, bump), 0.05))));
 }
 
-#define TOWN_BASE 0.04h // how much stone, plaster, clay and paint mirror when one looks straight at them
+
+half3 TownHeaven(half up) { return lerp(half3(unity_FogColor.rgb), _TownZenith.rgb, pow(max(up, 0.001h), 0.55h)); }
 
 // What the eye gets from a place of this colour, facing this way, as rough as this: light that is scattered, the sun mirrored in
 // it (GGX), and what stands and shines around mirrored in it (after Brian Karis, "Physically based shading on mobile").
-// glass: how much of the place is a window pane
-half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass)
+// glass: how much of the place is a window pane; mirrored: what else than the sky is known to be mirrored there; its alpha is 0 for
+// nothing (then the sky is), 1 for all, and -1 if nothing is known
+half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass, half4 mirrored)
 {
     float3 eye = _WorldSpaceCameraPos - i.positionWS;
     float d = length(eye);
@@ -135,7 +151,7 @@ half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass)
 
     half3 l = half3(_MainLightPosition.xyz);
     half3 sun = _MainLightColor.rgb * TownSun(i.positionWS, i.uv.zw, i.light.a);
-    half open = i.tint.a;
+    half open = i.tint.a, base = mirrored.a < 0.0h ? 0.04h : 0.02h; // how much a place mirrors if one looks straight at it: stone and paint, or water
     half nl = saturate(dot(n, l)), nv = saturate(abs(dot(n, v)) + 0.001h);
     // the light from around was worked out for the triangle; what leans upwards gets more of it
     half3 around = TownAround(i.light.rgb) * (1.0h + 0.6h * (n.y - normalize(i.normalWS).y));
@@ -144,13 +160,14 @@ half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass)
     half3 h = normalize(l + v), r = reflect(-v, n);
     float a = max(rough * rough, 0.04), a2 = a * a, nh = saturate(dot(n, h)), q = nh * nh * (a2 - 1.0) + 1.0;
     half lh = 1.0h - saturate(dot(l, h)), lh2 = lh * lh;
-    half glint = half(a2 / (q * q) * 0.5 / lerp(2.0 * nl * nv, nl + nv, a)) * (TOWN_BASE + (1.0h - TOWN_BASE) * lh2 * lh2 * lh) * nl;
+    half glint = half(a2 / (q * q) * 0.5 / lerp(2.0 * nl * nv, nl + nv, a)) * (base + (1.0h - base) * lh2 * lh2 * lh) * nl;
 
     half4 k = rough * half4(-1.0, -0.0275, -0.572, 0.022) + half4(1.0, 0.0425, 1.04, -0.04);
     half edge = min(k.x * k.x, exp2(-9.28h * nv)) * k.x + k.y;
-    half mirror = TOWN_BASE * (k.z - 1.04h * edge) + (k.w + 1.04h * edge);
-    half3 sky = lerp(half3(unity_FogColor.rgb), _TownZenith.rgb, pow(max(r.y, 0.001h), 0.55h));
-    half3 there = lerp(around * 0.35h, sky, smoothstep(-rough, rough, r.y) * open); // the street below, or the sky as far as it is open
+    half mirror = base * (k.z - 1.04h * edge) + (k.w + 1.04h * edge);
+    half3 sky = TownHeaven(r.y);
+    half3 there = mirrored.a < 0.0h ? lerp(around * 0.35h, sky, smoothstep(-rough, rough, r.y) * open) // the street below, or the sky as far as it is open
+                                    : mirrored.rgb + TownHeaven(abs(r.y)) * (1.0h - mirrored.a);
     c += (sun * glint + there * mirror) * (1.0h - glass);
 
     if (glass > 0.01h) // panes show the sky, or the dark street
@@ -163,15 +180,24 @@ half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass)
     return half4(TownFog(c, d), 1.0h);
 }
 
-half4 TownFragment(Varyings i) : SV_Target
+#define TOWN_UNKNOWN half4(0, 0, 0, -1)
+
+// The atlas says in its alpha channel what a place is made of: wall (takes the colour of the house), frames and doors (keep their
+// own), or glass.
+half3 TownStuff(Varyings i, out half glass)
 {
     half4 t = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy);
-    // the atlas says in its alpha channel what a place is made of: wall (takes the colour of the house),
-    // frames and doors (keep their own), or glass
-    half wall = smoothstep(0.55h, 0.95h, t.a), glass = 1.0h - smoothstep(0.12h, 0.42h, t.a);
+    glass = 1.0h - smoothstep(0.12h, 0.42h, t.a);
+    return t.rgb * lerp(half3(1, 1, 1), i.tint.rgb, smoothstep(0.55h, 0.95h, t.a));
+}
+
+half4 TownFragment(Varyings i) : SV_Target
+{
+    half glass;
+    half3 stuff = TownStuff(i, glass);
     half3 relief = SAMPLE_TEXTURE2D(_Relief, sampler_Relief, i.uv.xy).rgb;
     half3 n = TownFacing(i.positionWS, normalize(i.normalWS), i.uv.xy, relief);
-    return TownLight(i, t.rgb * lerp(half3(1, 1, 1), i.tint.rgb, wall), n, relief.b, glass);
+    return TownLight(i, stuff, n, relief.b, glass, TOWN_UNKNOWN);
 }
 
 // Barriers dissolve where they stand between the camera and the car. Their shadows, which come and go with them, are flat dark
@@ -214,13 +240,37 @@ GroundVaryings GroundVertex(Attributes v)
     return o;
 }
 
+// What a wet place mirrors, by the picture that was made from below. The way from there to what it mirrors is not known: as far as
+// most houses are away. In still water the picture is sharp, in a film over rough asphalt it is blurred.
+#define TOWN_ACROSS 22.0
+half4 TownMirrored(float3 p, half3 n, half rough)
+{
+    float3 v = normalize(p - _WorldSpaceCameraPos), r = reflect(v, float3(n));
+    r.y = abs(r.y);
+    float4 q = mul(_MirrorView, float4(p + r * TOWN_ACROSS, 1.0));
+    half4 m = SAMPLE_TEXTURE2D_LOD(_Mirror, sampler_Mirror, q.xy / q.w, saturate(rough * 2.2h - 0.1h) * _MirrorEye.w);
+    return half4(m.rgb * 2.0h, m.a);
+}
+
 half4 GroundFragment(GroundVaryings i) : SV_Target
 {
     half which = round(i.surface);
-    half3 t = SAMPLE_TEXTURE2D_ARRAY(_Surfaces, sampler_Surfaces, i.v.uv.xy, which).rgb;
+    half3 t = SAMPLE_TEXTURE2D_ARRAY(_Surfaces, sampler_Surfaces, i.v.uv.xy, which).rgb * i.v.tint.rgb;
     half3 relief = SAMPLE_TEXTURE2D_ARRAY(_Reliefs, sampler_Reliefs, i.v.uv.xy, which).rgb;
-    half3 n = TownFacing(i.v.positionWS, normalize(i.v.normalWS), i.v.uv.xy, relief);
-    return TownLight(i.v, t * i.v.tint.rgb, n, relief.b, 0.0h);
+    half3 facet = normalize(i.v.normalWS), n = TownFacing(i.v.positionWS, facet, i.v.uv.xy, relief);
+    half rough = relief.b;
+    half level = SAMPLE_TEXTURE2D(_Water, sampler_Water, float2(i.v.uv.z, i.v.uv.w * _WaterLies.y)).r * _WaterLies.x;
+    half4 mirrored = TOWN_UNKNOWN;
+    UNITY_BRANCH if (which < 0.5h && level > 0.0h)
+    {
+        level += (rough - 0.72h) * 0.16h * saturate(level * 8.0h); // chippings stick out of the water, and dry first
+        half film = smoothstep(0.02h, 0.46h, level), pool = smoothstep(0.495h, 0.525h, level);
+        t *= 1.0h - 0.34h * film - 0.20h * pool; // wet asphalt is darker
+        rough = lerp(lerp(rough, 0.38h, film), 0.05h, pool);
+        n = normalize(lerp(n, facet, max(film * 0.55h, pool * 0.97h)));
+        UNITY_BRANCH if (film > 0.02h && distance(_MirrorEye.xyz, _WorldSpaceCameraPos) < 0.05) mirrored = TownMirrored(i.v.positionWS, n, rough);
+    }
+    return TownLight(i.v, t, n, rough, 0.0h, mirrored);
 }
 
 // ---- trees, hedges, railings
@@ -298,12 +348,70 @@ TreeVaryings TreeVertex(Attributes v)
     return o;
 }
 
-half4 TreeFragment(TreeVaryings i) : SV_Target
+half4 TreeStuff(TreeVaryings i) // alpha: how much of the place it covers
 {
     half4 t = lerp(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy), SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.zw), i.wood.a);
-    half cover = TownCover(t.a) * i.leaf.a;
-    clip(cover - 0.02h);
     half3 c = lerp(i.leaf.rgb, i.wood.rgb, t.b) * (_MainLightColor.rgb * (t.r * t.r * i.light.x) + TOWN_AIR * (t.g * t.g * i.light.y));
-    return half4(lerp(half3(unity_FogColor.rgb), c, i.light.z), cover);
+    return half4(c, TownCover(t.a) * i.leaf.a);
+}
+
+half4 TreeFragment(TreeVaryings i) : SV_Target
+{
+    half4 c = TreeStuff(i);
+    clip(c.a - 0.02h);
+    return half4(lerp(half3(unity_FogColor.rgb), c.rgb, i.light.z), c.a);
+}
+
+// ---- what the wet road mirrors (RoadMirror.cs)
+// The town once more, seen from under the road, in a small picture. Nobody can see details in it, so the light is plainer.
+
+half4 MirrorTone(half3 c, float clear) { return half4(lerp(_MirrorAir.rgb, c, half(saturate(clear))) * 0.5h, 1.0h); }
+
+half4 MirrorTone(half3 c, float3 p) { return MirrorTone(c, distance(p, _WorldSpaceCameraPos) * _MirrorHaze.x + _MirrorHaze.y); }
+
+half3 MirrorLight(Varyings i)
+{
+    half sun = TOWN_SHADE + (1.0h - TOWN_SHADE) * i.light.a * SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, i.uv.zw).r;
+    return _MainLightColor.rgb * (sun * saturate(dot(normalize(i.normalWS), half3(_MainLightPosition.xyz)))) + TownAround(i.light.rgb);
+}
+
+half4 TownMirrorFragment(Varyings i) : SV_Target
+{
+    half glass;
+    half3 stuff = TownStuff(i, glass);
+    return MirrorTone(lerp(stuff * MirrorLight(i), half3(0.28, 0.32, 0.38), glass * 0.6h), i.positionWS);
+}
+
+half4 BarrierMirrorFragment(Varyings i) : SV_Target
+{
+    clip(i.light.a - 0.99h); // not their shadows
+    return TownMirrorFragment(i);
+}
+
+half4 GroundMirrorFragment(GroundVaryings i) : SV_Target
+{
+    half3 t = SAMPLE_TEXTURE2D_ARRAY(_Surfaces, sampler_Surfaces, i.v.uv.xy, round(i.surface)).rgb;
+    return MirrorTone(t * i.v.tint.rgb * MirrorLight(i.v), i.v.positionWS);
+}
+
+half4 LeafMirrorFragment(Varyings i) : SV_Target
+{
+    half4 t = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy);
+    clip(t.a * TownSeen(i.positionWS) * i.tint.a - 0.4h);
+    return MirrorTone(t.rgb * i.tint.rgb * MirrorLight(i), i.positionWS);
+}
+
+TreeVaryings TreeMirrorVertex(Attributes v)
+{
+    TreeVaryings o = TreeVertex(v);
+    o.light.z = half(distance(v.at.xz, _WorldSpaceCameraPos.xz) * _MirrorHaze.x + _MirrorHaze.y);
+    return o;
+}
+
+half4 TreeMirrorFragment(TreeVaryings i) : SV_Target
+{
+    half4 c = TreeStuff(i);
+    clip(c.a - 0.4h);
+    return MirrorTone(c.rgb, i.light.z);
 }
 #endif
