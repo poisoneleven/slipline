@@ -38,6 +38,7 @@ Shared scripts:
 | `textures.py`, `glb.py` | plate and tyre pictures; the .glb writer |
 | `assemble.py` | joins everything, bakes panel gaps and soft shading into the paint texture, writes the model and its pictures |
 | `check.py` | checks the finished file (normals, winding, texture positions) |
+| `drive.mjs` | makes the version of the car that is drawn while driving (below); needs `npm ci` in the project's folder |
 
 In each car's folder:
 
@@ -56,6 +57,12 @@ starts with `Paint` (garage colours) and one that starts with `TailLight` (brigh
 their own next to the model, named after it and the material (`osprey-95-Paint.png`; `-glow` at the end for its light),
 because Unity compresses only those. To open the complete car in another program, build it with the pictures inside:
 `cd work/audi && PYTHONPATH=../../audi:../.. python ../../assemble.py car.glb 2048 embed`.
+
+**Two versions of each car:** the model stands in the garage, with every detail. While driving, the game shows
+`<model>-drive.bytes`: `drive.mjs` looks at the model from about 500 places, leaves out what is never seen, and simplifies the
+rest by less than a pixel. 123,000 to 147,000 triangles become 57,000 to 63,000, and 31 draw calls become 8, shadow included.
+From the driving camera, at an iPhone's full resolution, at most one pixel of the car in a hundred differs visibly.
+After changing a model, make this file again (`build.sh` does); the tests and the build notice when it is too old.
 
 **Few parts, few draw calls:** all materials without a picture (chrome, trim, lamps, rims, cabin) are one material, `Parts`,
 with three tiny tables for colour, surface (red: how much of a plain surface's shine it has, little for grained plastic;

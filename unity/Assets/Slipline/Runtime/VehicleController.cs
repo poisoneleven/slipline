@@ -68,6 +68,7 @@ namespace Slipline
             rollPitch = rollPitchVel = Vector2.zero;
             bumpTime = -1f;
             parked = false;
+            if (visual != null) visual.Full = false;
             ApplyPose(1f);
         }
 
@@ -77,7 +78,9 @@ namespace Slipline
             parked = true;
             RenderPosition = at;
             transform.SetPositionAndRotation(at, turn);
-            if (visual != null) visual.Animate(0f, 0f, 0f, 0f, 0f, false);
+            if (visual == null) return;
+            if (!visual.Full) visual.Full = true; // to be looked at from close up
+            visual.Animate(0f, 0f, 0f, 0f, 0f, false);
         }
 
         VehicleInput ReadInput(DriveSession s)

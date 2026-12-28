@@ -16,6 +16,9 @@ namespace Slipline
     ///
     /// Rotation axes are measured once against the car root rather than assumed, because the glTF
     /// import converts handedness and the wheel nodes on the left side are mirrored.
+    ///
+    /// While driving, a version of the car with fewer triangles and draw calls takes the place of the model
+    /// (<see cref="DriveModel"/>); see <see cref="Full"/>.
     /// </summary>
     public class CarVisual : MonoBehaviour
     {
@@ -37,8 +40,25 @@ namespace Slipline
         readonly List<Part> steerParts = new List<Part>();
         readonly List<Part> frontSpin = new List<Part>();
         readonly List<Part> rearSpin = new List<Part>();
-        Material paintMat, tailMat;
+        readonly Material[] paints = new Material[2], tails = new Material[2]; // of the model and of the version for driving
         Color tailEmission;
+        DriveModel drive;
+        bool full = true;
+        int braking = -1; // whether the tail lamps shine: 0, 1 or not known yet
+
+        /// <summary>
+        /// Whether the car is shown with every detail, as it stands in the garage, or as it is drawn while driving.
+        /// </summary>
+        public bool Full
+        {
+            get => full;
+            set
+            {
+                full = value || drive == null;
+                gameObject.SetActive(full);
+                if (drive != null) drive.gameObject.SetActive(!full);
+            }
+        }
 
         /// <summary>Loads the car's model under <paramref name="carRoot"/>. Returns null if it is missing.</summary>
         public static CarVisual Create(Transform carRoot, CarEntry entry, int paint)
@@ -55,6 +75,7 @@ namespace Slipline
             var v = go.AddComponent<CarVisual>();
             v.Setup(carRoot, entry);
             v.SetPaint(paint);
+            v.Full = false;
             return v;
         }
 
@@ -95,14 +116,14 @@ namespace Slipline
                         converted[src] = m;
                         // too small to show in the car's shadow
                         if (src.name == "Plate" || src.name == "LampGlass") m.SetShaderPassEnabled("ShadowCaster", false);
-                        if (src.name.StartsWith("Paint") && paintMat == null)
+                        if (src.name.StartsWith("Paint") && paints[0] == null)
                         {
-                            paintMat = m;
+                            paints[0] = m;
                             m.SetFloat("_Coat", 1f);
                         }
-                        if (src.name.StartsWith("TailLight") && tailMat == null)
+                        if (src.name.StartsWith("TailLight") && tails[0] == null)
                         {
-                            tailMat = m;
+                            tails[0] = m;
                             tailEmission = GetColor(m, "_EmissionColor");
                         }
                     }
@@ -117,6 +138,10 @@ namespace Slipline
                 // the car, and the sun already casts the car's real shadow
                 if (blob) r.enabled = false;
             }
+            drive = DriveModel.Create(carRoot, entry, converted.Values);
+            if (drive == null) return;
+            if (paints[0] != null) paints[1] = drive.Copy(paints[0].name);
+            if (tails[0] != null) tails[1] = drive.Copy(tails[0].name);
         }
 
         Part MakePart(Transform t, Vector3 carAxisA, Vector3 carAxisB)
@@ -135,11 +160,14 @@ namespace Slipline
         {
             if (Entry.paints == null || Entry.paints.Length == 0) return;
             PaintIndex = ((index % Entry.paints.Length) + Entry.paints.Length) % Entry.paints.Length;
-            if (paintMat == null) return;
             var p = Entry.paints[PaintIndex];
-            SetColor(paintMat, p.color, "_BaseColor");
-            SetFloat(paintMat, p.metallic, "_Metallic");
-            SetFloat(paintMat, p.smoothness, "_Smoothness");
+            foreach (var m in paints)
+            {
+                if (m == null) continue;
+                SetColor(m, p.color, "_BaseColor");
+                SetFloat(m, p.metallic, "_Metallic");
+                SetFloat(m, p.smoothness, "_Smoothness");
+            }
         }
 
         /// <summary>
@@ -148,16 +176,19 @@ namespace Slipline
         /// </summary>
         public void Animate(float rollDeg, float pitchDeg, float steerDeg, float frontSpinDeg, float rearSpinDeg, bool braking)
         {
-            if (hasBody)
-                body.t.localRotation = Quaternion.AngleAxis(pitchDeg, body.axisB) * Quaternion.AngleAxis(-rollDeg, body.axisA) * body.rest;
-            foreach (var p in steerParts) p.t.localRotation = Quaternion.AngleAxis(steerDeg, p.axisA) * p.rest;
-            foreach (var p in frontSpin) p.t.localRotation = Quaternion.AngleAxis(frontSpinDeg, p.axisA) * p.rest;
-            foreach (var p in rearSpin) p.t.localRotation = Quaternion.AngleAxis(rearSpinDeg, p.axisA) * p.rest;
-            if (tailMat != null)
+            if (!full)
+                drive.Pose(Quaternion.AngleAxis(pitchDeg, Vector3.right) * Quaternion.AngleAxis(-rollDeg, Vector3.forward), steerDeg, frontSpinDeg, rearSpinDeg);
+            else
             {
-                var c = tailEmission * (braking ? 3.5f : 1f);
-                SetColor(tailMat, c, "_EmissionColor");
+                if (hasBody)
+                    body.t.localRotation = Quaternion.AngleAxis(pitchDeg, body.axisB) * Quaternion.AngleAxis(-rollDeg, body.axisA) * body.rest;
+                foreach (var p in steerParts) p.t.localRotation = Quaternion.AngleAxis(steerDeg, p.axisA) * p.rest;
+                foreach (var p in frontSpin) p.t.localRotation = Quaternion.AngleAxis(frontSpinDeg, p.axisA) * p.rest;
+                foreach (var p in rearSpin) p.t.localRotation = Quaternion.AngleAxis(rearSpinDeg, p.axisA) * p.rest;
             }
+            if (this.braking == (braking ? 1 : 0)) return;
+            this.braking = braking ? 1 : 0;
+            foreach (var m in tails) if (m != null) SetColor(m, tailEmission * (braking ? 3.5f : 1f), "_EmissionColor");
         }
 
         static void SetColor(Material m, Color c, params string[] props)

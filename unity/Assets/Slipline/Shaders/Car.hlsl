@@ -7,6 +7,7 @@
 //    sky nor mirror much. The model says how much they see: the paint in its picture, all plain parts at their corners;
 //  - the town's shadows, which were worked out beforehand, fall on the car as well (CarShade);
 //  - the car's mirror image in the garage, a copy upside down, is lit like the car it shows, but without glaring spots.
+// While driving, the whole car is one mesh (CAR_IN_PARTS): a number at every corner says which part it belongs to.
 #ifndef SLIPLINE_CAR_INCLUDED
 #define SLIPLINE_CAR_INCLUDED
 
@@ -29,12 +30,40 @@ SAMPLER(sampler_SurfaceMap);
 TEXTURE2D(_EmissionMap);
 SAMPLER(sampler_EmissionMap);
 
+#ifdef CAR_IN_PARTS
+struct Attributes
+{
+    float4 corner : POSITION;     // a share of the car's size; the part, as a share of 32767
+    float2 direction : TEXCOORD0; // of the surface, folded out from an octahedron
+    float2 uv : TEXCOORD1;
+};
+
+float4 _CarPart[27]; // where each of the parts is (DriveModel.Pose): three rows of a matrix
+
+void CarCorner(Attributes v, out float3 at, out float3 normal)
+{
+    int part = int(v.corner.w * 32767.0 + 0.5) * 3;
+    float4 x = _CarPart[part], y = _CarPart[part + 1], z = _CarPart[part + 2], p = float4(v.corner.xyz, 1.0);
+    at = float3(dot(x, p), dot(y, p), dot(z, p));
+    float3 n = float3(v.direction.x, 1.0 - abs(v.direction.x) - abs(v.direction.y), v.direction.y);
+    float under = max(-n.y, 0.0);
+    n.xz += float2(n.x >= 0.0 ? -under : under, n.z >= 0.0 ? -under : under);
+    normal = normalize(float3(dot(x.xyz, n), dot(y.xyz, n), dot(z.xyz, n)));
+}
+#else
 struct Attributes
 {
     float4 positionOS : POSITION;
     float3 normalOS : NORMAL;
     float2 uv : TEXCOORD0;
 };
+
+void CarCorner(Attributes v, out float3 at, out float3 normal)
+{
+    at = v.positionOS.xyz;
+    normal = v.normalOS;
+}
+#endif
 
 struct Varyings
 {
@@ -47,9 +76,11 @@ struct Varyings
 Varyings CarVertex(Attributes v)
 {
     Varyings o;
-    o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+    float3 at, normal;
+    CarCorner(v, at, normal);
+    o.positionWS = TransformObjectToWorld(at);
     o.positionCS = TransformWorldToHClip(o.positionWS);
-    o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+    o.normalWS = TransformObjectToWorldNormal(normal);
     o.uv = v.uv;
     float up = GetOddNegativeScale(); // -1 in the mirror image: from here on it is where the car is
     o.positionWS.y *= up;
@@ -157,7 +188,9 @@ float3 _LightDirection;
 
 float4 CarShadowVertex(Attributes v) : SV_POSITION
 {
-    float4 p = TransformWorldToHClip(ApplyShadowBias(TransformObjectToWorld(v.positionOS.xyz), TransformObjectToWorldNormal(v.normalOS), _LightDirection));
+    float3 at, normal;
+    CarCorner(v, at, normal);
+    float4 p = TransformWorldToHClip(ApplyShadowBias(TransformObjectToWorld(at), TransformObjectToWorldNormal(normal), _LightDirection));
 #if UNITY_REVERSED_Z
     p.z = min(p.z, UNITY_NEAR_CLIP_VALUE);
 #else
@@ -168,7 +201,12 @@ float4 CarShadowVertex(Attributes v) : SV_POSITION
 
 // ---- depth only (used when something asks for the depth of the scene)
 
-float4 CarDepthVertex(Attributes v) : SV_POSITION { return TransformWorldToHClip(TransformObjectToWorld(v.positionOS.xyz)); }
+float4 CarDepthVertex(Attributes v) : SV_POSITION
+{
+    float3 at, normal;
+    CarCorner(v, at, normal);
+    return TransformWorldToHClip(TransformObjectToWorld(at));
+}
 
 half4 CarNothing() : SV_Target { return 0; }
 #endif

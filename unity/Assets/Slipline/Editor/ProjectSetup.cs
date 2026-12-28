@@ -138,6 +138,14 @@ namespace Slipline.EditorTools
                     GameTextures.Check(file.Replace('\\', '/'));
                 }
 
+                string drive = ResourcesDir + "/Cars/" + car.id + "-drive.bytes"; // tools/build-car/drive.mjs makes it from the model
+                var bytes = AssetDatabase.LoadAssetAtPath<TextAsset>(drive);
+                if (bytes == null) throw new System.InvalidOperationException($"Slipline: no version of {car.id} for driving at {drive}.");
+                var file = new Slipline.Core.DriveFile(bytes.bytes);
+                if (file.model != Slipline.Core.DriveFile.Sum(File.ReadAllBytes(path))) throw new System.InvalidOperationException($"Slipline: {drive} was made from another model.");
+                foreach (var p in file.seen.pieces)
+                    if (!materials.Contains(Slipline.Core.DriveFile.Materials[p.material])) throw new System.InvalidOperationException($"Slipline: {car.id} has no material named {Slipline.Core.DriveFile.Materials[p.material]}.");
+
                 if (LacksMipmaps(path))
                 {
                     var importer = AssetImporter.GetAtPath(path);
@@ -163,7 +171,7 @@ namespace Slipline.EditorTools
             GameTextures.Check(dir + "atlas.png");
             GameTextures.Check(dir + "leaf.png");
             GameTextures.Check(dir + "trees.png");
-            foreach (var name in new[] { "Town/Town", "Town/TownGround", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Horizon", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car" })
+            foreach (var name in new[] { "Town/Town", "Town/TownGround", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Horizon", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car", "Car/CarDrive" })
             {
                 var shader = AssetDatabase.LoadAssetAtPath<Shader>(ResourcesDir + "/" + name + ".shader");
                 if (shader == null) throw new System.InvalidOperationException("Slipline: no shader " + name);

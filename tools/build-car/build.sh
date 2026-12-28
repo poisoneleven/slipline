@@ -27,3 +27,4 @@ done
 for p in "${pids[@]}"; do wait "$p"; done
 "$PYTHON" "$here/assemble.py" "$out" 2048
 "$PYTHON" "$here/check.py" "$out"
+node "$here/drive.mjs" "$out" "${out%.glb}-drive.bytes"   # how the car is drawn while driving; needs "npm ci" in the project

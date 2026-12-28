@@ -47,6 +47,7 @@ static class Program
         ScorerRules();
         Rules(p);
         FlatGround(p);
+        CarFileTests.Run(Check);
         TurntableTests.Run(Check);
         TownTests.Run(p, Check);
         SoundTests.Run(p, Check);

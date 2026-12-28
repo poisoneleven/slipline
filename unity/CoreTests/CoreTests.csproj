@@ -18,5 +18,7 @@
     <EmbeddedResource Include="../Assets/Slipline/Resources/Slipline/Sound/*.bytes" LogicalName="%(Filename)%(Extension)" />
     <!-- the data sheets of the cars in the garage -->
     <EmbeddedResource Include="../Assets/Slipline/Runtime/Cars/CarCatalog.Generated.cs" LogicalName="cars" />
+    <!-- where this folder is, for the files that are too big to embed -->
+    <AssemblyMetadata Include="Project" Value="$(MSBuildProjectDirectory)" />
   </ItemGroup>
 </Project>

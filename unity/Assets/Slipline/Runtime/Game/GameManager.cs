@@ -137,7 +137,6 @@ namespace Slipline
         /// <summary>Puts the car on a map, at a metre of its road, as a fresh start: no smoke, marks or run left over.</summary>
         void Place(Map on, float s, float speed)
         {
-            if (fx != null) Destroy(fx.gameObject);
             Run = null;
             car.Init(on.plain ? TrackPath.Plane() : town.Road.Drive(), s, speed);
             var entry = CarCatalog.Get(CarIndex);
@@ -149,7 +148,9 @@ namespace Slipline
             else if (plain == null) plain = FlatGround.Create();
             if (plain != null) plain.gameObject.SetActive(on.plain);
             if (other) Reflect();
-            fx = TyreEffects.Create(car);
+            if (fx == null) fx = TyreEffects.Create(car);
+            fx.gameObject.SetActive(true);
+            fx.Clear();
             chase.Snap();
             cutting = false; dark = 1f; // and fade in
         }
@@ -336,7 +337,7 @@ namespace Slipline
         public void OpenGarage()
         {
             if (garage == null) garage = Showroom.Create(car, Camera.main, look);
-            if (fx != null) Destroy(fx.gameObject);
+            if (fx != null) { fx.Clear(); fx.gameObject.SetActive(false); }
             town.gameObject.SetActive(false);
             chase.enabled = false;
             garage.Open();

@@ -6,8 +6,9 @@ namespace Slipline
     /// Tyre smoke and skid marks from the rear wheels, driven by how hard the rear tyres slide.
     ///  - Smoke: one world-space particle system, emitted per wheel (billowing, rising, fading puffs).
     ///    Brown dust instead when the car is on the grass, and grey dust while it scrapes along a wall.
-    ///  - Skid marks: one ring-buffer mesh of quads laid along each rear wheel's path; the oldest
-    ///    marks are overwritten, so the cost is fixed (one draw call, fixed vertex count).
+    ///  - Skid marks: quads laid along each rear wheel's path. They lie in a few meshes that take turns; the oldest is cleared
+    ///    and used again. So only a small mesh changes while the tyres mark the road, and those out of sight are not drawn.
+    /// All of it is made once and used for every run (<see cref="Clear"/>): nothing is created or thrown away while driving.
     /// Materials come from Resources (Smoke, Skid), made by Slipline → Set Up Project.
     /// </summary>
     public class TyreEffects : MonoBehaviour
@@ -23,7 +24,9 @@ namespace Slipline
         public Color plasterColor = new Color(0.74f, 0.72f, 0.68f, 0.6f);
 
         [Header("Skid marks")]
-        public int maxSegments = 1600;
+        public int sheets = 8;
+        [Tooltip("Pieces of marks in each of the meshes.")]
+        public int perSheet = 200;
         public float markWidth = 0.24f;
         public float segmentLength = 0.35f;
         [Range(0f, 1f)] public float markOpacity = 0.75f;
@@ -31,9 +34,9 @@ namespace Slipline
         ParticleSystem smoke;
         readonly float[] emitAcc = new float[2];
 
-        Mesh skidMesh;
-        Vector3[] sv; Color32[] sc; Vector2[] suv;
-        int nextSeg;
+        class Sheet { public Mesh mesh; public MeshRenderer shown; public Vector3[] at; public Color32[] colours; public Bounds box; public int used; }
+        Sheet[] marks;
+        int sheet;
         bool skidDirty;
         readonly Vector3[] lastPos = new Vector3[2];
         readonly Vector3[] lastL = new Vector3[2], lastR = new Vector3[2];
@@ -105,15 +108,9 @@ namespace Slipline
             smoke.Play();
 
             // ---- skid marks
-            var skidGo = new GameObject("SkidMarks");
-            skidGo.transform.SetParent(transform, false);
-            skidMesh = new Mesh { name = "SkidMarks" };
-            skidMesh.MarkDynamic();
-            sv = new Vector3[maxSegments * 4];
-            sc = new Color32[maxSegments * 4];
-            suv = new Vector2[maxSegments * 4];
-            var tris = new int[maxSegments * 6];
-            for (int i = 0; i < maxSegments; i++)
+            var suv = new Vector2[perSheet * 4];
+            var tris = new int[perSheet * 6];
+            for (int i = 0; i < perSheet; i++)
             {
                 int v = i * 4, t = i * 6;
                 // vertices: prevL, prevR, curL, curR (driving direction = +along); faces up
@@ -121,17 +118,40 @@ namespace Slipline
                 tris[t + 3] = v + 1; tris[t + 4] = v + 2; tris[t + 5] = v + 3;
                 suv[v] = new Vector2(0, 0); suv[v + 1] = new Vector2(1, 0); suv[v + 2] = new Vector2(0, 1); suv[v + 3] = new Vector2(1, 1);
             }
-            skidMesh.vertices = sv;
-            skidMesh.colors32 = sc;
-            skidMesh.uv = suv;
-            skidMesh.triangles = tris;
-            skidMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 100000f); // world-space strips, never culled
-            skidGo.AddComponent<MeshFilter>().sharedMesh = skidMesh;
-            var mr = skidGo.AddComponent<MeshRenderer>();
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
             var skidMat = Resources.Load<Material>("Slipline/Skid");
-            if (skidMat != null) mr.sharedMaterial = skidMat;
+            marks = new Sheet[sheets];
+            for (int i = 0; i < sheets; i++)
+            {
+                var go = new GameObject("SkidMarks " + i);
+                go.transform.SetParent(transform, false);
+                var s = marks[i] = new Sheet { mesh = new Mesh { name = "SkidMarks" }, at = new Vector3[perSheet * 4], colours = new Color32[perSheet * 4] };
+                s.mesh.MarkDynamic();
+                s.mesh.vertices = s.at; s.mesh.colors32 = s.colours; s.mesh.uv = suv; s.mesh.triangles = tris;
+                go.AddComponent<MeshFilter>().sharedMesh = s.mesh;
+                var r = s.shown = go.AddComponent<MeshRenderer>();
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                if (skidMat != null) r.sharedMaterial = skidMat;
+                r.enabled = false;
+            }
+        }
+
+        /// <summary>A fresh start: no smoke in the air, no marks on the road.</summary>
+        public void Clear()
+        {
+            smoke.Clear();
+            for (int i = 0; i < sheets; i++) Wipe(marks[i]);
+            sheet = 0;
+            emitAcc[0] = emitAcc[1] = 0f;
+            marking[0] = marking[1] = skidDirty = false;
+        }
+
+        static void Wipe(Sheet s)
+        {
+            System.Array.Clear(s.at, 0, s.at.Length);
+            System.Array.Clear(s.colours, 0, s.colours.Length);
+            s.used = 0;
+            s.shown.enabled = false;
         }
 
         void LateUpdate()
@@ -165,12 +185,16 @@ namespace Slipline
                 }
                 Skid(w, p, grass ? 0f : intensity);
             }
-            if (skidDirty)
-            {
-                skidMesh.vertices = sv;
-                skidMesh.colors32 = sc;
-                skidDirty = false;
-            }
+            if (skidDirty) Show(marks[sheet]);
+        }
+
+        void Show(Sheet s)
+        {
+            s.mesh.vertices = s.at;
+            s.mesh.colors32 = s.colours;
+            s.mesh.bounds = s.box;
+            s.shown.enabled = true;
+            skidDirty = false;
         }
 
         Vector3 RearWheel(int w)
@@ -205,11 +229,20 @@ namespace Slipline
             if (d.sqrMagnitude < segmentLength * segmentLength) return;
             if (d.sqrMagnitude > 16f) { marking[w] = false; return; } // put back on the road after a crash
             Edges(p, d.normalized, out var l, out var r);
-            int v = nextSeg * 4;
-            sv[v] = lastL[w]; sv[v + 1] = lastR[w]; sv[v + 2] = l; sv[v + 3] = r;
+            var s = marks[sheet];
+            if (s.used == perSheet) // full: on with the oldest one
+            {
+                Show(s);
+                sheet = (sheet + 1) % sheets;
+                s = marks[sheet];
+                Wipe(s);
+            }
+            if (s.used == 0) s.box = new Bounds(p, Vector3.zero);
+            int v = s.used++ * 4;
+            s.at[v] = lastL[w]; s.at[v + 1] = lastR[w]; s.at[v + 2] = l; s.at[v + 3] = r;
+            for (int i = 0; i < 4; i++) s.box.Encapsulate(s.at[v + i]);
             var c0 = new Color32(255, 255, 255, lastAlpha[w]); var c1 = new Color32(255, 255, 255, alpha);
-            sc[v] = c0; sc[v + 1] = c0; sc[v + 2] = c1; sc[v + 3] = c1;
-            nextSeg = (nextSeg + 1) % maxSegments;
+            s.colours[v] = c0; s.colours[v + 1] = c0; s.colours[v + 2] = c1; s.colours[v + 3] = c1;
             lastPos[w] = p; lastL[w] = l; lastR[w] = r; lastAlpha[w] = alpha;
             skidDirty = true;
         }
