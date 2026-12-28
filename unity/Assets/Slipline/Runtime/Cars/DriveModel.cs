@@ -44,6 +44,7 @@ namespace Slipline
             {
                 var own = new Material(shader) { name = m.name };
                 own.CopyPropertiesFromMaterial(m);
+                own.renderQueue = m.renderQueue; // glass comes after everything solid
                 model.materials[m.name] = own;
             }
             model.Add("Seen", file, file.seen, ShadowCastingMode.Off);
