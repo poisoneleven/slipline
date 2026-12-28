@@ -219,7 +219,7 @@ Updated with every milestone. Newest first within each section.
 - Stretches used twice by the lap look different each time: 21 barriers open and close behind the player's back (`TownWorld.LookFrom`).
 - The camera swings out less where a house or tree is in the way (`CameraArm`). It never goes into a house in the tests. Barriers and
   leaves dissolve where they stand between the camera and the car.
-- The town is one file (15 MB) and one mesh per 128 m tile and layer. The tiles near the car are built first, the rest in the background over the next seconds.
+- The town is one file (18 MB): 65 meshes that lie in memory ready to draw since 28 Dec 2026 (see "Speed" below).
 - `CoreTests` drives six whole laps, two of them with a driver who reacts in 0.18 s.
 - Trees beside the lap keep their crowns out of the camera's way (`yards.real_trees`): with the smallest change that is enough they
   step back, are slimmer, or stand above or below the camera. Without that it was turned aside for 31 % of a wild lap, now 23 %
@@ -227,6 +227,33 @@ Updated with every milestone. Newest first within each section.
 - **Known and accepted:** less than 60 FPS in Safari on the owner's iPhone 16 Pro Max (no number yet; 60 on a Samsung Galaxy). The owner
   decided on 27 Dec 2026 to keep the full quality: no lighter car, no lower resolution, no cheaper shadows for Safari's sake.
 - Not measured: memory, and how the walls feel in the hand.
+
+## Speed: less to draw, the same picture (28 Dec 2026)
+
+Asked for by the owner: frustum culling, occlusion culling, draw call batching, level of detail, billboard impostors, light baking,
+object pooling. Measured at fifteen places of the lap:
+
+| | before | now |
+|---|---|---|
+| Draw calls a frame | 143–264 | 28–36 |
+| Triangles a frame | 470,000–1,109,000 | 114,000–169,000 |
+
+- **Frustum and occlusion culling:** the lap is cut into 96 chapters of 64 m. For each the file knows what can be seen from there
+  (`tools/build-town/sight.py`); the rest isn't drawn. A check with 2,880 cameras of its own (`sight_check.py`) misses 0.0015 % of
+  the pixels, 0.07 % in the worst picture.
+- **Batching:** everything that stands still and shares a material is one draw call. Asphalt, paving, grass and roofs share one
+  material with a stack of textures.
+- **Level of detail and impostors:** trees become simpler and, farther away, one flat picture drawn from eight sides. They change
+  over in a soft dissolve. The cars have a version for driving with half the triangles in 7 draw calls instead of 18, plus 1
+  instead of 13 for the shadow. Menus and the garage show the full model.
+- **Baked light:** the shadows of houses, trees and fences and the light between the houses are worked out beforehand, with three
+  bounces of light. Only the car's shadow is computed while driving. **Known:** the crowns still sway in the wind, but their
+  shadows on the ground now stand still.
+- **Pooling:** smoke, skid marks, flames and the texts over the car are made once and used again.
+- **Found on the way:** the first version of the lighter cars had its pictures upside down (number plate, lamps, dark places in the
+  paint): glTF counts the height in a picture from the top, Unity from the bottom, and the comparison outside of Unity made the
+  same mistake twice. `CoreTests` now reads the number plates.
+- **Not measured:** frames per second on the owner's iPhone. "Show FPS" in the settings tells.
 
 ## The map "Test" (26 Dec 2026)
 

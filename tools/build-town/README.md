@@ -38,6 +38,7 @@ it the finished map in the game still works; only rebuilding needs it.
 | `textures.py`, `atlas.py` | paints all textures; nothing is copied from photographs |
 | `export.py`, `mesh.py`, `read.py` | the whole town as a file of the workshop, `work/town.bytes` |
 | `sight.py` | what can be seen from the lap, for every 8 m of it |
+| `sight_check.py` | checks the lists of `sight.py` as the game reads them, with cameras of its own |
 | `rays.py`, `light.py` | where the sun gets to (the light map), and what comes from the sky and all around, over three bounces |
 | `foliage.py` | the light in the crowns of the trees, and pictures of the trees for the distance |
 | `chapters.py`, `pack.py`, `eac.py` | what the game loads: `Town/town.bytes`; the reader is `Core/Town/TownFile.cs` |
