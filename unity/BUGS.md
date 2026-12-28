@@ -81,8 +81,14 @@ Updated with every milestone. Newest first within each section.
   that was measured in Drifto: nothing pulls it through a slide, so deep drifts cost it more speed than the other two.
 - **Its engine is a relative's:** no free recording of a 330Ci could be had, so its sound is made of the real working cycles of a
   BMW M3's straight six, recorded on the car at full throttle, coasting and idling (`tools/build-sound/bmw.py`). The M3 revs to
-  7,800, the 330Ci to 6,500; only cycles up to there are used. No turbo, no pops: a standard car has neither. Judged by
-  measurements only, never by ear.
+  7,800, the 330Ci to 6,500; only cycles up to there are used. No turbo. Judged by measurements only, never by ear.
+- **Pops and bangs** were added at the owner's request (28 Dec 2026); a standard car has none, and neither has the M3's recording.
+  They are made of real explosions and real exhaust cracks in the colour of the straight six (`tools/build-sound/bmw_exhaust.py`).
+  The flames come out on the left only, where this car has both its pipes.
+- **The back was reshaped** after the owner saw it wobble in black from above (28 Dec 2026): the boot lid now meets the rear window
+  and the wings without dents, its lip runs over the full width, and a hidden bend across the roof and the dips beside both windows
+  are gone. Against four photographs the back's outline lies within 2 cm, mostly within 1; a fifth, whose viewpoint could not be
+  pinned down well, differs by up to 5 cm at the bumper.
 
 ## Sound of the Audi (26 Dec 2026)
 

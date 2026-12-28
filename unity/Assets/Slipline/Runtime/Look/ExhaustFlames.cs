@@ -4,7 +4,8 @@ namespace Slipline
 {
     /// <summary>
     /// The flash from the exhaust when it pops and bangs (CarAudio calls <see cref="Bang"/> with each one): a
-    /// short flame out of each pair of pipes, a glow around it, and a wisp of smoke after the big ones.
+    /// short flame out of the pipes (on one side or on both, see CarEntry.exhaust), a glow around it, and a wisp of
+    /// smoke after the big ones.
     /// The particles live in the car's own space, so the flames stay on the pipes however fast it slides.
     /// </summary>
     public class ExhaustFlames : MonoBehaviour
@@ -68,15 +69,15 @@ namespace Slipline
         {
             var tip = car.Entry != null ? car.Entry.exhaust : Vector3.zero;
             if (flames == null || tip == Vector3.zero) return;
-            bool both = strength > 0.6f;
-            int one = Random.value < 0.5f ? -1 : 1; // crackles come out of one side at a time
+            bool big = strength > 0.6f, oneSided = tip.x < 0f;
+            int one = oneSided || Random.value < 0.5f ? 1 : -1; // crackles come out of one side at a time
             for (int side = -1; side <= 1; side += 2)
             {
-                if (!both && side != one) continue;
+                if ((!big || oneSided) && side != one) continue;
                 var at = new Vector3(tip.x * side, tip.y, tip.z);
                 // a glow, the flame's body, and its hot (sometimes blue) root
                 Emit(at + Vector3.back * 0.1f, Vector3.zero, 0.9f * strength + 0.35f, 0.07f, Flame, 0.22f * strength);
-                int n = strength > 0.6f ? 3 : 2;
+                int n = big ? 3 : 2;
                 for (int i = 0; i < n; i++)
                 {
                     float far = (0.12f + 0.2f * i) * (0.5f + strength);
@@ -84,7 +85,7 @@ namespace Slipline
                     Emit(at + Vector3.back * far, speed, (0.3f + 0.24f * strength) * Random.Range(0.8f, 1.2f), Random.Range(0.06f, 0.12f), Flame, 0.85f);
                 }
                 Emit(at + Vector3.back * 0.08f, Vector3.back * 3f, 0.16f + 0.1f * strength, 0.06f, Random.value < 0.35f ? Blue : Hot, 1f);
-                if (!both) continue;
+                if (!big) continue;
                 smoke.Emit(new ParticleSystem.EmitParams
                 {
                     position = car.transform.TransformPoint(at + Vector3.back * 0.2f),

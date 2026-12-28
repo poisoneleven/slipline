@@ -46,31 +46,54 @@ def lamps(K):
 ends = lambda y, a, b: np.sqrt(np.clip((b - np.abs(y)) / (b - a), 0, 1) * (2 - np.clip((b - np.abs(y)) / (b - a), 0, 1)))  # 1 up to a, round to 0 at b
 
 
+_gap = PchipInterpolator([3.050, 3.068, 3.085, 3.104, 3.150, 3.194, 3.284, 3.373, 3.463, 3.492, 3.513, 3.535, 3.560], [0.6440, 0.6448, 0.6410, 0.6365, 0.6325, 0.6305, 0.6262, 0.6208, 0.6135, 0.6070, 0.5985, 0.5885, 0.5830])
+BOOT = np.stack([-np.linspace(3.050, 3.560, 60), _gap(np.linspace(3.050, 3.560, 60))], 1)  # the gap beside the lid: it goes on from the window's edge
+
+
 def lip(K):
-    "the small spoiler lip along the boot lid's edge"
-    y = np.r_[0.5795, 0.5785, 0.575, 0.567, 0.555, 0.54, np.linspace(0.50, 0, 13)]
-    y = np.r_[y, -y[::-1][1:]]
-    zb = np.interp(np.abs(y), [0, 0.1636, 0.3987, 0.5268, 0.5783], [0.9889, 0.9876, 0.9805, 0.9735, 0.9655])
-    zb = smooth(zb[:, None], 6)[:, 0]
-    x = xb(U, y, zb)
-    e = ends(y, 0.520, 0.5795)
-    deck = lambda dx: zt(U, x + dx, y)
-    rows = [
-        (0.052 + 0 * e, deck(0.052) - 0.0012),
-        (0.034 + 0 * e, deck(0.034) + 0.0012 * e - 0.0004),
-        (0.016 + 0 * e, deck(0.016) + 0.0052 * e - 0.0006),
-        (-0.0010 * e, deck(0.010) + 0.0098 * e - 0.0010),
-        (-0.0066 * e, deck(0.010) + 0.0104 * e - 0.0016),
-        (-0.0092 * e, deck(0.010) + 0.0076 * e - 0.0030),
-        (-0.0075 * e, 0.4 * deck(0.010) + 0.6 * zb + 0.0020 * e),
-        (-0.0030 * e, zb + 0.0010),
-        (0.0040 + 0 * e, zb - 0.0010),
-    ]
-    G = np.stack([np.stack([x + dx, y, z], 1) for dx, z in rows], 1)
-    V = G.reshape(-1, 3)
-    T = grid(len(y), len(rows))
-    m = np.repeat(np.stack([x + 0.022, y, zb - 0.004], 1), len(rows), 0)
-    K.add("Paint", V, facing(V, T, V[T].mean(1) - m[T].mean(1)), angle=50)
+    "the small spoiler lip: it grows out of the lid's rear edge over the full width and ends at the gaps on both sides"
+
+    def edge(y):  # where lid and face would meet without a rounding
+        x = xb(U, y, 0 * y + 0.9700)
+        for _ in range(8):
+            x = 0.5 * (x + back_x(lid_z(x, y), y))
+        return x
+
+    E = 0.5800  # half as wide as the lid at its rear edge
+    t = np.r_[1, 0.9965, 0.990, 0.978, 0.960, 0.930, np.linspace(0.888, 0, 16)]
+    t = np.r_[t, -t[::-1][1:]]
+    e = 0.45 + 0.55 * ss((1 - np.abs(t)) * E, 0, 0.055)  # lower at its ends
+    top = np.array([(0.085, -0.0007), (0.066, 0.0003), (0.050, 0.0008), (0.036, 0.0016), (0.024, 0.0028), (0.013, 0.0044), (0.004, 0.0060), (-0.0030, 0.0072), (-0.0062, 0.0074), (-0.0083, 0.0064), (-0.0093, 0.0044), (-0.0094, 0.0018)])
+    low = np.array([(-0.0094, 0.0018), (-0.0083, -0.0045), (-0.0070, -0.0100), (-0.0064, -0.0118), (-0.0054, -0.0128)])
+    x0 = float(edge(np.array([E]))[0])
+    G, N = [], []
+    for dx, h in top:
+        y = t * (E if dx < 0.006 else float(_gap(-(x0 + dx))) - 0.0020)
+        x = edge(y) + max(dx, 0)
+        G.append(np.stack([x + (dx * e if dx < 0 else 0), y, lid_z(x, y) + h * (e if h > 0 else 1)], 1))
+        N.append(unit(np.stack([-(lid_z(x + 1e-3, y) - lid_z(x - 1e-3, y)) / 2e-3, -(lid_z(x, y + 1e-3) - lid_z(x, y - 1e-3)) / 2e-3, 0 * y + 1], 1)))
+    G, F = np.stack(G, 1), np.stack(N, 1)
+    N = np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1))
+    N = unit(N * np.sign((N * [-0.3, 0, 1]).sum(-1, keepdims=True)))
+    N[:, :2] = F[:, :2]  # it leaves the lid with the lid's own reflections
+    N[:, 2] = unit(N[:, 1] + N[:, 3])
+    T = grid(len(t), len(top))
+    K.add("Paint", G.reshape(-1, 3), facing(G.reshape(-1, 3), T, N.reshape(-1, 3)[T[:, 0]]), N.reshape(-1, 3))
+    y = t * E
+    x = edge(y)
+    z = lid_z(x, y)
+    zu = z - 0.0135 * e
+    B = [np.stack([x + dx * e, y, z + h * e], 1) for dx, h in low] + [np.stack([xb(U, y, zu) + 0.003, y, zu], 1)]
+    B = np.stack(B, 1)
+    T = grid(len(t), B.shape[1])
+    V = B.reshape(-1, 3)
+    K.add("Paint", V, facing(V, T, np.broadcast_to([-1.0, 0, -0.5], (len(T), 3))), angle=30)
+    for i in (0, len(t) - 1):  # its two ends
+        q = np.concatenate([G[i], B[i, 1:]])
+        inn = np.concatenate([np.stack([G[i, :, 0], G[i, :, 1], zt(U, G[i, :, 0].clip(x[i] + 0.012), G[i, :, 1]) - 0.004], 1), np.stack([xb(U, B[i, 1:, 1], B[i, 1:, 2]) + 0.004, B[i, 1:, 1], B[i, 1:, 2]], 1)])
+        V = np.concatenate([q, inn])
+        T = grid(2, len(q))
+        K.add("Paint", V, facing(V, T, np.broadcast_to([0, np.sign(t[i]), 0], (len(T), 3))), angle=30)
 
 
 GT = lambda y: np.interp(np.abs(y), [0, 0.05, 0.10, 0.15, 0.20, 0.2425, 0.28, 0.315, 0.345, 0.365, 0.376, 0.3815], [0.8783, 0.8781, 0.8774, 0.8760, 0.8742, 0.8718, 0.8692, 0.8656, 0.8612, 0.8565, 0.8515, 0.8460])
@@ -121,10 +144,14 @@ def lid(K):
     K.add("Trim", v + c, t_ if np.linalg.det(B_) > 0 else t_[:, ::-1])
     plate(K, c + n * 0.0058, n)
     # ---- the maker's sign
-    S = np.array([float(xb(U, 0.0, 0.9290)), 0, 0.9290])
-    n = unit(M.normals(lambda P: U(P, True), S[None]) * [1, 0, 1])[0]
+    u, v = (0.0390 * np.outer((0.35, 0.7, 1.0), f(np.linspace(0, 2 * np.pi, 24, endpoint=False))).ravel() for f in (np.cos, np.sin))
+    P = np.stack([xb(U, u, 0.9290 + v), u, 0.9290 + v], 1)
+    b, c = np.polyfit(v, P[:, 0], 1)  # flat on the lid's face, which bends a little there
+    n = unit(np.array([[-1.0, 0, b]]))[0]
+    S = np.array([c, 0, 0.9290])
+    S = S + n * ((P - S) @ n).max()  # nothing of the paint stands above its foot
     up = np.array([n[2], 0, -n[0]])
-    at = lambda u, v, d: S + n * 0.0006 + np.outer(-np.asarray(u, float), (0, 1.0, 0)) + np.outer(v, up) + np.outer(d, n)
+    at = lambda u, v, d: S + np.outer(-np.asarray(u, float), (0, 1.0, 0)) + np.outer(v, up) + np.outer(np.where(np.asarray(d) < 0, 4.0, 1.0) * d, n)
     for mat, V, T in roundel(at, 0.0390):
         K.add(mat, V, T, angle=40)
 
@@ -193,7 +220,7 @@ def skirt_(K, PT):
     # ---- the two tail pipes
     ax = unit(np.array([-1.0, 0, -0.035]))
     for yy in (0.4360, 0.5040):
-        c = np.array([-3.690, yy, 0.2730])
+        c = np.array([float(xb(rbL, 0.470, 0.300)) - 0.018, yy, 0.2730])  # they end just within the edge of the bumper
         K.add("Chrome", *disc(c, ax, [(0.0318, -0.090), (0.0328, -0.012), (0.0330, -0.0030), (0.0322, 0.0), (0.0308, -0.0004), (0.0300, -0.0040), (0.0298, -0.034)], 32), angle=45)
         K.add("Under", *disc(c, ax, [(0.0290, -0.250), (0.0290, -0.088), (0.0318, -0.088)], 20), angle=45)
         K.add("Under", *disc(c, ax, [(0.0298, -0.034), (0.0290, -0.170), (0, -0.171)], 24), angle=60)

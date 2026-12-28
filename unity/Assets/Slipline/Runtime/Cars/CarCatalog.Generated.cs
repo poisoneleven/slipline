@@ -50,7 +50,7 @@ namespace Slipline
                 id = "bmw-e46", displayName = "BMW E46 COUPE", category = "German Sports Coupe",
                 tagline = "Six in a row. All of it to the rear wheels.", unlockScore = 0, drivetrain = "RWD",
                 wheelRadius = 0.318f, length = 4.488f, width = 1.757f, height = 1.369f,
-                caliper = new Color32(69, 72, 77, 255), exhaust = new Vector3(0f, 0f, 0f),
+                caliper = new Color32(69, 72, 77, 255), exhaust = new Vector3(-0.47f, 0.272f, -2.33275f),
                 physics = new VehicleParams { mass = 1430f, inertia = 1633.00942f, cgToFront = 1.33525f, cgToRear = 1.38975f, engineForce = 8871.72f, topSpeed = 30.5f, frontDrive = 0f, grip = 1.6f, rearGripBias = 0.84f, maxSteer = 0.57f },
                 paints = new[]
                 {

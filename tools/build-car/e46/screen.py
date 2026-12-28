@@ -7,9 +7,8 @@ from kit import patch, grid, facing
 GAP, DEEP, SEAL = 0.0035, 0.0020, 0.0055  # dark gap around the glass; how far glass and seal lie below the paint
 
 
-# height of a pane above (x, y) with q = x - xm and w = y * y: the powers (q, w) and their factors. Fitted to the edges of the
-# openings under one condition: the glass bends the same way everywhere, so that it mirrors without waves
-POWERS = ((0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (0, 2), (1, 2), (2, 1))
+# height of a pane above (x, y) with q = x - xm and w = y * y: the powers of (q, w), see surfaces.py, and their factors. Fitted to the
+# edges of the openings under one condition: the glass bends the same way everywhere, so that it mirrors without waves
 
 
 def soft(p, r):
@@ -38,11 +37,10 @@ _y = lambda a, b, n=26: np.linspace(a, b, n)
 ws_top = lambda y: -1.1890 - 0.075 * (np.clip(np.abs(y) - 0.25, 0, None) / 0.28) ** 2.6
 bonnet = lambda y: -0.4000 - 0.17 * np.abs(y) ** 2 - 0.69 * np.abs(y) ** 6  # the bonnet's rear edge
 rs_top = lambda y: -2.5060 + 0 * y
-rs_low = lambda y: -3.2050 + 0.19 * y**2
+rs_low = lambda y: -3.2000 + 0.19 * y**2 + 0.756 * y**6
 _side = L["wscreenside"][:, :2]
 _ws = np.polyfit(_side[:, 0], _side[:, 1], 3)
-_side2 = L["rscreenside"][2:, :2]
-_rs = np.polyfit(_side2[:, 0], _side2[:, 1], 2)
+_rs = (-0.0932, -0.7077, -0.6485)  # measured, see the lower corners: there it meets rs_low
 
 
 def opening(top, side, low, r_top, r_low):
@@ -97,14 +95,14 @@ class Pane:
 
 
 WS = Pane("windscreen", _wsP, wsO, -0.90, (1.187, -0.488, -0.050, -0.110, -0.453, -0.285, 1.186, -1.017))
-RS = Pane("rear window", _rsP, rsO, -2.85, (1.182, 0.396, -0.015, -0.060, 0.088, -0.224, -0.351, 0.0))
+RS = Pane("rear window", _rsP, rsO, RSX, RSC)
 
 # ---- the body meets the glass: around the openings its surface is lifted or lowered by the few millimetres that are missing
-_X, _Y, _STEP, _FADE = -3.40, 0.0, 0.004, 0.062
+_X, _Y, _STEP, _FADE, _FAR = -3.40, 0.0, 0.004, 0.062, 0.35  # _FAR: towards the roof, where a short dip would mirror as a bright band
 
 
 def _lift():
-    from scipy.ndimage import gaussian_filter
+    from scipy.ndimage import gaussian_filter, spline_filter
     from scipy.spatial import cKDTree
 
     gx, gy = np.meshgrid(np.arange(_X, -0.30, _STEP), np.arange(_Y, 0.92, _STEP), indexing="ij")
@@ -115,12 +113,15 @@ def _lift():
         d = S.z(e[:, 0], e[:, 1]) - zt(upper, e[:, 0], np.abs(e[:, 1]))
         if S is WS:  # its lower edge is the bonnet
             d = d * ss(-e[:, 0], 0.615, 0.70)
+        else:  # its lower edge lies on the boot lid by itself
+            d = d * (1 - ss(-e[:, 0], 2.90, 3.05) * (1 - ss(np.abs(e[:, 1]), 0.57, 0.64)))
         k = 9
         d = np.convolve(np.r_[d[-k:], d, d[:k]], np.ones(2 * k + 1) / (2 * k + 1), "valid")
         r, i = cKDTree(e).query(G)
         inside = sdf(G, S.O) < 0
-        out += d[i] * np.where(inside, 1, 1 - ss(r, 0.0, _FADE)) * (np.abs(G[:, 0] - S.xm) < 0.62)
-    return gaussian_filter(out.reshape(gx.shape), 1.0, mode="nearest")
+        roof = (G[:, 0] - e[i][:, 0]) * (1 if S is RS else -1) / np.maximum(r, 1e-6)  # 1: straight on to the roof, 0: sideways
+        out += d[i] * np.where(inside, 1, 1 - ss(r, 0.0, _FADE + (_FAR - _FADE) * ss(roof, 0.3, 0.9))) * (np.abs(G[:, 0] - S.xm) < 0.92)
+    return spline_filter(gaussian_filter(out.reshape(gx.shape), 1.5, mode="nearest"), mode="nearest")  # bends smoothly: paint mirrors every step
 
 
 _LIFT = _lift()
@@ -129,7 +130,7 @@ _LIFT = _lift()
 def lift(x, y):
     from scipy.ndimage import map_coordinates
 
-    return map_coordinates(_LIFT, [(x - _X) / _STEP, (np.abs(y) - _Y) / _STEP], order=1, mode="nearest")
+    return map_coordinates(_LIFT, [(x - _X) / _STEP, (np.abs(y) - _Y) / _STEP], order=3, mode="nearest", prefilter=False)
 
 
 def body(P):

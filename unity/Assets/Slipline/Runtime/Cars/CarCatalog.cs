@@ -29,7 +29,10 @@ namespace Slipline
         public int unlockScore;
         public float wheelRadius, length, width, height;
         public Color caliper;
-        /// <summary>End of the right-hand exhaust pipes in the car's frame (m); mirrored for the left. Zero: no flames.</summary>
+        /// <summary>
+        /// End of the right-hand exhaust pipes in the car's frame (m); mirrored for the left. To the left of the middle
+        /// (x below 0): the car has pipes on that side only. Zero: no flames.
+        /// </summary>
         public Vector3 exhaust;
         public VehicleParams physics;
         public CarPaint[] paints;

@@ -35,12 +35,13 @@ namespace Slipline.Core
             idleRpm = 780, redlineRpm = 6500, shiftTime = 0.24f,
         };
 
-        // BMW 330Ci (E46): three litres, six cylinders in a row, 231 hp and six gears changed by hand: no turbo, no pops
+        // BMW 330Ci (E46): three litres, six cylinders in a row, 231 hp and six gears changed by hand: no turbo, but an
+        // open exhaust and a map that pops and bangs
         static readonly EngineProfile Bmw = new EngineProfile
         {
             name = "3.0 litre straight six", sounds = "bmw-i6",
-            credits = "BMW engine made from a recording of a BMW M3 by ikbenraar, CC BY 4.0, changed",
-            idleRpm = 700, redlineRpm = 6500, shiftTime = 0.2f,
+            credits = "BMW engine made from a recording of a BMW M3 by ikbenraar, CC BY 4.0, changed", // its crackles: see the Audi's
+            idleRpm = 700, redlineRpm = 6500, shiftTime = 0.2f, pops = 1f,
         };
 
         /// <summary>Every engine: the car it is in, and the engine.</summary>

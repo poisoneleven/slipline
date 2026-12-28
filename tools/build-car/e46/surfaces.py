@@ -63,17 +63,41 @@ def dent(P):
     return 0.0215 * np.clip(1 - r, 0, 1) ** 1.35 * (np.abs(P[:, 1]) > 0.6)
 
 
-# ---- upper body: flank W, deck D, front XF, back XR
+# ---- the back: boot lid, its face and the bumper's face are simple formulas, not free surfaces. Across the car each of them only
+# ever bends further away, so that reflections run over them without a wave. Fitted to the gaps around the lid, the lamps, the lower
+# edge of the rear window and the outline in photographs taken from the side
+bow = lambda y, a, b: (0.5 * a + 0.25 * b * y * y) * y * y  # an arc that gets tighter towards the side
+
+
+def lid_z(x, y):  # the boot lid and the wings beside it
+    t, w = -3.205 - x, y * y
+    return 1.0395 - 0.085 * t - 0.013 * t * t - 0.045 * w - (0.35 - 0.33 * t) * w**3
+
+
+_back = PchipInterpolator([0.50, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.93, 0.96, 0.99, 1.02], [-3.6480, -3.6460, -3.6450, -3.6420, -3.6370, -3.6310, -3.6250, -3.6215, -3.6220, -3.6265, -3.6360, -3.6470])
+
+
+def back_x(z, y):  # the face below its edge: almost upright
+    return _back(np.clip(z, 0.50, 1.02)) + bow(y, 0.24, 0.80 + 0.4 * ss(z, 0.80, 1.0))
+
+
+def deck(x, y):  # what the body is on top; behind the side windows it goes over into the boot lid
+    t = ss(-x, 2.70, 3.10)
+    return (1 - t) * SF["U"]["D"](x, y) + t * lid_z(np.minimum(x, -2.6), y)
+
+
+# ---- upper body: flank W, top, front XF, back
 def U(P, plain=False):
     x, y, z = P[:, 0], np.abs(P[:, 1]), P[:, 2]
     s = SF["U"]
     a = y - s["W"](x, z)
-    b = z - s["D"](x, y)
+    b = z - deck(x, y)
     c = x - s["XF"](z, y)
-    d = s["XR"](z, y) - x
+    d = back_x(z, y) - x
     kf = 0.09 + 0.06 * np.maximum(1 - ss(x, 0.35, 0.75), ss(y, 0.45, 0.75))
-    kb = kf + (0.10 - kf) * ss(-x, 0.9, 2.4) - 0.04 * ss(-x, 2.9, 3.35)
-    f = smax(smax(smax(a, c, 0.15), d, 0.2 - 0.14 * ss(z, 0.80, 0.95)), b, kb)
+    kb = kf + (0.10 - kf) * ss(-x, 0.9, 2.4)
+    kc = 0.17 - 0.09 * ss(z, 0.80, 0.98)  # the corner between flank and back
+    f = smax(smax(a, c, 0.15), smax(b, d, 0.05), kb + (kc - kb) * ss(d - b, -0.05, 0.05))
     return f if plain else f - flare(P) - ridge(P) - skirt(P) + dent(P)
 
 
@@ -85,6 +109,15 @@ def pane(k, z, y):
     return c[0] + c[1] * t + c[2] * t * t + (c[3] + c[4] * t + c[5] * q) * q
 
 
+RSX, RSC = -2.85, (1.1815, 0.4016, -0.0101, -0.0300, 0.0206, -0.2713, -0.1422, -0.4124, -0.0612, 0.8752)
+POWERS = ((0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (0, 2), (1, 2), (2, 1), (0, 3), (1, 3))  # of q = x - xm and w = y * y
+
+
+def rear_glass(x, y):  # height of the rear window
+    q, w = np.asarray(x, float) - RSX, np.asarray(y, float) ** 2
+    return sum(c * q**i * w**j for c, (i, j) in zip(RSC, POWERS))
+
+
 def H(P):
     x, y, z = P[:, 0], np.abs(P[:, 1]), P[:, 2]
     xr = np.clip(x, -2.60, -1.14)
@@ -93,15 +126,16 @@ def H(P):
     a = a + 0.85 * 0.5 * (q + np.sqrt(q * q + 0.022**2)) * ss(-x, 2.50, 2.95)
     b = z - SF["H"]["R"](xr, y) + 0.25 * np.abs(x - xr)
     c = (x - pane("front", z, y)) * 0.55
-    d = (pane("rear", z, y) - x) * 0.45
+    d = (z - rear_glass(smin(np.maximum(x, -3.6), 0 * x - 2.17, 0.25), np.minimum(y, 0.72))) * 0.92  # a soft limit: the roof runs on without a bend
     kr = 0.06 + 0.04 * ss(-x, 1.25, 1.75) + 0.03 * ss(-x, 1.9, 2.35)
     return smax(smax(smax(a, c, 0.05), d, 0.05), b, kr)
 
 
 def upper(P):
     x, y, z = P[:, 0], np.abs(P[:, 1]), P[:, 2]
-    # the rear pillar flows into the shoulder; the glass meets the boot lid at an angle
-    k = 0.03 + 0.09 * ss(-x, 2.40, 2.95) * (1 - ss(-x, 3.10, 3.35)) * ss(y, 0.42, 0.62)
+    # the rear pillar flows into the shoulder and around the window's lower corner into the wing; only the glass meets the lid at an angle
+    k = 0.003 + 0.117 * ss(x + 3.12, 0.0, 0.42) * ss(-x, 1.6, 2.4) + 0.024 * (1 - ss(-x, 1.6, 2.4))
+    k = smax(k, 0.003 + 0.027 * ss(y, 0.590, 0.690), 0.008)
     return smin(U(P), smax(H(P), 0.86 + 0.09 * ss(-x, 3.15, 3.45) - z, 0.045), k)
 
 
@@ -192,7 +226,7 @@ def bQ(P):
     s = SF["Q"]
     q = smax(z, 0.300, 0.05)
     u = q - z
-    return smax(y - s["W"](x, q) + 0.18 * u, s["X"](q, y) - x + 0.30 * u, 0.24)
+    return smax(y - s["W"](x, q) + 0.18 * u, s["X"](q, 0 * y) + 0.008 + bow(y, 0.50, 0.0) - x + 0.30 * u, 0.24)
 
 
 EDGE = np.array([(-2.90, 0.350), (-3.064, 0.359), (-3.26, 0.377), (-3.431, 0.391), (-3.532, 0.400), (-3.62, 0.4025), (-3.76, 0.403)])  # the edge that runs around it at half height

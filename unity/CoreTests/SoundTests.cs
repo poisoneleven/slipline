@@ -92,7 +92,8 @@ static class SoundTests
         if (engine.pops <= 0f) return;
         // a bang hits at once, and then dies away; a crackle is over sooner
         float Hit(SoundBank.Clip c) { float top = Peak(c.samples); return Array.FindIndex(c.samples, v => MathF.Abs(v) > 0.7f * top) * 1000f / c.rate; }
-        var shots = new[] { "pop ", "bang ", "shift ", "blowoff ", "flutter " }.ToDictionary(k => k, k => bank.All(k));
+        var kinds = engine.turbo > 0f ? new[] { "pop ", "bang ", "shift ", "blowoff ", "flutter " } : new[] { "pop ", "bang ", "shift " };
+        var shots = kinds.ToDictionary(k => k, k => bank.All(k));
         float slowest = shots["pop "].Concat(shots["bang "]).Max(Hit);
         bool ends = shots.Values.SelectMany(x => x).All(c => c.samples.Skip(c.samples.Length - 60).All(v => MathF.Abs(v) < 0.05f));
         float Median(IEnumerable<float> x) { var s = x.OrderBy(v => v).ToArray(); return s[s.Length / 2]; }
@@ -270,7 +271,8 @@ static class SoundTests
             exhaust: Rms(mix.exhaust.GetRange(i * Rate / 25, Rate / 25).ToArray()), turbo: Rms(mix.turbo.GetRange(i * Rate / 25, Rate / 25).ToArray()))).Skip(50).ToList();
         float running = Db(slices.Select(s => s.engine).OrderBy(x => x).ElementAt(slices.Count / 2)), bangs = Db(slices.Select(s => s.exhaust).OrderBy(x => x).ElementAt(slices.Count * 98 / 100));
         float whistle = Db(slices.Max(s => s.turbo));
-        check("bangs tower above the engine, the turbo stays below it", bangs - running > 6f && bangs - running < 16f && whistle < running - 3f && whistle > running - 22f, $"engine {running:F1} dB, bangs {bangs:F1} dB, turbo at most {whistle:F1} dB");
+        bool turbo = engine.turbo > 0f ? whistle < running - 3f && whistle > running - 22f : whistle < -120f;
+        check("bangs tower above the engine, the turbo stays below it", bangs - running > 6f && bangs - running < 16f && turbo, $"engine {running:F1} dB, bangs {bangs:F1} dB, turbo at most {whistle:F1} dB");
     }
 
     /// <summary>No pops without a reason: standing, after a crash, on a straight road, in a held slide.</summary>

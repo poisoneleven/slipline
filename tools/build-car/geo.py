@@ -534,7 +534,8 @@ def _qem(V, N, T, B, eps, maxlen, cosn, target, wb):
 
 def refine(F, V, T, N, tol=3.0, short=0.020, rounds=3):
     """splits the edges of a thinned mesh where the paint would mirror wrongly: where the real direction of the surface F in
-    the middle of an edge differs by more than tol degrees from the one the game draws there. Border edges stay as they are."""
+    the middle of an edge differs by more than tol degrees from the one the game draws there. Border edges stay as they are, except on the middle
+    line, where the car's other half gets the same: there half the tolerance, because a flaw meets its own mirror image."""
     from mesh import normals, project_on, unit
 
     for r in range(rounds):
@@ -544,8 +545,11 @@ def refine(F, V, T, N, tol=3.0, short=0.020, rounds=3):
         inv = inv.reshape(-1, 3)
         P = project_on(F, V[e].mean(1), 3)
         q = normals(F, P)
+        mid = (np.abs(V[e][..., 1]) < 1e-5).all(1) & (c == 1)
+        P[mid, 1] = q[mid, 1] = 0
+        q[mid] = unit(q[mid])
         off = np.degrees(np.arccos(np.clip((q * unit(N[e].sum(1))).sum(1), -1, 1)))
-        s = (off > tol) & (c == 2) & (np.linalg.norm(V[e[:, 0]] - V[e[:, 1]], axis=1) > short)
+        s = (off > np.where(mid, 0.5 * tol, tol)) & (mid | (c == 2)) & (np.linalg.norm(V[e[:, 0]] - V[e[:, 1]], axis=1) > short)
         if not s.any():
             break
         new = np.full(len(e), -1)

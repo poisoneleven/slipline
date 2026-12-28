@@ -17,6 +17,7 @@ from scipy.signal import resample_poly
 
 import bank
 import bmw
+import bmw_exhaust
 import engine
 import exhaust
 import opel
@@ -42,9 +43,10 @@ OPEL = {
     "astra-middle.ogg": f"{GITHUB}eiwe/ascii-racer/HEAD/assets/audio/sfx/engine_mid.ogg",
     "astra-idle.ogg": f"{GITHUB}eiwe/ascii-racer/HEAD/assets/audio/sfx/engine_idle.ogg",
 }
-BMW = {  # the original file, as a small game of a game jam uses it
+BMW = {  # the original file, as a small game of a game jam uses it, and what its pops and bangs are made of
     "m3.wav": "https://media.githubusercontent.com/media/boateye/GMTKJam2021-JoinedTogether/HEAD/"
               "GameShell2D/Assets/Audio/415275__ikbenraar__bmwm3-02.wav",
+    **{name: url for name, url in AUDI.items() if name != "p406.mp3"},
 }
 
 
@@ -100,7 +102,9 @@ def the_opel():
 
 
 def the_bmw():
-    return [engine_loop(name, cycles, y) for name, _, cycles, y in bmw.build(load("m3.wav"))]
+    clips = [engine_loop(name, cycles, y) for name, _, cycles, y in bmw.build(load("m3.wav"))]
+    shots = bmw_exhaust.build(load("rs4.mp3"), lambda c: load(f"explode-{c}.wav"))
+    return clips + [dict(name=name, rate=RATE, samples=y) for name, y in shots.items()]
 
 
 CARS = {"audi": ("biturbo-v6", AUDI, audi), "opel": ("opel-16v", OPEL, the_opel), "bmw": ("bmw-i6", BMW, the_bmw)}

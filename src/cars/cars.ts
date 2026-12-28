@@ -63,7 +63,7 @@ export interface CarDesign {
   head: HeadStyle; tail: TailStyle; grille: GrilleStyle; spoiler: SpoilerStyle; exhaust: ExhaustStyle;
   blackRoof?: boolean; roofRails?: boolean;
   defaultRim: number; caliper: string;
-  /** Unity only: end of the right-hand exhaust pipes, for the flames (m: right of the middle, above ground, behind the rear axle). */
+  /** Unity only: end of the right-hand exhaust pipes, for the flames (m: right of the middle, above ground, behind the rear axle); below 0 to the right: pipes on the left side only. */
   tailpipe?: [number, number, number];
 }
 
@@ -241,7 +241,7 @@ export const HANDMADE: CarSpec[] = [
       noseTop: 0.7, beltH: 0.9, deckH: 1.0, tailTop: 1.0, bumperBotF: 0.18, bumperBotR: 0.25,
       cowl: 0.5, windshield: 0.8, roofRear: 0.0, cabinEnd: -0.45, sideGlassEnd: 0.0, doors: 2,
       noseLen: 0.7, tailLen: 0.5, nosePow: 4.0, tailPow: 4.0, flare: 0.01, tumble: 0.76,
-      head: 'angular', tail: 'lshape', grille: 'wide', spoiler: 'lip', exhaust: 'twin', defaultRim: 0, caliper: '#45484d' },
+      head: 'angular', tail: 'lshape', grille: 'wide', spoiler: 'lip', exhaust: 'twin', defaultRim: 0, caliper: '#45484d', tailpipe: [-0.47, 0.272, 0.943] },
     // 231 hp, rear-wheel drive and nearly half its weight at the back: a deep slide costs it more speed than the other two
     { mass: 1430, topSpeed: 30.5, power: 0.94, frontWeight: 0.51, maxSteer: 0.57 },
   ),
