@@ -532,6 +532,44 @@ def _qem(V, N, T, B, eps, maxlen, cosn, target, wb):
     return V, N, T[alive]
 
 
+def refine(F, V, T, N, tol=3.0, short=0.020, rounds=3):
+    """splits the edges of a thinned mesh where the paint would mirror wrongly: where the real direction of the surface F in
+    the middle of an edge differs by more than tol degrees from the one the game draws there. Border edges stay as they are."""
+    from mesh import normals, project_on, unit
+
+    for r in range(rounds):
+        n = len(V)
+        E = np.sort(np.stack([T, np.roll(T, -1, 1)], -1), -1).reshape(-1, 2)
+        e, inv, c = np.unique(E, axis=0, return_inverse=True, return_counts=True)
+        inv = inv.reshape(-1, 3)
+        P = project_on(F, V[e].mean(1), 3)
+        q = normals(F, P)
+        off = np.degrees(np.arccos(np.clip((q * unit(N[e].sum(1))).sum(1), -1, 1)))
+        s = (off > tol) & (c == 2) & (np.linalg.norm(V[e[:, 0]] - V[e[:, 1]], axis=1) > short)
+        if not s.any():
+            break
+        new = np.full(len(e), -1)
+        new[s] = n + np.arange(s.sum())
+        V, N = np.concatenate([V, P[s]]), np.concatenate([N, q[s]])
+        m, k = new[inv], (new[inv] >= 0).sum(1)
+        out = [T[k == 0]]
+        for a in range(3):  # turned so that the split edges come first
+            t, w = np.roll(T, -a, 1), np.roll(m, -a, 1)
+            i = (k == 1) & (w[:, 0] >= 0)
+            out += [np.stack([t[i, 0], w[i, 0], t[i, 2]], 1), np.stack([w[i, 0], t[i, 1], t[i, 2]], 1)]
+            i = (k == 2) & (w[:, 0] >= 0) & (w[:, 1] >= 0)
+            t, w = t[i], w[i]
+            out.append(np.stack([w[:, 0], t[:, 1], w[:, 1]], 1))
+            f = np.linalg.norm(V[w[:, 0]] - V[t[:, 2]], axis=1) < np.linalg.norm(V[t[:, 0]] - V[w[:, 1]], axis=1)  # the shorter way
+            out.append(np.where(f[:, None], np.stack([t[:, 0], w[:, 0], t[:, 2]], 1), np.stack([t[:, 0], w[:, 0], w[:, 1]], 1)))
+            out.append(np.where(f[:, None], np.stack([w[:, 0], w[:, 1], t[:, 2]], 1), np.stack([t[:, 0], w[:, 1], t[:, 2]], 1)))
+        i = k == 3
+        t, w = T[i], m[i]
+        out += [np.stack([t[:, 0], w[:, 0], w[:, 2]], 1), np.stack([w[:, 0], t[:, 1], w[:, 1]], 1), np.stack([w[:, 2], w[:, 1], t[:, 2]], 1), w]
+        T = np.concatenate(out)
+    return V, T, N
+
+
 def simplify(V, T, N, eps=0.0004, maxlen=0.16, angle=22.0, target=0, wb=30.0):
     n = len(V)
     E = np.stack([T, np.roll(T, -1, 1)], -1)

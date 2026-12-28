@@ -183,9 +183,9 @@ def parts():
             y = np.linspace(-0.8, 0.8, 81)
             E = E.intersection(sg.Polygon(np.concatenate([np.stack([bonnet(y) - 0.70 * PANEL, y], 1), [(-2, 0.8), (-2, -0.8)]])).buffer(0))
         o, i = left(E, 0.024, True), left(G, 0.024, True)
-        c = np.linspace(o[-1, 0], o[0, 0], 40)[1:-1]
+        c = np.linspace(o[-1, 0], o[0, 0], 20)[1:-1]
         c = c[(np.abs(c - i[0, 0]) > 0.012) & (np.abs(c - i[-1, 0]) > 0.012)]
-        P, T = patch(np.concatenate([o, np.stack([c, 0 * c], 1)]), 0.040, lines=[(i, False)], minang=24)
+        P, T = patch(np.concatenate([o, np.stack([c, 0 * c], 1)]), 0.085, lines=[(i, False)], minang=20)
         P[np.abs(P[:, 1]) < 1e-9, 1] = 0
         V, N = S.lay(P)
         T = facing(V, T, N[T].mean(1))

@@ -8,7 +8,7 @@ import sys, time, os
 ARG = sys.argv[1:]
 sys.argv = sys.argv[:1]
 from car import *
-import shell as SHL, textures as X, xatlas
+import shell as SHL, textures as X, xatlas, charts
 from glb import Glb
 from PIL import Image
 
@@ -43,13 +43,20 @@ P = K.P["Paint"]
 np_ = len(SHL.PANELS)
 res = TEX
 at = None
+VIEWS = globals().get("VIEWS", {})  # panels that car.py divides itself: name -> the directions their pieces are seen from
+for i, k in enumerate(SHL.PANELS):
+    if k in VIEWS:
+        V, T, N, uv, m = P[i]
+        P[i] = (*charts.views(V, T, N, VIEWS[k], lines=drawn())[:4], m)
 
 
 def unwrap(tpu):
     a = xatlas.Atlas()
-    for V, T, N, uv, m in P:
-        a.add_mesh(V.astype(np.float32), T.astype(np.uint32), N.astype(np.float32))
+    for i, (V, T, N, uv, m) in enumerate(P):
+        own = [uv.astype(np.float32)] if i < np_ and SHL.PANELS[i] in VIEWS else []
+        a.add_mesh(V.astype(np.float32), T.astype(np.uint32), N.astype(np.float32), *own)
     c = xatlas.ChartOptions()
+    c.use_input_mesh_uvs = bool(VIEWS)
     c.max_cost = 5.0
     c.normal_deviation_weight = 1.4
     c.roundness_weight = 0.01

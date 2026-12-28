@@ -117,7 +117,7 @@ KF = lambda P: U(P, True) - flare(P)  # the surface the kidneys sit in
 
 
 def kidneys(K):
-    o = ccw(resample(kidO, 96, closed=True))
+    o = ccw(resample(kidO, 80, closed=True))
     prof = ((-0.0018, -0.0060), (-0.0016, -0.0020), (0.0012, 0.0040), (0.0028, 0.0072), (0.0060, 0.0092), (0.0100, 0.0088), (0.0132, 0.0060), (0.0146, 0.0020), (0.0150, -0.0300))
     R = []
     for d, h in prof:

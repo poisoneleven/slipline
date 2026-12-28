@@ -103,7 +103,7 @@ def upper(P):
     x, y, z = P[:, 0], np.abs(P[:, 1]), P[:, 2]
     # the rear pillar flows into the shoulder; the glass meets the boot lid at an angle
     k = 0.03 + 0.09 * ss(-x, 2.40, 2.95) * (1 - ss(-x, 3.10, 3.35)) * ss(y, 0.42, 0.62)
-    return smin(U(P), np.maximum(H(P), 0.86 + 0.09 * ss(-x, 3.15, 3.45) - z), k)
+    return smin(U(P), smax(H(P), 0.86 + 0.09 * ss(-x, 3.15, 3.45) - z, 0.045), k)
 
 
 def body(P):

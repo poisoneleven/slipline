@@ -32,21 +32,31 @@ A_ = lambda *p: np.array(p, float)
 # ---- lamps, seen at 45 degrees: (way across the corner, height)
 lampO = A_((-0.2277, 0.572), (-0.2234, 0.596), (-0.2072, 0.624), (-0.1895, 0.649), (-0.1662, 0.671), (-0.1393, 0.685), (-0.1089, 0.692), (-0.0509, 0.6965), (0.0200, 0.6975), (0.0933, 0.6965), (0.1513, 0.694), (0.2143, 0.688), (0.2475, 0.682), (0.2708, 0.668), (0.2740, 0.649), (0.2496, 0.629), (0.2206, 0.613), (0.1930, 0.600), (0.1655, 0.587), (0.1344, 0.5745), (0.1032, 0.565), (0.0714, 0.560), (0.0156, 0.558), (-0.0085, 0.5645), (-0.0325, 0.5745), (-0.0560, 0.5775), (-0.0912, 0.5770), (-0.1980, 0.5715))
 lampO = closed(smooth(resample(lampO, 170, closed=True), 10, closed=True), 0.004, 150)
-tailO = closed(smooth(resample(V45r(L["taillight"]), 170, closed=True), 6, closed=True), 0.005, 150)
-tailI = closed(smooth(resample(V45r(L["tailinner"]), 120, closed=True), 4, closed=True), 0.006, 100)
+# measured in a photograph laid flat, 1024 x 512; the gap between the two parts is a straight slanting line
+_t = lambda *p: A_(*p) * (0.430 / 1024, -0.215 / 512) + (-2.3100, 0.9040)
+_c = lambda y, d: (311.5 - 0.4467 * (y - 300) + d, y)
+_o = _t(_c(36, 5), (470, 27.5), (530, 25), (600, 29), (700, 46), (780, 84), (850, 140), (915, 210), (970, 300), (997, 375), (1003, 420), (990, 455), (955, 477), (880, 487), (700, 491), (500, 492), (300, 494), _c(494, 5))
+_i = _t(_c(496, -5), (120, 497), (62, 494), (30, 482), (14, 455), (17, 405), (38, 335), (65, 275), (97, 228), (130, 202), (165, 193.5), (230, 191), _c(192, -5))
+tailO = closed(smooth(resample(_o, 200), 14), 0.0040, 170)
+tailI = closed(smooth(resample(_i, 150), 12), 0.0040, 120)
+_g = sg.Polygon(tailO).buffer(0.004).union(sg.Polygon(tailI).buffer(0.004)).buffer(-0.004)
+tailU = closed(np.array(_g.exterior.coords)[:-1], 0.0, 260)  # both in one opening: between them there is only a dark gap
+# ---- hollow for the number plate in the boot lid, seen from behind (y, z)
+_r = A_((0.0, 0.8420), (0.3122, 0.8420), (0.3005, 0.7750), (0.2835, 0.7110), (0.2740, 0.6880), (0.2520, 0.6755), (0.2300, 0.6732), (0.0, 0.6728))
 # ---- kidneys, seen from the front (y, z)
 kidO = A_((0.0145, 0.575), (0.0145, 0.660), (0.0220, 0.692), (0.0450, 0.705), (0.100, 0.7095), (0.180, 0.711), (0.250, 0.7085), (0.290, 0.7025), (0.312, 0.691), (0.3185, 0.672), (0.316, 0.645), (0.303, 0.607), (0.282, 0.578), (0.255, 0.560), (0.220, 0.550), (0.170, 0.544), (0.110, 0.5405), (0.060, 0.5405), (0.034, 0.546), (0.0195, 0.557))
 kidO = closed(smooth(resample(kidO, 170, closed=True), 14, closed=True), 0.0, 150)
+recO = closed(both(_r[::-1]), 0.006, 220)
 # ---- side windows, seen from the side: the dark band and what is in it
-TOP = A_((-0.735, 0.893), (-0.790, 0.951), (-0.850, 1.0107), (-0.950, 1.0659), (-1.050, 1.1236), (-1.150, 1.1782), (-1.250, 1.2289), (-1.350, 1.2680), (-1.450, 1.2895), (-1.550, 1.2988), (-1.650, 1.3046), (-1.750, 1.3074), (-1.850, 1.3068), (-1.950, 1.3033), (-2.050, 1.2972), (-2.150, 1.2875), (-2.250, 1.2720), (-2.350, 1.2462), (-2.450, 1.2110), (-2.550, 1.1680), (-2.650, 1.1140), (-2.711, 1.0730))
+TOP = A_((-0.6860, 0.8925), (-0.7200, 0.9185), (-0.7600, 0.9490), (-0.8050, 0.9825), (-0.8500, 1.0120), (-0.9000, 1.0395), (-0.950, 1.0670), (-1.050, 1.1236), (-1.150, 1.1782), (-1.250, 1.2289), (-1.350, 1.2680), (-1.450, 1.2895), (-1.550, 1.2988), (-1.650, 1.3046), (-1.750, 1.3074), (-1.850, 1.3068), (-1.950, 1.3033), (-2.050, 1.2972), (-2.150, 1.2875), (-2.250, 1.2720), (-2.350, 1.2462), (-2.450, 1.2110), (-2.550, 1.1680), (-2.650, 1.1140), (-2.711, 1.0730))
 REAR_ = A_((-2.7380, 1.0420), (-2.7430, 1.0100), (-2.7330, 0.9750), (-2.7120, 0.9490))
-BOT = A_((-2.690, 0.9445), (-2.550, 0.9470), (-2.400, 0.9450), (-2.250, 0.9420), (-2.100, 0.9385), (-1.950, 0.9348), (-1.800, 0.9316), (-1.650, 0.9280), (-1.500, 0.9232), (-1.350, 0.9170), (-1.200, 0.9105), (-1.050, 0.9035), (-0.900, 0.8975))
+BOT = A_((-2.690, 0.9445), (-2.550, 0.9470), (-2.400, 0.9450), (-2.250, 0.9420), (-2.100, 0.9385), (-1.950, 0.9348), (-1.800, 0.9316), (-1.650, 0.9280), (-1.500, 0.9232), (-1.350, 0.9170), (-1.200, 0.9105), (-1.050, 0.9035), (-0.900, 0.8975), (-0.780, 0.8945), (-0.705, 0.8930))
 
 
 def _side():
-    o = np.concatenate([curve(TOP[2:], 2), curve(np.concatenate([TOP[-1:], REAR_, BOT[:1]]), 1, 40), curve(BOT, 2, 90)])
-    o = np.concatenate([TOP[:1], curve(TOP[:3], 0, 12)[1:-1], o])
-    return closed(o, 0.0, 420)
+    o = np.concatenate([curve(TOP[1:], 2), curve(np.concatenate([TOP[-1:], REAR_, BOT[:1]]), 1, 40), curve(BOT, 2, 90)])
+    o = np.concatenate([TOP[:1], curve(TOP[:2], 0, 8)[1:-1], o])
+    return closed(o, 0.0035, 420)
 
 
 dlo = _side()
@@ -124,7 +134,7 @@ if __name__ == "__main__":
         p[b] += d[b] * np.minimum(0.0016 / np.maximum(np.linalg.norm(d[b], axis=1), 1e-9), 0.5)[:, None]
         return p
 
-    def take(name, F, V, T, sel, eps=0.00035, maxlen=0.14, angle=16.0):
+    def take(name, F, V, T, sel, eps=0.00035, maxlen=0.14, angle=16.0, smooth_=0):
         if not sel.any():
             print("empty", name)
             return
@@ -133,15 +143,18 @@ if __name__ == "__main__":
         n = M.normals(F, v)
         a = len(t)
         v, t, n = simplify(v, t, n, eps=eps, maxlen=maxlen, angle=angle)
-        PARTS[name] = (v, t, M.normals(F, inwards(v, t)))
+        n = M.normals(F, inwards(v, t))
+        if smooth_:
+            v, t, n = refine(F, v, t, n, smooth_, 0.020, 4)
+        PARTS[name] = (v, t, n)
         print("  %-12s %6d -> %5d triangles" % (name, a, len(t)))
 
     where = lambda ok, v: np.where(ok, v, 0.5)
     fr = lambda P: (P[:, 0] > 0.2) & (P[:, 1] > 0.25)
     re = lambda P: (P[:, 0] < -3.0) & (P[:, 1] > 0.35)
     gLamp = lambda P: where(fr(P), sdf(V45f(P), lampO))
-    gTail = lambda P: where(re(P), sdf(V45r(P), tailO))
-    gTailI = lambda P: where(re(P), sdf(V45r(P), tailI))
+    gTail = lambda P: where(re(P), sdf(V45r(P), tailU))
+    gRec = lambda P: where((P[:, 0] < -3.3) & (P[:, 2] > 0.62), sdf(YZ(P), recO))
     gKid = lambda P: where((P[:, 0] > 0.4) & (P[:, 2] > 0.48), sdf(YZ(P), kidO))
     # --- upper body
     V, T = M.iso(body, (-3.70, -0.03, 0.25), (0.80, 0.98, 1.42), H_, 2)
@@ -156,7 +169,7 @@ if __name__ == "__main__":
         lambda P: P[:, 2] - zseam(P[:, 0]) - 0.0040,
         gLamp,
         gTail,
-        gTailI,
+        gRec,
         gKid,
     ):
         V, T, K = cutaway(V, T, K, g, body)
@@ -177,14 +190,14 @@ if __name__ == "__main__":
         V, T, K = cut(V, T, K, g, body)
     print("inner cuts", len(T), "%.1fs" % (time.time() - t0))
     I = {k: side(V, T, g) for k, g in cuts.items()}
-    take("paint", body, V, T, ~(I["dlo"] | I["ws"] | I["rs"] | I["bowl"]), 0.00030, 0.12, 12.0)
+    take("paint", body, V, T, ~(I["dlo"] | I["ws"] | I["rs"] | I["bowl"]), 0.00030, 0.12, 12.0, 1.0)
     take("bowls", body, V, T, I["bowl"], 0.00015, 0.022, 8.0)
-    take("ring", body, V, T, I["dlo"] & ~I["dloI"])
+    take("ring", body, V, T, I["dlo"] & ~I["dloI"], 0.0005, 0.14, 22.0, 1.5)
     take("rubber", body, V, T, I["dloI"] & ~(I["gF"] | I["pillar"] | I["gB"]))
-    take("glassF", body, V, T, I["gF"])
-    take("pillar", body, V, T, I["pillar"])
-    take("qborder", body, V, T, I["gB"] & ~I["gQ"])
-    take("glassQ", body, V, T, I["gQ"])
+    take("glassF", body, V, T, I["gF"], smooth_=0.7)
+    take("pillar", body, V, T, I["pillar"], smooth_=1.0)
+    take("qborder", body, V, T, I["gB"] & ~I["gQ"], 0.0005, 0.14, 22.0, 1.0)
+    take("glassQ", body, V, T, I["gQ"], smooth_=0.7)
     PARTS.update(glass_.parts())  # windscreen and rear window are panes of their own
     # --- front bumper
     def around_(F, c, sg_, phi, height):
@@ -226,7 +239,7 @@ if __name__ == "__main__":
     for k, g in cb.items():
         V, T, K = cut(V, T, K, g, fbU)
     I = {k: side(V, T, g) for k, g in cb.items()}
-    take("fpaint", fbU, V, T, ~(I["fog"] | I["low"]), 0.00032, 0.14, 14.0)
+    take("fpaint", fbU, V, T, ~(I["fog"] | I["low"]), 0.00032, 0.14, 14.0, 1.6)
     take("fogholder", fbU, V, T, I["fog"], 0.0005)
     take("lowhole", fbU, V, T, I["low"], 0.0005)
     V, T, K = VT(fbL, (0.10, 0.36, 0.13), (0.86, 0.98, 0.31), (lambda P: P[:, 1] - FLAP, lambda P: arch(P, 0), lambda P: -band(P) - UNDER, lambda P: P[:, 2] - low_fb(P), lambda P: P[:, 0] - 0.16), 0.5)
@@ -254,7 +267,7 @@ if __name__ == "__main__":
     shelf_ = lambda P: np.where(P[:, 2] > 0.56, np.maximum(bQ(P) + 0.040, U(P, True) + 0.016), 0.1)
     ends_ = (lambda P: P[:, 1], lambda P: arch(P, 1), lambda P: -2.83 - P[:, 0])
     V, T, K = VT(rbU, (-3.86, -0.03, 0.31), (-2.75, 0.98, 0.70), (*ends_, edge_d, shelf_))
-    take("rpaint", rbU, V, T, np.ones(len(T), bool), 0.00032, 0.14, 14.0)
+    take("rpaint", rbU, V, T, np.ones(len(T), bool), 0.00032, 0.14, 14.0, 1.6)
     gIns = lambda P: where(P[:, 0] < -3.2, sdf(YZ(P), insO))
     V, T, K = VT(rbL, (-3.86, -0.03, 0.19), (-2.75, 0.98, 0.43), (*ends_, lambda P: -edge_d(P) - UNDER, lambda P: P[:, 2] - low_rb(P)))
     V, T, K = cut(V, T, K, gIns, rbL)

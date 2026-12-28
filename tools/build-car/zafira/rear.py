@@ -10,7 +10,7 @@ def glassR(P):
     return U(P) - 0.0005 + 0.0050 * (1 - ss(np.abs(sdf(V45r(P), tailO)), 0.002, 0.014))
 
 
-# letters as strokes on a grid 1 high; every stroke is a line, widths are given apart
+# letters for the lettering, see kit.py
 LETTERS = {
     "Z": (0.95, [[(0.05, 1), (0.90, 1), (0.05, 0), (0.92, 0)]]),
     "A": (1.00, [[(0.02, 0), (0.50, 1), (0.98, 0)], [(0.22, 0.32), (0.78, 0.32)]]),
@@ -21,38 +21,6 @@ LETTERS = {
     ".": (0.28, [[(0.13, 0.0), (0.13, 0.10)]]),
     "6": (0.90, [[(0.74, 1.0), (0.40, 0.72), (0.14, 0.42), (0.10, 0.24), (0.20, 0.06), (0.45, 0.0), (0.70, 0.05), (0.82, 0.24), (0.80, 0.42), (0.62, 0.55), (0.40, 0.55), (0.20, 0.44)]]),
 }
-
-
-def lettering(K, text, at, height, gap=0.22, wide=1.0, stroke=0.15, rise=0.0016, foot=0.004, mat="Chrome"):
-    "raised letters. at(u, v, d): u to the viewer's right from the first letter's left edge, v up, d out of the surface. -> total width"
-    u0 = 0
-    for ch in text:
-        w, L_ = LETTERS[ch]
-        for l in L_:
-            g = sg.LineString([(p[0] * wide, p[1]) for p in l]).buffer(stroke / 2, cap_style=2, join_style=2, mitre_limit=2.2)
-            g = max(g.geoms, key=lambda a: a.area) if hasattr(g, "geoms") else g
-            p = np.array(sg.polygon.orient(g, 1.0).exterior.coords)[:-1] * height
-            if len(g.interiors):  # a closed bow: cut it open
-                h = np.array(g.interiors[0].coords)[:-1] * height
-                P, T = patch(p, None, holes=[(h, np.array(sg.Polygon(h).representative_point().coords[0]))])
-                rings_ = [p, h if sg.Polygon(h).exterior.is_ccw is False else h[::-1]]
-            else:
-                P, T = p, fill(p)
-                rings_ = [p]
-            V = at(u0 + P[:, 0], P[:, 1], np.full(len(P), rise))
-            up = (at(np.zeros(1), np.zeros(1), np.ones(1)) - at(np.zeros(1), np.zeros(1), np.zeros(1)))[0]
-            K.add(mat, V, facing(V, T, np.broadcast_to(up, (len(T), 3))), angle=20)
-            for q in rings_:
-                n = len(q)
-                W = np.concatenate([at(u0 + q[:, 0], q[:, 1], np.full(n, rise)), at(u0 + q[:, 0], q[:, 1], np.full(n, -foot))])
-                T2 = grid(2, n, False, True)
-                e = np.roll(q, -1, 0) - q
-                o = np.stack([e[:, 1], -e[:, 0]], 1)
-                o3 = at(o[:, 0], o[:, 1], np.zeros(n)) - at(np.zeros(1), np.zeros(1), np.zeros(1))
-                k = T2 % n
-                K.add(mat, W, facing(W, T2, o3[np.where(k.max(1) - k.min(1) > 1, n - 1, k.min(1))]), angle=20)
-        u0 += (w * wide + gap) * height
-    return u0 - gap * height
 
 
 BAR = lambda y: (0.7675 + 0 * y, 0.8260 - 0.0012 * (np.abs(y) / 0.57) ** 2)  # lower and upper edge of the bright bar
@@ -102,9 +70,9 @@ def build(K, PT):
 
         return at
 
-    w = lettering(K, "ZAFIRA", on_bar(0.5270), 0.0195, gap=0.24, wide=1.02, mat="Silver")
+    w = lettering(K, LETTERS, "ZAFIRA", on_bar(0.5270), 0.0195, gap=0.24, wide=1.02, mat="Silver")
     print("name %.3f m wide" % w)
-    lettering(K, "1.6", on_bar(-0.4600), 0.0195, gap=0.18, wide=0.95, mat="Silver")
+    lettering(K, LETTERS, "1.6", on_bar(-0.4600), 0.0195, gap=0.18, wide=0.95, mat="Silver")
     # the maker's sign above it
     zc = 0.9770
     c = np.array([float(xb(F, 0.0, zc)), 0, zc])

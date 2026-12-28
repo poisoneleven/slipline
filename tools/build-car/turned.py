@@ -78,3 +78,62 @@ def tyre(K, side, crown, tread, grooves, n=60):
         uv=np.stack([np.repeat(np.linspace(0, 1, n + 1), M_), np.tile(np.array(ss_) / s[-1], n + 1)], 1),
     )
     return s[-1]
+
+
+# ---- rim faces laid out in the plane (x, z), y is their height
+def turned_by(p, a):
+    c, s = np.cos(a), np.sin(a)
+    return np.stack([p[:, 0] * c + p[:, 1] * s, -p[:, 0] * s + p[:, 1] * c], 1)
+
+
+def grown(p, d):
+    "the outline moved outwards by d"
+    import shapely.geometry as sg
+
+    q = np.array(sg.Polygon(p).buffer(d, join_style=1, quad_segs=8).exterior.coords)[:-1]
+    q = q if sg.Polygon(q).exterior.is_ccw == sg.Polygon(p).exterior.is_ccw else q[::-1]
+    i = np.argmin(np.hypot(*(q - p[0]).T))
+    return resample(np.roll(q, -i, 0), len(p), closed=True)
+
+
+def lift(p, y):
+    return np.stack([p[:, 0], np.broadcast_to(y, len(p)), p[:, 1]], 1)
+
+
+def bands(rings):
+    "strips between closed rows of the same number of points"
+    m = len(rings[0])
+    return np.concatenate(rings), grid(len(rings), m, False, True)
+
+
+def circle(r, n, c=(0, 0)):
+    a = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    return np.stack([c[0] + r * np.sin(a), c[1] + r * np.cos(a)], 1)
+
+
+def weld(L):
+    V = np.concatenate([v for v, _ in L])
+    n = np.r_[0, np.cumsum([len(v) for v, _ in L])]
+    T = np.concatenate([t + k for (_, t), k in zip(L, n)])
+    _, i, inv = np.unique(np.round(V / 2e-6).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    T = inv.reshape(-1)[T]
+    ok = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 2] != T[:, 0])
+    return V[i], T[ok]
+
+
+def turnpart(K, mat, prof, n, angle, inner=False, at=(0, 0)):
+    V, T = revolve(prof, n, "y")
+    a = V[T]
+    d = np.gradient(np.asarray(prof, float), axis=0)
+    c = a.mean(1)
+    # outwards: away from the axis and from the inside of the profile, which runs from the outside in
+    f = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0])
+    j = np.minimum(T.min(1) % len(prof), len(prof) - 2)
+    e = np.diff(np.asarray(prof, float), axis=0)[j]
+    rad = unit(c * [1, 0, 1])
+    want = rad * e[:, 1:] + np.array([0, 1.0, 0]) * -e[:, :1]
+    want = -want if inner else want
+    bad = (f * want).sum(1) < 0
+    T = T.copy()
+    T[bad] = T[bad][:, ::-1]
+    K.add(mat, V + [at[0], 0, at[1]], T, angle=angle)

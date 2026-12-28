@@ -9,31 +9,35 @@ def noedge(p):
     "no edge strip on the centre line, where one painted part goes on in the next, and where other parts cover the edge"
     x, y, z = p[:, 0], np.abs(p[:, 1]), p[:, 2]
     e = 0.0022
-    win = (y > 0.35) & (z > 0.86) & (x < -0.6) & (x > -2.85) & (np.abs(sdf(XZ(p), dlo)) < e)
     bowl = (y > 0.6) & (np.abs(np.hypot((x - BOWL[0]) / BOWL[2], (z - BOWL[1]) / BOWL[3]) - 1.02) * 0.05 < e)
     front = (x > 0.1) & (z < 0.32) & ((np.abs(band(p)) < e) | (np.abs(band(p) + UNDER) < e)) & (y > FLAP - 0.002)
     end = (x > 0.55) & (z < 0.23) & (np.abs(y - FLAP) < 0.0015)
     rear = (x < -2.75) & (z < 0.43) & ((np.abs(edge_d(p)) < e) | (np.abs(edge_d(p) + UNDER) < e))
     steps = (x > 0.1) & (z < 0.32) & (band(p) < 0.0005) & (band(p) > -UNDER - 0.0005) | (x < -2.75) & (z < 0.43) & (edge_d(p) < 0.0005) & (edge_d(p) > -UNDER - 0.0005)
     kidney = (x > 0.4) & (z > 0.5) & (y < 0.33) & (np.abs(sdf(YZ(p), kidO)) < e)
-    return mid(p) | win | bowl | front | end | rear | steps | kidney
+    hollow = (x < -3.3) & (z > 0.62) & (z < 0.87) & (np.abs(sdf(YZ(p), recO)) < e)
+    return mid(p) | bowl | front | end | rear | steps | kidney | hollow
 
 
 def noround(p):
-    "a rounded edge around the screens would only be a line of specks: there is a black seal"
-    x, z = p[:, 0], p[:, 2]
+    "a rounded edge around the windows would only be a line of specks: there is a black frame or seal"
+    x, y, z = p[:, 0], np.abs(p[:, 1]), p[:, 2]
     e = 0.0022
     front = (x > -1.35) & (x < -0.3) & (z > 0.80) & (np.abs(sdf(XY2(p), wsO)) < e)
     rear = (x < -2.4) & (x > -3.3) & (z > 0.90) & (np.abs(sdf(XY2(p), rsO)) < e)
-    return noedge(p) | front | rear
+    win = (y > 0.35) & (z > 0.86) & (x < -0.6) & (x > -2.85) & (np.abs(sdf(XZ(p), dlo)) < e)
+    return noedge(p) | front | rear | win
 
 
 def build(K, PT):
     for k in PANELS:
         p = PT[k]
         K.add("Paint", *p, mirror=True)
-        V, T, N, _ = walls(p, noedge)
+        V, T, N, _ = walls(p, noround)
         K.add("Under", V, T, N, mirror=True)
+        if k == "paint":  # around the windows, where the edge isn't rounded, they begin right at the paint
+            V, T, N, _ = walls(p, lambda q: noedge(q) | ~noround(q), r=0.0, depth=0.009)
+            K.add("Under", V, T, N, mirror=True)
     for k in ("fgap", "rgap"):
         K.add("Under", *PT[k], mirror=True)
     # ---- the ends of the sill
