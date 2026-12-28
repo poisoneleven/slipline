@@ -55,6 +55,7 @@ namespace Slipline
             set
             {
                 full = value || drive == null;
+                braking = -1; // the lamps change with it
                 gameObject.SetActive(full);
                 if (drive != null) drive.gameObject.SetActive(!full);
             }
@@ -188,7 +189,7 @@ namespace Slipline
             }
             if (this.braking == (braking ? 1 : 0)) return;
             this.braking = braking ? 1 : 0;
-            foreach (var m in tails) if (m != null) SetColor(m, tailEmission * (braking ? 3.5f : 1f), "_EmissionColor");
+            foreach (var m in tails) if (m != null) SetColor(m, tailEmission * (full ? 1f : braking ? 14f : 6f), "_EmissionColor"); // it drives with its lights on
         }
 
         /// <summary>Draws the car into the picture that the wet road mirrors.</summary>

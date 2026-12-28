@@ -252,6 +252,12 @@ light, color grading.
    pixels. So it depends on "Graphics" in the settings: high draws it at half the picture's size, medium at two fifths, low not at
    all (then puddles only mirror the sky). **Known:** the plane fits near the car; far puddles on hills mirror slightly shifted.
    Smoke, marks and grass are not mirrored.
+4. **Glow (emissive bloom).** What is brighter than white glows in its own colour: exhaust flames, lamps, the sun in puddles, panes,
+   paint and chrome. White walls in the sun stay below that, so no haze lies over the picture. The cars drive with their lights on
+   now; the brake lights are more than twice as bright. The surfaces put away how bright they really are in values just above 1
+   (`Shaders/Shine.hlsl`), so edges stay as smooth as they were. The glow is one pass of our own (`Runtime/Look/FinalPicture.cs`),
+   not Unity's: it also takes over the last step of the pipeline, which copies the picture to the screen. Costs 9 more draw calls
+   in a tenth of the picture's pixels, and one more texture for each pixel of the last step. Not drawn when "Graphics" is on low.
 
 ## Speed: less to draw, the same picture (28 Dec 2026)
 
@@ -311,8 +317,8 @@ object pooling. Measured at fifteen places of the lap:
   them the reason why nothing glowed (see "Nothing glowed in builds").
 - **Tone mapping, colour grading and bloom never ran in any build.** A renderer made by a script has no post-process data
   (`UniversalRendererData.postProcessData`), and Unity then skips all of it without a message. All colours were judged on
-  pictures from real builds, so they are right as they are; the settings that did nothing are removed. Switching such effects on
-  would cost time per picture on the phone and would mean balancing all colours again.
+  pictures from real builds, so they are right as they are; the settings that did nothing are removed. (28 Dec: the glow has come
+  back as a pass of our own, see "Graphics, step by step".)
 - The garage's lamps fade out towards their edges: windows showed the old, evenly bright ones as flat grey plates.
 - **A rim glowed under the car** in the floor's reflection, and the grille looked flat: only the paint knew where the car hides
   the light. Now all parts do (see `tools/build-car/README.md`), and the mirror image has no glaring spots.

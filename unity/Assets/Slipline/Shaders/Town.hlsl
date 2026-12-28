@@ -16,6 +16,7 @@
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+#include "Assets/Slipline/Shaders/Shine.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
     float _UvScale;
@@ -177,7 +178,7 @@ half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass, half4
         half spark = pow(saturate(dot(r, l)), 400.0h) * 6.0h;
         c = lerp(c, c * 0.6h + seen * ((0.24h + 0.92h * fresnel) * open) + sun * spark, glass);
     }
-    return half4(TownFog(c, d), 1.0h);
+    return half4(Shine(TownFog(c, d)), 1.0h);
 }
 
 #define TOWN_UNKNOWN half4(0, 0, 0, -1)

@@ -31,16 +31,16 @@ unity/
       SliderSteering     one-thumb analog slider (dynamic/fixed), keyboard, gamepad
       VehicleController  runs DriveSession, interpolates, animates suspension and wheels
       Cars/              CarCatalog, CarVisual (the model: paint, wheels, lights)
-      Town/              TownWorld (builds the town's meshes, nearest tiles first)
+      Town/              TownWorld (builds the town's meshes, draws what is in view), Grass (blades on the lawns), RoadMirror (what the wet road mirrors)
       Game/              GameManager (menu, choice of map, countdown, run, results), SaveSystem, Map
       UI/                GameUI (screens), HudView, UIKit
-      Look/              SceneLook (light, air), FlatGround (the map "Test"), TyreEffects, ExhaustFlames
+      Look/              SceneLook (light, air), FinalPicture (the glow, and the last step to the screen), FlatGround (the map "Test"), TyreEffects, ExhaustFlames
       Showroom           the garage: a photo studio in which a finger turns the car
       Audio/             CarAudio, GameSfx, MusicPlayer, SoundOut
       ChaseCamera        portrait framing presets, follows the car's nose
       DevHud             telemetry, slider visual, toggles, live tuning sliders (safe-area aware)
       MaterialLibrary    the car's materials, all with its own shader (Shaders/Car.hlsl)
-    Shaders/             Town.hlsl, Studio.hlsl (shared by the shaders in Resources)
+    Shaders/             Town.hlsl, Grass.hlsl, Car.hlsl, Studio.hlsl, Shine.hlsl, Picture.hlsl (shared by the shaders in Resources)
     Resources/Slipline/  car model, town map and textures, flat ground, studio, sound, fonts, material templates
     Editor/        ProjectSetup (portrait, iOS, URP, icon, scene, checks), GameTextures (import settings), BuildScript (CI builds)
     Branding/      AppIcon.png

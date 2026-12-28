@@ -2,7 +2,7 @@
 // a picture of the surroundings (reflection probe). Same light formulas as Unity's Lit shader, with five differences:
 //  - where a surface turns quickly from pixel to pixel (rings, spokes, exhaust tips), its highlights get wider; otherwise
 //    thin chrome flickers between white and black;
-//  - nothing gets much brighter than white, so that the edges of highlights are smoothed like all others;
+//  - nothing gets much brighter than white, so that the edges of highlights are smoothed like all others (Shine.hlsl);
 //  - places that see little of the surroundings (inside the rims, behind the grille, gaps) neither get much light from the
 //    sky nor mirror much. The model says how much they see: the paint in its picture, all plain parts at their corners;
 //  - the town's shadows, which were worked out beforehand, fall on the car as well (CarShade);
@@ -13,6 +13,7 @@
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+#include "Assets/Slipline/Shaders/Shine.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
     half4 _BaseColor;
@@ -179,7 +180,7 @@ half4 CarFragment(Varyings i, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_T
     }
     c += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionColor.rgb;
     if (GetOddNegativeScale() < 0.0) c *= 0.5h / max(0.5h, max(c.r, max(c.g, c.b))); // glaring spots get darker, not paler
-    return half4(min(c, 1.2h), tint.a);
+    return half4(Shine(c), tint.a);
 }
 
 // ---- as the wet road mirrors it (RoadMirror.cs): plain light, glass that one can't look through. The model is open from below

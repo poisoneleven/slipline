@@ -24,7 +24,7 @@ namespace Slipline
             var puff = ProceduralTextures.Puff();
             var glow = new Material(template) { mainTexture = puff };
             glow.SetTexture("_BaseMap", puff);
-            glow.SetColor("_BaseColor", new Color(3.2f, 3.2f, 3.2f, 1f)); // brighter than white: the middle of a flame burns out, its edge keeps the colour
+            glow.SetColor("_BaseColor", new Color(2.6f, 2.6f, 2.6f, 1f)); // brighter than white: the middle of a flame burns out, its edge keeps the colour, and all of it glows (FinalPicture)
             glow.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One); // adds light, darkens nothing
             fx.flames = fx.System("Flames", glow, 40, true);
             var grey = new Material(template) { mainTexture = puff };
