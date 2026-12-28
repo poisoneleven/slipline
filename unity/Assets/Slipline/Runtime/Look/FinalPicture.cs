@@ -8,9 +8,9 @@ using UnityEngine.Rendering.Universal;
 namespace Slipline
 {
     /// <summary>
-    /// The last steps of every picture (emissive bloom): what is brighter than white (lamps, flames, the sun in puddles and
-    /// panes) gets a glow, and the picture goes to the screen. The latter takes the place of the pipeline's own last step, which
-    /// only enlarges the picture. What the steps do is in Shaders/Picture.hlsl.
+    /// The last steps of every picture. What is brighter than white (lamps, flames, the sun in puddles and panes) gets a glow
+    /// (emissive bloom), then the colours are set (color grading), and the picture goes to the screen. That takes the place of the
+    /// pipeline's own last step, which only enlarges the picture. What the steps do is in Shaders/Picture.hlsl.
     /// </summary>
     public sealed class FinalPicture : ScriptableRenderPass
     {
@@ -31,6 +31,8 @@ namespace Slipline
 
         readonly Material material;
 
+        /// <summary>Without the glow, only the last step is left.</summary>
+        public bool glowing = true;
         /// <summary>How strong the glow is in the picture, and how much of it is wide rather than narrow (0 to 1).</summary>
         public float strength = 0.32f, wide = 0.85f;
 
@@ -55,32 +57,10 @@ namespace Slipline
             if (data.isActiveTargetBackBuffer) return; // it is on the screen already
             var camera = frame.Get<UniversalCameraData>();
             var size = camera.cameraTargetDescriptor;
-            material.SetVector(GlowingId, new Vector4(strength, wide, 0f, 0f));
+            material.SetVector(GlowingId, new Vector4(glowing ? strength : 0f, wide, 0f, 0f));
             material.SetVector(ScreenId, new Vector4(Display.main.requiresSrgbBlitToBackbuffer ? 1f : 0f, 0f, 0f, 0f));
 
-            TextureHandle glow;
-            using (var step = graph.AddUnsafePass<Work>("Slipline glow", out var work))
-            {
-                work.material = material;
-                work.picture = data.activeColorTexture;
-                step.UseTexture(work.picture, AccessFlags.Read);
-                for (int i = 0; i < Sizes; i++)
-                {
-                    work.glow[i] = graph.CreateTexture(new TextureDesc(Mathf.Max(2, size.width >> (i + 2)), Mathf.Max(2, size.height >> (i + 2)))
-                    {
-                        name = Names[i], format = size.graphicsFormat, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, msaaSamples = MSAASamples.None,
-                    });
-                    step.UseTexture(work.glow[i], AccessFlags.ReadWrite);
-                }
-                glow = work.glow[0];
-                step.SetRenderFunc(static (Work w, UnsafeGraphContext context) =>
-                {
-                    Draw(context.cmd, w.material, w.picture, w.glow[0], Pass.Glow);
-                    for (int i = 1; i < Sizes; i++) Draw(context.cmd, w.material, w.glow[i - 1], w.glow[i], Pass.Down);
-                    for (int i = Sizes - 1; i > 0; i--) Draw(context.cmd, w.material, w.glow[i], w.glow[i - 1], Pass.Up, i > 1); // the largest one only holds the result: by itself it would show its pixels
-                });
-            }
-
+            var glow = glowing ? Glow(graph, data.activeColorTexture, size) : graph.defaultResources.blackTexture;
             using (var step = graph.AddRasterRenderPass<Work>("Slipline picture", out var work))
             {
                 work.material = material;
@@ -98,6 +78,32 @@ namespace Slipline
                 });
             }
             data.SwitchActiveTexturesToBackbuffer(); // so the pipeline knows that this was the last step
+        }
+
+        /// <summary>What glows, in a quarter of the picture's size.</summary>
+        TextureHandle Glow(RenderGraph graph, TextureHandle picture, RenderTextureDescriptor size)
+        {
+            using (var step = graph.AddUnsafePass<Work>("Slipline glow", out var work))
+            {
+                work.material = material;
+                work.picture = picture;
+                step.UseTexture(work.picture, AccessFlags.Read);
+                for (int i = 0; i < Sizes; i++)
+                {
+                    work.glow[i] = graph.CreateTexture(new TextureDesc(Mathf.Max(2, size.width >> (i + 2)), Mathf.Max(2, size.height >> (i + 2)))
+                    {
+                        name = Names[i], format = size.graphicsFormat, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, msaaSamples = MSAASamples.None,
+                    });
+                    step.UseTexture(work.glow[i], AccessFlags.ReadWrite);
+                }
+                step.SetRenderFunc(static (Work w, UnsafeGraphContext context) =>
+                {
+                    Draw(context.cmd, w.material, w.picture, w.glow[0], Pass.Glow);
+                    for (int i = 1; i < Sizes; i++) Draw(context.cmd, w.material, w.glow[i - 1], w.glow[i], Pass.Down);
+                    for (int i = Sizes - 1; i > 0; i--) Draw(context.cmd, w.material, w.glow[i], w.glow[i - 1], Pass.Up, i > 1); // the largest one only holds the result: by itself it would show its pixels
+                });
+                return work.glow[0];
+            }
         }
 
         static void Draw(UnsafeCommandBuffer cmd, Material material, TextureHandle from, TextureHandle to, Pass pass, bool add = false)

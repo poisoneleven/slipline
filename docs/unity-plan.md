@@ -34,7 +34,7 @@ unity/
       Town/              TownWorld (builds the town's meshes, draws what is in view), Grass (blades on the lawns), RoadMirror (what the wet road mirrors), SunAir (beams of light in the air)
       Game/              GameManager (menu, choice of map, countdown, run, results), SaveSystem, Map
       UI/                GameUI (screens), HudView, UIKit
-      Look/              SceneLook (light, air), FinalPicture (the glow, and the last step to the screen), FlatGround (the map "Test"), TyreEffects, ExhaustFlames
+      Look/              SceneLook (light, air), FinalPicture (the glow, the colours, and the last step to the screen), FlatGround (the map "Test"), TyreEffects, ExhaustFlames
       Showroom           the garage: a photo studio in which a finger turns the car
       Audio/             CarAudio, GameSfx, MusicPlayer, SoundOut
       ChaseCamera        portrait framing presets, follows the car's nose

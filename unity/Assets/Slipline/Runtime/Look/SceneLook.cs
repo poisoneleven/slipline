@@ -12,9 +12,9 @@ namespace Slipline
     /// reflection probe so paint and glass reflect the street.
     ///
     /// Mobile budget: the light in the town was worked out beforehand (tools/build-town/light.py), only the car casts a live
-    /// shadow; the probe renders once at start. The only effect over the finished picture is the glow of what is brighter than
-    /// white (FinalPicture.cs), and not even that at the lowest quality. Whoever changes the colours of sun or sky here has to
-    /// bake the town again.
+    /// shadow; the probe renders once at start. The only effects over the finished picture are the glow of what is brighter than
+    /// white, except at the lowest quality, and the setting of the colours (FinalPicture.cs). Whoever changes the colours of sun
+    /// or sky here has to bake the town again.
     /// </summary>
     [DefaultExecutionOrder(1100)] // after TownWorld: the probe has to see what is drawn in this frame
     public class SceneLook : MonoBehaviour
@@ -106,7 +106,9 @@ namespace Slipline
 
         void AddFinal(ScriptableRenderContext context, Camera which)
         {
-            if (which == cam && Quality > 0) which.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(final);
+            if (which != cam) return;
+            final.glowing = Quality > 0;
+            which.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(final);
         }
 
         void OnDestroy() => RenderPipelineManager.beginCameraRendering -= AddFinal;

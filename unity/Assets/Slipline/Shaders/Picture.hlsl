@@ -1,4 +1,5 @@
-// The last steps of every picture (FinalPicture.cs): what is brighter than white glows, and the picture goes to the screen.
+// The last steps of every picture (FinalPicture.cs): what is brighter than white glows, the colours are set, and the picture
+// goes to the screen.
 //
 // The glow is made in a pile of ever smaller pictures, each half as large as the one before: on the way down each is a softer
 // copy of the last one, on the way up each gets the smaller one's added to its own (after Marius Bjørge, "Bandwidth-efficient
@@ -40,10 +41,25 @@ half4 UpFragment(Varyings i) : SV_Target // is added to what is there
     return half4(c * half(_Glowing.y / 12.0), 1.0h);
 }
 
+// The colours of the finished picture, set like in a film lab (color grading): what is bright gets white slowly instead of all at
+// once, a little more contrast and colour, cooler shadows, warmer light, and corners that are a little darker. c is linear and
+// may be brighter than white; what comes out are values for the screen.
+half3 Graded(half3 c, float2 uv)
+{
+    c *= 1.08h;
+    half3 s = LinearToSRGB(min(c, 0.7h) + 0.3h * (1.0h - exp(min(0.7h - c, 0.0h) / 0.3h)));
+    s = lerp(s, s * s * (3.0h - 2.0h * s), 0.2h);
+    half l = dot(s, half3(0.2126h, 0.7152h, 0.0722h)), dark = 1.0h - l;
+    s = l + (s - l) * 1.14h + dark * dark * half3(-0.014h, 0.004h, 0.026h) + l * sqrt(l) * half3(0.030h, 0.012h, -0.028h);
+    return s * (1.0h - 0.22h * half(smoothstep(0.38, 0.75, length((uv - 0.5) * float2(0.9, 1.0)))));
+}
+
 half4 PictureFragment(Varyings i) : SV_Target
 {
-    half3 c = saturate(Old(i.texcoord) + half3(SAMPLE_TEXTURE2D_LOD(_Glow, sampler_LinearClamp, i.texcoord, 0).rgb) * half(_Glowing.x));
-    if (_Screen.x > 0.5) c = LinearToSRGB(c) + (half(InterleavedGradientNoise(i.positionCS.xy, 0)) - 0.5h) / 255.0h; // or soft glows would show steps
+    half3 glow = half3(SAMPLE_TEXTURE2D_LOD(_Glow, sampler_LinearClamp, i.texcoord, 0).rgb) * half(_Glowing.x);
+    half3 c = Graded(Bright(Old(i.texcoord)) + glow, i.texcoord);
+    c = saturate(c + (half(InterleavedGradientNoise(i.positionCS.xy, 0)) - 0.5h) / 255.0h); // or soft glows would show steps
+    if (_Screen.x < 0.5) c = SRGBToLinear(c);
     return half4(c, 1.0h);
 }
 

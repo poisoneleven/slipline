@@ -13,10 +13,15 @@ half3 Shine(half3 c) // everything that can be brighter than white ends with thi
     return min(c, 1.0h) + 0.4h * over / (over + 2.0h);
 }
 
-half3 Shining(half3 c) // and back (up to seven times as bright as white): the part of its light that is too much for white, in its own colour
+half3 Bright(half3 c) // and back: how bright it really is, up to seven times as bright as white
 {
     half3 y = clamp((c - 1.0h) * 2.5h, 0.0h, 0.75h);
-    c = saturate(c) + 2.0h * y / (1.0h - y);
+    return saturate(c) + 2.0h * y / (1.0h - y);
+}
+
+half3 Shining(half3 c) // the part of its light that is too much for white, in its own colour
+{
+    c = Bright(c);
     return c * (1.0h - 1.0h / max(1.0h, max(c.r, max(c.g, c.b))));
 }
 

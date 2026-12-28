@@ -264,6 +264,11 @@ light, color grading.
    for each pixel of the town) and one draw call for the sky. The beams get no brighter than a third of white, so that the road
    towards the sun stays visible, and those next to the camera are left out, because they would flicker past. The car and the smoke
    do not show them. Off at the lowest quality.
+6. **Colours (color grading).** The last step sets the colours of the finished picture like a film lab: what is bright gets white
+   slowly instead of all at once, a little more contrast and colour, cooler shadows, warmer light, corners up to a fifth darker
+   (`Graded` in `Shaders/Picture.hlsl`). It is only arithmetic in a step that every picture goes through anyway: no more draw calls,
+   no more textures. So it is on at every setting of "Graphics". The display and the menus lie on top and keep their colours; the
+   garage is graded too.
 
 ## Speed: less to draw, the same picture (28 Dec 2026)
 
@@ -323,8 +328,8 @@ object pooling. Measured at fifteen places of the lap:
   them the reason why nothing glowed (see "Nothing glowed in builds").
 - **Tone mapping, colour grading and bloom never ran in any build.** A renderer made by a script has no post-process data
   (`UniversalRendererData.postProcessData`), and Unity then skips all of it without a message. All colours were judged on
-  pictures from real builds, so they are right as they are; the settings that did nothing are removed. (28 Dec: the glow has come
-  back as a pass of our own, see "Graphics, step by step".)
+  pictures from real builds, so they are right as they are; the settings that did nothing are removed. (28 Dec: glow and
+  colour grading have come back as a pass of our own, see "Graphics, step by step".)
 - The garage's lamps fade out towards their edges: windows showed the old, evenly bright ones as flat grey plates.
 - **A rim glowed under the car** in the floor's reflection, and the grille looked flat: only the paint knew where the car hides
   the light. Now all parts do (see `tools/build-car/README.md`), and the mirror image has no glaring spots.
