@@ -323,14 +323,17 @@ PLAIN = dict(
     Disc=((0.205, 0.216, 0.235), 0.85, 0.42),
     Caliper=((0.50, 0.016, 0.012), 0.15, 0.32),
     Silver=((0.52, 0.53, 0.55), 0.35, 0.33),  # silver paint, as on wheel covers
+    BadgeBlue=((0.005, 0.090, 0.330), 0.1, 0.16),
+    BadgeWhite=((0.74, 0.75, 0.76), 0.0, 0.18),
 )
+FIELDS = 32  # places in the table
 FIELD = 4  # pixels: a field is larger than one, so that neighbours never mix
 SHINE = dict(Trim=0.15, Interior=0.5, Lining=0.5, Under=0.5)  # grained plastic, film and cloth: share of a plain surface's shine
 
 
 def table(colour):
     a = np.array([colour(SHINE.get(m, 1), *q, *[(0, 0, 0)][len(q) - 3 :]) for m, q in PLAIN.items()], float)
-    a = np.concatenate([a, np.zeros((16 - len(a), 3))])
+    a = np.concatenate([a, np.zeros((FIELDS - len(a), 3))])
     return g.texture(Image.fromarray((a * 255 + 0.5).astype(np.uint8).repeat(FIELD, 0)[None]))
 
 
@@ -339,7 +342,7 @@ def join(parts, seen):
     out, L, n = {}, [], 0
     for m, (V, T, N, uv) in parts.items():
         if m in PLAIN:
-            u = np.full(len(V), (list(PLAIN).index(m) + 0.5) / 16)
+            u = np.full(len(V), (list(PLAIN).index(m) + 0.5) / FIELDS)
             L.append((V, T + n, N, np.stack([u, 1 - np.round(seen[m] * 255) / 255], 1)))
             n += len(V)
         else:

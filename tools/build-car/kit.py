@@ -233,7 +233,7 @@ def sweep(path, sec, nrm, closed=False, caps=True, scale=None):
     return V, T
 
 
-BADGES = True  # the maker's rings are a trademark: set this to False before the game is sold or put in a store
+BADGES = True  # the makers' signs are trademarks: set this to False before the game is sold or put in a store
 
 
 def four_rings(at, width, height, band, rise, foot, n=36, seg=3):
@@ -322,6 +322,59 @@ def ring_and_flash(at, radius, band, rise, foot, n=48, seg=3, back=None):
     F = F if sg.Polygon(q).exterior.is_ccw else k - 1 - F
     F = facing(W, F + 2 * k, np.broadcast_to(up, (len(F), 3)))
     out.append((W, np.concatenate([G, F])))
+    return out
+
+
+# letters of the third maker's sign as strokes on a grid 1 high: width, lines
+_ROUND = {
+    "B": (0.78, [[(0.10, 0.0), (0.10, 1.0)], [(0.10, 1.0), (0.50, 1.0), (0.68, 0.90), (0.68, 0.64), (0.50, 0.54), (0.10, 0.54)], [(0.50, 0.54), (0.74, 0.42), (0.74, 0.12), (0.52, 0.0), (0.10, 0.0)]]),
+    "M": (1.05, [[(0.10, 0.0), (0.10, 1.0), (0.525, 0.12), (0.95, 1.0), (0.95, 0.0)]]),
+    "W": (1.30, [[(0.05, 1.0), (0.35, 0.0), (0.65, 0.92), (0.95, 0.0), (1.25, 1.0)]]),
+}
+
+
+def roundel(at, radius, n=56):
+    """the third maker's sign: a black ring with letters around four quarters in blue and white, bright edges. at(u, v, d) as
+    above. -> list of (material, V, T)"""
+    if not BADGES:
+        return []
+    import shapely.geometry as sg
+
+    out = []
+    a = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    up = at(np.zeros(1), np.zeros(1), np.ones(1))[0] - at(np.zeros(1), np.zeros(1), np.zeros(1))[0]
+
+    def turned(mat, prof, a=a, closed=True):  # rings given as (radius, height)
+        R = np.array(prof, float) * [radius, 1]
+        V = at((np.cos(a)[:, None] * R[:, 0]).ravel(), (np.sin(a)[:, None] * R[:, 0]).ravel(), np.tile(R[:, 1], len(a)))
+        T = grid(len(a), len(R), closed, False)
+        m = at((np.cos(a)[:, None] * R[:, 0].mean() + 0 * R[:, 0]).ravel(), (np.sin(a)[:, None] * R[:, 0].mean() + 0 * R[:, 0]).ravel(), np.full(len(V), R[:, 1].min() - 0.02))
+        out.append((mat, V, facing(V, T, V[T].mean(1) - m[T].mean(1))))
+
+    k = radius / 0.041
+    turned("Chrome", [(1.0, -0.0030), (1.0, 0.0022 * k), (0.985, 0.0031 * k), (0.962, 0.0031 * k), (0.945, 0.0020 * k)])
+    turned("GlossBlack", [(0.947, 0.0021 * k), (0.80, 0.0026 * k), (0.575, 0.0030 * k)])
+    turned("Chrome", [(0.580, 0.0029 * k), (0.572, 0.0036 * k), (0.552, 0.0036 * k), (0.545, 0.0029 * k)])
+    for i, mat in enumerate(("BadgeWhite", "BadgeBlue") * 2):  # from the viewer's right side, turning left
+        q = np.linspace(0, np.pi / 2, n // 4 + 1) + i * np.pi / 2
+        u, v = np.r_[0, 0.548 * np.cos(q)] * radius, np.r_[0, 0.548 * np.sin(q)] * radius
+        V = at(u, v, np.r_[0.0034 * k, np.full(len(q), 0.0030 * k)])
+        T = np.array([(0, 1 + j, 2 + j) for j in range(len(q) - 1)])
+        out.append((mat, V, facing(V, T, np.broadcast_to(up, (len(T), 3)))))
+    h, r0 = 0.250, 0.638  # height of the letters, radius of their feet
+    for ch, mid_ in zip("BMW", np.radians((139, 90, 41))):
+        w, L_ = _ROUND[ch]
+        w0 = w * h * 0.86
+        for l in L_:
+            g = sg.LineString([(p[0] * h * 0.86 - w0 / 2, p[1] * h) for p in l]).buffer(0.0285, cap_style=2, join_style=2, mitre_limit=2.0)
+            p = np.array(sg.polygon.orient(max(g.geoms, key=lambda x: x.area) if hasattr(g, "geoms") else g, 1.0).exterior.coords)[:-1]
+            if len(g.interiors):
+                continue
+            R = r0 + p[:, 1]
+            t = mid_ - p[:, 0] / (r0 + h / 2)
+            V = at(R * np.cos(t) * radius, R * np.sin(t) * radius, np.full(len(p), 0.0033 * k))
+            T = fill(p)
+            out.append(("BadgeWhite", V, facing(V, T, np.broadcast_to(up, (len(T), 3)))))
     return out
 
 

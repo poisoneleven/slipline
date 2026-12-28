@@ -88,8 +88,11 @@ _q = _in.buffer(-0.017).intersection(sg.Polygon(np.concatenate([np.stack([_cl(_z
 _q = _q.intersection(sg.Polygon([(-1.8, 0.982), (-2.4, 0.990), (-2.700, 0.990), (-2.700, 1.05), (-2.45, 1.4), (-1.8, 1.4)]))
 gQ = closed(_poly(_q), 0.022, 150)  # its clear part
 # ---- fog lamp's recess seen at 45 degrees; the big intake seen from the front
-fogO = A_((-0.112, 0.3665), (-0.057, 0.3745), (-0.019, 0.3750), (0.020, 0.3735), (0.056, 0.364), (0.079, 0.340), (0.082, 0.304), (0.058, 0.280), (0.028, 0.2700), (-0.008, 0.267), (-0.045, 0.2655), (-0.083, 0.2655), (-0.121, 0.272), (-0.143, 0.306), (-0.138, 0.342))
-fogO = closed(smooth(resample(fogO, 130, closed=True), 10, closed=True), 0.004, 110)
+fogO = A_((-0.1384, 0.2620), (-0.0901, 0.2616), (-0.0435, 0.2619), (-0.0047, 0.2628), (0.0349, 0.2652), (0.0640, 0.2760), (0.0825, 0.2925), (0.0880, 0.3110), (0.0805, 0.3310), (0.0603, 0.3510), (0.0200, 0.3680), (-0.0364, 0.3735), (-0.0917, 0.3722), (-0.1270, 0.3690), (-0.1372, 0.3380))
+_f = resample(np.concatenate([fogO[-3:], fogO[:-3]]), 160, closed=True)
+_s = smooth(_f, 9, closed=True)
+_t = np.clip(1 - np.hypot(_f[:, 0] + 0.138, _f[:, 1] - 0.262) / 0.03, 0, 1)[:, None]  # its lower inner corner stays sharp
+fogO = closed(_f * _t + _s * (1 - _t), 0.0025, 130)
 _i = A_((0.0, 0.4070), (0.120, 0.4060), (0.220, 0.4040), (0.300, 0.4005), (0.335, 0.3950), (0.352, 0.3800), (0.3555, 0.3550), (0.350, 0.3100), (0.340, 0.2800), (0.318, 0.2630), (0.280, 0.2560), (0.200, 0.2545), (0.0, 0.2540))
 intO = closed(both(_i[::-1]), 0.012, 200)
 # ---- rear bumper: the black part at the bottom, seen from behind (y, z)
@@ -235,6 +238,18 @@ if __name__ == "__main__":
     V = np.concatenate([A, A - [0.050, 0, 0]])
     T = grid(2, 12)
     PARTS["fend"] = V, facing(V, T, np.broadcast_to([0, -1.0, 0], (len(T), 3))), np.tile([0, -1.0, 0], (len(V), 1))
+    # --- the bottom of the gaps above both bumpers: a strip behind the edge of the body
+    for name, F, c, sg_, which, line in (("fgap", U, 0.10, 1, 0, zf), ("rgap", U, -2.90, -1, 1, zr)):
+        G = lambda P: F(P, True) + 0.0135
+        rows = []
+        for h in (0.022, -0.012):
+            f = lambda phi: around_(G, c, sg_, phi, lambda P: line(P) + h)
+            end = bis(lambda q: -arch(f(q), which), np.array([0.5]), np.array([1.5]))[0]
+            rows.append(f(np.linspace(0, end, 40)))
+        V = np.concatenate(rows)
+        T = grid(2, 40)
+        PARTS[name] = V, facing(V, T, V[T].mean(1) * [1, 1, 0] - [c, 0, 0]), None
+        PARTS[name] = crease(*PARTS[name][:2], 60)
     # --- rear bumper
     shelf_ = lambda P: np.where(P[:, 2] > 0.56, np.maximum(bQ(P) + 0.040, U(P, True) + 0.016), 0.1)
     ends_ = (lambda P: P[:, 1], lambda P: arch(P, 1), lambda P: -2.83 - P[:, 0])

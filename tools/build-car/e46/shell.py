@@ -34,6 +34,15 @@ def build(K, PT):
         K.add("Paint", *p, mirror=True)
         V, T, N, _ = walls(p, noedge)
         K.add("Under", V, T, N, mirror=True)
+    for k in ("fgap", "rgap"):
+        K.add("Under", *PT[k], mirror=True)
+    # ---- the ends of the sill
+    S = PT["sill"][0].reshape(15, -1, 3)
+    for e, d in ((S[:, 0], -1.0), (S[:, -1], 1.0)):
+        e = e - [0.0015 * d, 0, 0]
+        V = np.concatenate([e, [[e[-1, 0], 0.70, e[-1, 2]], [e[0, 0], 0.70, e[0, 2]]]])
+        T = fill(V[:, 1:])
+        K.add("Under", V, facing(V, T, np.broadcast_to([d, 0, 0], (len(T), 3))), mirror=True)
     # ---- wheel wells: they follow the arch, closed towards the middle
     for w, c, A, yi, a0, a1, zl in ((0, WF, AF, 0.440, -104, 112, 0.190), (1, WR, AR, 0.455, -106, 100, 0.225)):
         a = np.radians(np.linspace(a0, a1, 36))
@@ -42,10 +51,11 @@ def build(K, PT):
         sl = (x < -0.2) & (x > -2.5) & (z < zseam(x) + 0.003)  # beside the sill panel
         r = np.where(sl, r - 0.0065, r)
         x, z = c[0] + r * np.sin(a), np.maximum(c[1] + r * np.cos(a), np.where(sl, zseam(x) - 0.112, zl))
+        q = np.stack([x, 0 * x + 0.5, z], 1)
+        low = (x > c[0]) & (z < zf(q + [0, 0.35, 0])) if w == 0 else (x < c[0]) & (z < zr(q + [0, 0.35, 0]))  # beside the bumper
         out = np.zeros(len(a))
-        for F in (body, fb if w == 0 else rb):
-            q = np.stack([x, 0 * x + 0.5, z], 1)
-            out = np.maximum(out, np.where(F(q) < 0, ys(F, x, z), 0))
+        for F, k in ((body, ~low), (fb if w == 0 else rb, low)):
+            out = np.where(k & (F(q) < 0), ys(F, x, z), out)
         s = bis(lambda y: sill(np.stack([x, y, np.clip(z, zseam(x) - 0.108, zseam(x) - 0.010)], 1)), 0 * x + 0.70, 0 * x + 0.97)
         out = np.where(sl, s + 0.004, out)
         out = np.where(out < 0.6, 0.80, out) - 0.012
