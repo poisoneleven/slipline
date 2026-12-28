@@ -79,6 +79,21 @@ static class CarFileTests
         float length = front - back, width = right - left; // with its mirrors, and an aerial on the roof
         check($"{car.name}: {what} is as big as the car", MathF.Abs(length - car.length) < 0.04f && high > car.height - 0.03f && high < car.height + 0.2f && width > car.width - 0.03f && width < car.width + 0.35f && low > -0.02f && low < 0.03f,
             $"{length:F2} x {width:F2} x {high - low:F2} m, the data sheet says {car.length:F2} x {car.width:F2} x {car.height:F2}, lowest point {low * 100f:F1} cm above the road");
+        // the letters on the number plates: up is up in the picture, and they read from left to right, at the back as at the front
+        foreach (var p in s.pieces.Where(p => DriveFile.Materials[p.material] == "Plate"))
+        {
+            var corners = index.Skip(p.first).Take(p.count).Distinct().ToArray();
+            foreach (bool rear in new[] { true, false })
+            {
+                var plate = corners.Where(i => At(i).z < 0f == rear).ToArray();
+                if (plate.Length == 0) continue;
+                float U(int i) => BitConverter.ToUInt16(file.bytes, s.cornersAt + i * DriveFile.CornerBytes + 12) / 65535f;
+                float V(int i) => BitConverter.ToUInt16(file.bytes, s.cornersAt + i * DriveFile.CornerBytes + 14) / 65535f;
+                double Along(Func<int, float> a, Func<int, float> b) { double ma = plate.Average(a), mb = plate.Average(b); return plate.Sum(i => (a(i) - ma) * (b(i) - mb)); }
+                bool upright = Along(i => At(i).y, V) > 0, readable = Along(i => At(i).x, U) > 0 == rear;
+                check($"{car.name}: the {(rear ? "rear" : "front")} number plate can be read", upright && readable, upright ? readable ? "the right way round" : "mirrored" : "upside down");
+            }
+        }
         check($"{car.name}: {what} is light", s.indices / 3 <= most, $"{s.indices / 3} triangles, at most {most}");
     }
 }

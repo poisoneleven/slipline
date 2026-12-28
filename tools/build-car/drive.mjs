@@ -47,6 +47,12 @@ function read(path) {
     for (const p of j.meshes[node.mesh].primitives) {
       const at = get(p.attributes.POSITION, Float32Array, 3), normal = get(p.attributes.NORMAL, Float32Array, 3);
       const uv = p.attributes.TEXCOORD_0 === undefined ? new Float32Array(at.length / 3 * 2) : get(p.attributes.TEXCOORD_0, Float32Array, 2);
+      // pictures repeat themselves: -1 to 0 shows the same as 0 to 1, but the file only knows the latter
+      for (const k of [0, 1]) {
+        let least = Infinity; for (let i = k; i < uv.length; i += 2) least = Math.min(least, uv[i]);
+        for (let i = k; i < uv.length; i += 2) uv[i] -= Math.floor(least);
+      }
+      if (uv.some(v => v < 0 || v > 1)) throw new Error('a place outside of the picture: ' + j.materials[p.material].name);
       const index = Uint32Array.from(get(p.indices, j.accessors[p.indices].componentType === 5125 ? Uint32Array : Uint16Array, 1));
       // glTF's x points to the left, Unity's to the right
       for (let i = 0; i < at.length; i += 3) { at[i] = -at[i]; normal[i] = -normal[i]; }
@@ -255,7 +261,7 @@ function pack(pieces, metres) {
           let u = x / l, v = z / l;
           if (y < 0) [u, v] = [(1 - Math.abs(v)) * (u < 0 ? -1 : 1), (1 - Math.abs(u)) * (v < 0 ? -1 : 1)];
           const k = [share(p.at[i * 3] / metres), share(p.at[i * 3 + 1] / metres), share(p.at[i * 3 + 2] / metres), p.part, share(u), share(v),
-            Math.round(Math.max(0, Math.min(1, p.uv[i * 2])) * 65535), Math.round(Math.max(0, Math.min(1, p.uv[i * 2 + 1])) * 65535)];
+            Math.round(Math.max(0, Math.min(1, p.uv[i * 2])) * 65535), Math.round(Math.max(0, Math.min(1, 1 - p.uv[i * 2 + 1])) * 65535)];
           const key = k.join();
           if (!corners.has(key)) { corners.set(key, corners.size); at.push(k); }
           own.push(corners.get(key));
