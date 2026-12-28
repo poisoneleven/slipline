@@ -436,6 +436,7 @@ namespace Slipline
             steering.invert = s.invertSteering;
             chase.preset = (ChaseCamera.Preset)Mathf.Clamp(s.camera, 0, 2);
             look.SetQuality(s.quality);
+            town.GrassDensity = s.quality == 2 ? 1f : s.quality == 1 ? 0.6f : 0.3f;
             ApplyVolumes();
             if (ui != null) ui.ApplySettings();
 

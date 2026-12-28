@@ -48,6 +48,7 @@ static class Program
         Rules(p);
         FlatGround(p);
         CarFileTests.Run(Check);
+        GrassTests.Run(Check);
         TurntableTests.Run(Check);
         TownTests.Run(p, Check);
         SoundTests.Run(p, Check);

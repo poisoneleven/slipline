@@ -54,6 +54,7 @@ namespace Slipline
         TownFile file;
         readonly List<Batch> batches = new List<Batch>();
         Batch gates, horizon;
+        Grass grass;
         bool[] closed;
         float at; // metre of the lap where the car is
         static readonly int StripId = Shader.PropertyToID("_TownStrip"), StripAtId = Shader.PropertyToID("_TownStripAt"), StripWayId = Shader.PropertyToID("_TownStripWay");
@@ -147,6 +148,9 @@ namespace Slipline
             batches.Add(Build(parts, first, 1, parts[0].corners, lists, far));
             BuildGates(parts[0], barrier);
             BuildHorizon(parts[0]);
+            var lawns = Resources.Load<TextAsset>(Folder + "grass");
+            grass = new Grass(lawns.bytes, Resources.Load<Shader>(Folder + "Grass")) { density = density };
+            Resources.UnloadAsset(lawns);
             file.Close();
             Debug.Log($"Slipline: town ready in {clock.ElapsedMilliseconds} ms (file {read}, light {lit - read}, {batches.Count} batches {clock.ElapsedMilliseconds - lit}); light map {light.width} x {light.height} {light.format}");
         }
@@ -313,6 +317,12 @@ namespace Slipline
         // ------------------------------------------------------------------------------------
         // Drawing
 
+        float density = 1f;
+        /// <summary>How dense the grass is (0 to 1): it goes with the quality of the graphics.</summary>
+        public float GrassDensity { set { density = value; if (grass != null) grass.density = value; } }
+        /// <summary>Tufts of grass drawn in the last frame (for tests).</summary>
+        public int Tufts => grass.Shown;
+
         /// <summary>Tells where on the lap the car is, and closes the streets that the lap does not take there.</summary>
         public void LookFrom(float s)
         {
@@ -371,6 +381,7 @@ namespace Slipline
                 gates.how.worldBounds = gates.boxes[i];
                 Graphics.RenderMesh(gates.how, gates.mesh, i, Matrix4x4.identity);
             }
+            grass.Draw(view, metre);
             horizon.how.worldBounds = new Bounds(p, Vector3.one * 1000f); // always in view
             Graphics.RenderMesh(horizon.how, horizon.mesh, 0, Matrix4x4.identity);
         }

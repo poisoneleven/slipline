@@ -42,6 +42,7 @@ it the finished map in the game still works; only rebuilding needs it.
 | `rays.py`, `light.py` | where the sun gets to (the light map), and what comes from the sky and all around, over three bounces |
 | `foliage.py` | the light in the crowns of the trees, and pictures of the trees for the distance |
 | `chapters.py`, `pack.py`, `eac.py` | what the game loads: `Town/town.bytes`; the reader is `Core/Town/TownFile.cs` |
+| `grass.py` | where grass stands up along the lap: `Town/grass.bytes`; the reader is `Core/Town/GrassFile.cs`, the blades grow in `Shaders/Grass.hlsl` |
 | `look.py` | pictures of the result without Unity |
 | `preview/shot.js` | pictures of the workshop's file without Unity, without the light |
 

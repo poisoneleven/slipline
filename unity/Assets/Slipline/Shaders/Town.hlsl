@@ -35,6 +35,7 @@ float4 _TownCar;   // where the car is (set by GameManager)
 #define TOWN_SHADE 0.15h         // this share of the sunlight gets into the shade as well (Sun.shadowStrength in SceneLook.cs)
 #define TOWN_RANGE 1.6h          // the brightest light from around that a corner can hold (light.py)
 #define TOWN_CAR_SHADOW 5.5      // the car's shadow lies within this distance of it (m)
+#define TOWN_LAWN float3(0.80, 0.97, 0.50) // lawns are a little greener than their texture and their tint
 #define TOWN_FADE 6.0            // over this distance a tree turns into its picture (m; chapters.py)
 
 struct Attributes
@@ -184,6 +185,7 @@ GroundVaryings GroundVertex(Attributes v)
         o.v.uv.xy = float2(dot(v.at.xz, lies.xy), dot(v.at.xz, lies.zw));
     }
     o.surface = half2(which, _Shines[which]);
+    if (which == 2) o.v.tint.rgb *= half3(TOWN_LAWN);
     return o;
 }
 

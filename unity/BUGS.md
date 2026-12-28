@@ -228,6 +228,17 @@ Updated with every milestone. Newest first within each section.
   decided on 27 Dec 2026 to keep the full quality: no lighter car, no lower resolution, no cheaper shadows for Safari's sake.
 - Not measured: memory, and how the walls feel in the hand.
 
+## Graphics, step by step (28 Dec 2026)
+
+Asked for by the owner, one after the other: procedural instancing, PBR textures, planar reflections, emissive bloom, volumetric
+light, color grading.
+
+1. **Grass (procedural instancing).** Every lawn next to the lap has real blades, with daisies and dandelions here and there. The
+   graphics card grows them itself: the game only lists which squares of lawn are in view (0.03 ms, nothing thrown away), and one
+   to three draw calls draw a tuft of 64 blades up to 1,536 times. About 29,000 triangles on average, 84,000 at the most. Blades
+   get fewer with the distance and shrink away at 46 m, so none pops up. They are lit by the baked light; the car's shadow falls
+   on them. "Graphics" in the settings makes them thinner (medium 60 %, low 30 %). `grass.bytes` adds 1.5 MB to the download.
+
 ## Speed: less to draw, the same picture (28 Dec 2026)
 
 Asked for by the owner: frustum culling, occlusion culling, draw call batching, level of detail, billboard impostors, light baking,
