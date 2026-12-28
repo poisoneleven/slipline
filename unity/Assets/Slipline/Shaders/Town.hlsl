@@ -158,7 +158,7 @@ half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass, half4
     half3 c = albedo * (sun * nl + around);
 
     half3 h = normalize(l + v), r = reflect(-v, n);
-    float a = max(rough * rough, 0.04), a2 = a * a, nh = saturate(dot(n, h)), q = nh * nh * (a2 - 1.0) + 1.0;
+    float a = max(rough * rough, 0.014), a2 = a * a, nh = saturate(dot(n, h)), q = nh * nh * (a2 - 1.0) + 1.0;
     half lh = 1.0h - saturate(dot(l, h)), lh2 = lh * lh;
     half glint = half(a2 / (q * q) * 0.5 / lerp(2.0 * nl * nv, nl + nv, a)) * (base + (1.0h - base) * lh2 * lh2 * lh) * nl;
 
