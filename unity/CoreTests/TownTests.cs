@@ -307,6 +307,8 @@ static class TownTests
         Console.WriteLine($"{f.length} m, {f.blocks.Length} blocks, {f.gates.Length} gates; opened in {opened} ms, all unpacked in {sw.ElapsedMilliseconds - opened} ms: {verts} corners, {tris} triangles, {trees} trees");
         string dump = args.FirstOrDefault(a => a.StartsWith("--dump="));
         if (dump != null) { Dump(f, dump.Substring(7)); return; }
+        string lists = args.FirstOrDefault(a => a.StartsWith("--lists="));
+        if (lists != null) { Lists(f, lists.Substring(8)); return; }
         float reaction = 0.1f, margin = 1.2f;
         foreach (var a in args) { if (a.StartsWith("--reaction=")) reaction = float.Parse(a.Substring(11)); if (a.StartsWith("--margin=")) margin = float.Parse(a.Substring(9)); }
         var lines = new string[6];
@@ -330,6 +332,29 @@ static class TownTests
             lines[k] = $"seed {k + 1}: {far:F0} m in {n * Dt:F0} s, {crashes.Count} crashes at [{string.Join(" ", crashes.Select(c => $"{c:F0}"))}], {taps} touches ({scraping:F1} s, up to {hardest:F1} m/s), nearest {nearest:F1} m, drifting {100f * drift / n:F0}%, {slow * 3.6f:F0}-{top * 3.6f:F0} km/h, {points} points, best x{best}\n        camera {view}";
         });
         foreach (var l in lines) Console.WriteLine(l);
+    }
+
+    /// <summary>What the game draws from where: the triangles of each chapter, those ahead first, and its trees.</summary>
+    static void Lists(TownFile f, string path)
+    {
+        using var w = new System.IO.BinaryWriter(System.IO.File.Create(path));
+        var lists = new ChapterLists(f.chapters);
+        foreach (var kind in new[] { TownBlock.Ground, TownBlock.Houses, TownBlock.Hedges, TownBlock.Closed })
+            foreach (var g in Meshes(f, kind))
+            {
+                lists.Build(g, new[] { 0 }, 1);
+                w.Write((int)kind); w.Write(g[0].corners); w.Write(lists.total);
+                for (int i = 0; i < g[0].corners; i++) { w.Write(g[0].x[i]); w.Write(g[0].y[i]); w.Write(g[0].z[i]); }
+                for (int c = 0; c < f.chapters; c++) { w.Write(lists.first[c]); w.Write(lists.count[c]); w.Write(lists.ahead[c]); }
+                for (int i = 0; i < lists.total; i++) w.Write(lists.indices[i]);
+            }
+        w.Write(-1); w.Write(f.trees.Length);
+        foreach (var t in f.trees) { w.Write(t.x); w.Write(t.y); w.Write(t.z); w.Write(t.height); }
+        foreach (var s in new[] { f.models, f.pictures })
+        {
+            w.Write(s.things); w.Write(s.runs);
+            w.Write(s.count, 0, s.things); w.Write(s.first, 0, s.runs); w.Write(s.length, 0, s.runs); w.Write(s.ahead, 0, s.runs);
+        }
     }
 
     /// <summary>Everything as it was unpacked, for a comparison with what the workshop has written.</summary>
