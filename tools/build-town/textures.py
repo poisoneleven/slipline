@@ -262,10 +262,14 @@ def leaf(path, n=1024):
 
 
 def paint(folder):
-    for f in (asphalt, paving, grass, roof, leaf):
-        p = os.path.join(folder, f.__name__ + ".png")
-        f(p)
-        print(f.__name__, os.path.getsize(p) // 1024, "KB")
+    path = lambda f: os.path.join(folder, f.__name__ + ".png")
+    surfaces = (asphalt, paving, grass, roof)
+    for f in (*surfaces, leaf):
+        f(path(f))
+        print(f.__name__, os.path.getsize(path(f)) // 1024, "KB")
+    # the game draws all four surfaces at once: side by side in one picture, which it takes apart into the layers of a stack
+    sheet = np.concatenate([np.asarray(Image.open(path(f)).convert("RGB")) for f in surfaces], 1)
+    Image.fromarray(sheet).save(os.path.join(folder, "surfaces.png"), optimize=True)
 
 
 if __name__ == "__main__":

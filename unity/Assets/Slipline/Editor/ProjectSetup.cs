@@ -15,7 +15,7 @@ namespace Slipline.EditorTools
     /// One-click (and CI) project configuration, so the repository holds code rather than
     /// hand-edited settings files:
     ///  - portrait-only, iPhone-only, full-screen iOS player settings, linear colour;
-    ///  - a mobile URP pipeline asset (MSAA 4x, HDR, 100 m shadows);
+    ///  - a mobile URP pipeline asset (MSAA 4x, HDR, soft shadows);
     ///  - the materials of sky, smoke and skid marks under Resources (keeps their shaders in device builds);
     ///  - the vehicle tuning asset and the physics test scene, registered in Build Settings.
     /// Runs automatically the first time the project is opened, and from Slipline → Set Up Project.
@@ -89,7 +89,7 @@ namespace Slipline.EditorTools
                 urp = UniversalRenderPipelineAsset.Create(rendererData);
                 AssetDatabase.CreateAsset(urp, assetPath);
             }
-            urp.shadowDistance = 100f;
+            urp.shadowDistance = 21f; // SceneLook sets the range and the number of pictures while the game runs
             urp.shadowCascadeCount = 2;
             urp.msaaSampleCount = 4;
             urp.supportsHDR = true; // flames add up to more than white
@@ -159,12 +159,11 @@ namespace Slipline.EditorTools
             var data = AssetDatabase.LoadAssetAtPath<TextAsset>(dir + "town.bytes");
             if (data == null || data.bytes.Length < 1000000) throw new System.InvalidOperationException("Slipline: no town in " + dir + "town.bytes");
             var town = new Slipline.Core.TownFile(data.bytes);
-            foreach (var name in Slipline.Core.TownFile.Materials)
-            {
-                if (name == "barrier") continue; // painted with the atlas
-                GameTextures.Check(dir + name + ".png");
-            }
-            foreach (var name in new[] { "Town/Town", "Town/TownBarrier", "Town/TownLeaf", "Town/Horizon", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car" })
+            GameTextures.Check(GameTextures.Surfaces);
+            GameTextures.Check(dir + "atlas.png");
+            GameTextures.Check(dir + "leaf.png");
+            GameTextures.Check(dir + "trees.png");
+            foreach (var name in new[] { "Town/Town", "Town/TownGround", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Horizon", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car" })
             {
                 var shader = AssetDatabase.LoadAssetAtPath<Shader>(ResourcesDir + "/" + name + ".shader");
                 if (shader == null) throw new System.InvalidOperationException("Slipline: no shader " + name);
@@ -176,7 +175,7 @@ namespace Slipline.EditorTools
                 }
                 if (broken) throw new System.InvalidOperationException("Slipline: the shader " + name + " does not work.");
             }
-            Debug.Log($"Slipline: town of {town.tiles.Length} tiles, lap of {town.length} m.");
+            Debug.Log($"Slipline: town of {town.trees.Length} trees in {town.blocks.Length} blocks, lap of {town.length} m in {town.chapters} chapters.");
             town.Close();
         }
 

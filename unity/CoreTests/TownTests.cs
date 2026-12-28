@@ -55,25 +55,89 @@ static class TownTests
         Menu(p, town, check);
     }
 
+    /// <summary>All meshes of one kind, in the groups in which the game draws them.</summary>
+    public static IEnumerable<TownMesh[]> Meshes(TownFile f, TownBlock kind)
+    {
+        if (kind == TownBlock.Woods)
+        {
+            for (int i = 0; i + 1 < f.woodsTree.Length; i++) { var m = new TownMesh(); f.Plant(i, m); yield return new[] { m }; }
+            var all = new TownMesh(); f.Pictures(2048, 128, all); yield return new[] { all };
+        }
+        else foreach (var b in f.blocks) if (b.kind == kind) { var m = new TownMesh(); f.Unpack(b, m); yield return new[] { m }; }
+    }
+
+    static readonly TownBlock[] Drawn = { TownBlock.Ground, TownBlock.Houses, TownBlock.Hedges, TownBlock.Closed, TownBlock.Woods };
+
     static void Contents(TownFile f, Action<string, bool, string> check)
     {
-        long vertices = 0, triangles = 0; int trees = 0, wrong = 0;
-        foreach (var block in f.tiles.Concat(f.models))
-        {
-            foreach (var part in f.Unpack(block, out var planted))
+        long corners = 0, triangles = 0; int wrong = 0, blocks = 0; string what = "";
+        void Fault(bool bad, string why) { if (bad) { wrong++; if (!what.Contains(why)) what += " " + why; } }
+        var lists = new ChapterLists(f.chapters); var ahead = new int[f.chapters]; var all = new int[f.chapters]; var ways = new int[8];
+        long squeezed = 0, onRoad = 0;
+        foreach (var kind in Drawn)
+            foreach (var group in Meshes(f, kind))
             {
-                vertices += part.vertices; triangles += part.indices / 3;
-                if (part.vertices == 0 || part.vertices > 65536 || part.indices % 3 != 0 || part.material >= TownFile.Materials.Length) wrong++;
-                for (int i = 0; i < part.indices; i++) if (part.triangles[i] >= part.vertices) { wrong++; break; }
-                if (ReferenceEquals(planted, null)) wrong++;
+                var m = group[0]; blocks++;
+                corners += m.corners; triangles += m.indices / 3;
+                Fault(m.corners == 0 || m.corners > 65536 || m.indices % 3 != 0, "size");
+                for (int i = 0; i < m.indices; i++) if (m.triangles[i] >= m.corners) { Fault(true, "index"); break; }
+                long sum = 0; int runs = 0;
+                for (int i = 0; i < m.patches; i++) { sum += m.size[i]; runs += m.seen.count[i]; Fault(m.seen.count[i] == 0 && m.size[i] > 0 && kind != TownBlock.Woods, "never seen"); }
+                Fault(sum * 3 != m.indices, "patches"); Fault(runs != m.seen.runs, "runs");
+                for (int i = 0; i < runs; i++) Fault(m.seen.length[i] == 0 || m.seen.first[i] + m.seen.length[i] > f.chapters || m.seen.ahead[i] > m.seen.length[i], "chapters");
+                lists.Build(group, new[] { 0 }, 1);
+                for (int c = 0; c < f.chapters; c++) { ahead[c] += lists.ahead[c] / 3; all[c] += lists.count[c] / 3; }
+                if (kind != TownBlock.Ground) continue;
+                // the road lies evenly in the light map
+                for (int i = 0; i < m.indices; i += 3)
+                {
+                    int p = m.triangles[i], q = m.triangles[i + 1], r = m.triangles[i + 2];
+                    double ax = (m.x[q] - m.x[p]) * TownFile.Step, ay = (m.y[q] - m.y[p]) * TownFile.Step, bx = (m.x[r] - m.x[p]) * TownFile.Step, by = (m.y[r] - m.y[p]) * TownFile.Step;
+                    double u0 = (m.mu[q] - m.mu[p]) / 65535.0 * f.lightWidth, v0 = (m.mv[q] - m.mv[p]) / 65535.0 * f.lightHeight, u1 = (m.mu[r] - m.mu[p]) / 65535.0 * f.lightWidth, v1 = (m.mv[r] - m.mv[p]) / 65535.0 * f.lightHeight;
+                    double area = ax * by - ay * bx, texels = (u0 * v1 - v0 * u1) / area;
+                    if (area < 0.05 || (m.kind[p] & 3) > 1) continue; // slivers; grass and roofs
+                    onRoad++;
+                    if (texels > 0.9 && texels < 270 || texels < 270 && area < 8) continue; // 100 per square metre and less beside the road, one far away
+                    if (m.mv[p] == m.mv[q] && m.mv[q] == m.mv[r]) continue; // light at the corners only
+                    squeezed++;
+                }
             }
-            f.Unpack(block, out var trs);
-            trees += trs.Length;
-            foreach (var t in trs)
-                if (t.model >= TownFile.TreeModels || t.height < 0.5f || t.height > 40f || t.x < block.x || t.y < block.y || t.x > block.x + 65535f * TownFile.TileStep || t.y > block.y + 65535f * TownFile.TileStep) wrong++;
-        }
-        bool gates = f.gates.Length > 0 && f.gates.All(g => g.model >= TownFile.TreeModels && g.model < f.models.Length);
-        check("the town file is complete", wrong == 0 && gates && f.tiles.Length > 300 && trees > 5000 && vertices > 1000000, $"{f.tiles.Length} tiles, {f.models.Length} models, {f.gates.Length} barriers, {trees} trees, {vertices / 1000}k vertices, {triangles / 1000}k triangles, {wrong} faults");
+        int count = 0; foreach (var t in f.trees) { count++; Fault(t.model >= TownFile.Shapes || t.height < 0.5f || t.height > 40f || t.way > 3 || t.turns < 20, "trees"); }
+        var barriers = new TownMesh(); f.Unpack(f.blocks.First(b => b.kind == TownBlock.Barriers), barriers);
+        Fault(f.gates.Length == 0 || f.gates.Any(g => g.count == 0 || g.first + g.count > barriers.indices), "barriers");
+        Array.Sort(ahead); Array.Sort(all);
+        check("the town file is complete", wrong == 0 && blocks > 20 && count > 5000 && corners > 1000000,
+            $"{blocks} blocks, {f.gates.Length} barriers, {count} trees, {corners / 1000}k corners, {triangles / 1000}k triangles, {wrong} faults{what}");
+        check("only what can be seen is drawn", ahead[0] > 5000 && ahead[^1] < 130000 && all[^1] < 180000,
+            $"ahead {ahead[ahead.Length / 2] / 1000}k triangles in a typical chapter, at most {ahead[^1] / 1000}k; all around {all[all.Length / 2] / 1000}k, at most {all[^1] / 1000}k");
+        check("the road lies evenly in the light map", squeezed < onRoad / 2000 && onRoad > 50000, $"{squeezed} of {onRoad / 1000}k triangles do not");
+        Light(f, check);
+    }
+
+    /// <summary>The light map, and the smaller copies of it that the game makes.</summary>
+    static void Light(TownFile f, Action<string, bool, string> check)
+    {
+        int w = f.lightWidth / 4, h = f.lightHeight / 4;
+        var all = new byte[f.LightBytes(3)];
+        foreach (var b in f.blocks) if (b.kind == TownBlock.Light) Buffer.BlockCopy(f.Bytes(b), 0, all, (int)b.a, b.size);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        int half = w * h * 8, quarter = half + w * h * 2;
+        Eac.Shrink(all.AsSpan(0, half), w, h, all.AsSpan(half)); Eac.Shrink(all.AsSpan(half, quarter - half), w / 2, h / 2, all.AsSpan(quarter));
+        double took = clock.Elapsed.TotalMilliseconds;
+        var a = new byte[w * h * 16]; Eac.Unpack(all, w, h, a);
+        var s = new byte[w * h * 4]; Eac.Unpack(all.AsSpan(half), w / 2, h / 2, s);
+        double off = 0; long far = 0, dark = 0, lit = 0;
+        for (int y = 0; y < h * 2; y++)
+            for (int x = 0; x < w * 2; x++)
+            {
+                int o = y * 2 * w * 4 + x * 2, v = s[y * w * 2 + x];
+                double mean = (a[o] + a[o + 1] + a[o + w * 4] + a[o + w * 4 + 1]) / 4.0, d = Math.Abs(mean - v);
+                off += d; if (d > 20) far++;
+                if (v < 20) dark++; else if (v > 235) lit++;
+            }
+        off /= (double)w * h * 4;
+        check("the light map gets good smaller copies", off < 1.6 && far < (long)w * h * 4 / 100 && dark > (long)w * h / 2 && lit > (long)w * h / 2,
+            $"{f.lightWidth} x {f.lightHeight}, made in {took:F0} ms, off by {off:F2} of 255 on average, {100.0 * far / ((double)w * h * 4):F3}% by more than 20; {100 * lit / ((long)w * h * 4)}% in the sun, {100 * dark / ((long)w * h * 4)}% in the shade");
     }
 
     static void Lap(TownFile f, Action<string, bool, string> check)
@@ -238,8 +302,11 @@ static class TownTests
         var f = new TownFile(data);
         long opened = sw.ElapsedMilliseconds;
         long verts = 0, tris = 0; int trees = 0;
-        foreach (var t in f.tiles) { foreach (var q in f.Unpack(t, out var tr)) { verts += q.vertices; tris += q.indices / 3; } trees += f.Unpack(t, out var tr2) == null ? 0 : tr2.Length; }
-        Console.WriteLine($"{f.length} m, {f.tiles.Length} tiles, {f.models.Length} models, {f.gates.Length} gates; opened in {opened} ms, all unpacked twice in {sw.ElapsedMilliseconds - opened} ms: {verts} vertices, {tris} triangles, {trees} trees");
+        foreach (var kind in Drawn) foreach (var g in Meshes(f, kind)) { verts += g[0].corners; tris += g[0].indices / 3; }
+        trees = f.trees.Length;
+        Console.WriteLine($"{f.length} m, {f.blocks.Length} blocks, {f.gates.Length} gates; opened in {opened} ms, all unpacked in {sw.ElapsedMilliseconds - opened} ms: {verts} corners, {tris} triangles, {trees} trees");
+        string dump = args.FirstOrDefault(a => a.StartsWith("--dump="));
+        if (dump != null) { Dump(f, dump.Substring(7)); return; }
         float reaction = 0.1f, margin = 1.2f;
         foreach (var a in args) { if (a.StartsWith("--reaction=")) reaction = float.Parse(a.Substring(11)); if (a.StartsWith("--margin=")) margin = float.Parse(a.Substring(9)); }
         var lines = new string[6];
@@ -263,6 +330,21 @@ static class TownTests
             lines[k] = $"seed {k + 1}: {far:F0} m in {n * Dt:F0} s, {crashes.Count} crashes at [{string.Join(" ", crashes.Select(c => $"{c:F0}"))}], {taps} touches ({scraping:F1} s, up to {hardest:F1} m/s), nearest {nearest:F1} m, drifting {100f * drift / n:F0}%, {slow * 3.6f:F0}-{top * 3.6f:F0} km/h, {points} points, best x{best}\n        camera {view}";
         });
         foreach (var l in lines) Console.WriteLine(l);
+    }
+
+    /// <summary>Everything as it was unpacked, for a comparison with what the workshop has written.</summary>
+    static void Dump(TownFile f, string path)
+    {
+        using var w = new System.IO.BinaryWriter(System.IO.File.Create(path));
+        foreach (var kind in Drawn.Prepend(TownBlock.Horizon).Prepend(TownBlock.Barriers))
+            foreach (var g in Meshes(f, kind))
+            {
+                var m = g[0];
+                w.Write((int)kind); w.Write(m.corners); w.Write(m.indices);
+                for (int i = 0; i < m.corners; i++)
+                    foreach (int v in new int[] { m.x[i], m.y[i], m.z[i], m.nx[i], m.ny[i], m.nz[i], m.kind[i], m.u[i], m.v[i], m.r[i], m.g[i], m.b[i], m.a[i], m.lr[i], m.lg[i], m.lb[i], m.la[i], m.mu[i], m.mv[i] }) w.Write(v);
+                for (int i = 0; i < m.indices; i++) w.Write((int)m.triangles[i]);
+            }
     }
 
     /// <summary>Tuning aid for the scenes behind the menu: one lap by the show driver, and what every 10 m look like.</summary>

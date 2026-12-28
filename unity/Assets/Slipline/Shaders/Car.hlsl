@@ -1,10 +1,11 @@
 // The car: metal, glass, rubber, lamps, and paint under a clear coat, in sunlight with soft shadows, light from the sky, and
-// a picture of the surroundings (reflection probe). Same light formulas as Unity's Lit shader, with four differences:
+// a picture of the surroundings (reflection probe). Same light formulas as Unity's Lit shader, with five differences:
 //  - where a surface turns quickly from pixel to pixel (rings, spokes, exhaust tips), its highlights get wider; otherwise
 //    thin chrome flickers between white and black;
 //  - nothing gets much brighter than white, so that the edges of highlights are smoothed like all others;
 //  - places that see little of the surroundings (inside the rims, behind the grille, gaps) neither get much light from the
 //    sky nor mirror much. The model says how much they see: the paint in its picture, all plain parts at their corners;
+//  - the town's shadows, which were worked out beforehand, fall on the car as well (CarShade);
 //  - the car's mirror image in the garage, a copy upside down, is lit like the car it shows, but without glaring spots.
 #ifndef SLIPLINE_CAR_INCLUDED
 #define SLIPLINE_CAR_INCLUDED
@@ -56,10 +57,30 @@ Varyings CarVertex(Attributes v)
     return o;
 }
 
+// The light map of the town (TownWorld.ShadeCar): where the car is in it and how much of it a metre along the road is; where
+// the car is in the world, and how far to the left of the middle of the road; the way the road goes there, how much it bends,
+// and how much of the light map a metre to the left is. All zero where there is no town.
+TEXTURE2D(_TownLight);
+SAMPLER(sampler_TownLight);
+float4 _TownStrip, _TownStripAt, _TownStripWay;
+
+// How much sun the town lets through to a place on the car: as much as reaches the spot on the road towards which the light goes
+// on from there.
+half CarShade(float3 positionWS)
+{
+    float3 l = _MainLightPosition.xyz, d = positionWS - _TownStripAt.xyz;
+    float2 at = d.xz - l.xz * (d.y / max(l.y, 0.1)), way = _TownStripWay.xy;
+    float along = dot(at, way), left = _TownStripAt.w + at.y * way.x - at.x * way.y - 0.5 * _TownStripWay.z * along * along;
+    along /= max(1.0 - _TownStripWay.z * left, 0.5);
+    float inner = clamp(left, -6.0, 6.0); // farther out the light map is coarser (light.py)
+    float2 place = _TownStrip.xy + float2(along * _TownStrip.z, (inner + (left - inner) * 0.625) * _TownStripWay.w);
+    return half(lerp(1.0, SAMPLE_TEXTURE2D_LOD(_TownLight, sampler_TownLight, place, 0).r, _TownStrip.w));
+}
+
 half CarShadow(float3 positionWS)
 {
     half s = MainLightRealtimeShadow(TransformWorldToShadowCoord(positionWS));
-    return lerp(s, half(1.0), GetMainLightShadowFade(positionWS));
+    return min(lerp(s, half(1.0), GetMainLightShadowFade(positionWS)), 0.15h + 0.85h * CarShade(positionWS));
 }
 
 // Roughness of a surface that turns by "spread" within a pixel (Tokuyoshi and Kaplanyan 2019)

@@ -6,45 +6,61 @@ namespace Slipline.EditorTools
     /// <summary>
     /// Import settings for the textures of the town (made by tools/build-town) and of the cars (tools/build-car), so that no
     /// .meta files are needed: compressed for phones, with smaller copies for the distance, and sharp at the flat angle at
-    /// which a driver sees the street.
+    /// which a driver sees the street. The picture of the town's four surfaces, which lie side by side in it, becomes a stack
+    /// of four textures, so that everything made of them can be drawn at once. The pictures of the trees hold light and shape
+    /// instead of colours.
     /// </summary>
     public sealed class GameTextures : AssetPostprocessor
     {
         public const string Town = ProjectSetup.Root + "/Resources/Slipline/Town/", Cars = ProjectSetup.Root + "/Resources/Slipline/Cars/";
+        /// <summary>Asphalt, paving, grass, roof tiles, from left to right.</summary>
+        public const string Surfaces = Town + "surfaces.png";
+        const int Layers = 4;
         /// <summary>The platforms the game is built for, as the importer calls them.</summary>
         static readonly string[] Platforms = { "WebGL", "iPhone" };
 
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 4;
 
         /// <summary>
         /// The car's paint has thin panel gaps and soft shading; the town's atlas and leaves have fine edges and an alpha
         /// channel; the others are plain surfaces.
         /// </summary>
         static TextureImporterFormat Format(string path) =>
-            path.StartsWith(Cars) ? TextureImporterFormat.ASTC_5x5 :
+            path.StartsWith(Cars) || path.EndsWith("/trees.png") ? TextureImporterFormat.ASTC_5x5 :
             path.EndsWith("/atlas.png") || path.EndsWith("/leaf.png") ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8;
 
         void OnPreprocessTexture()
         {
             if (!assetPath.StartsWith(Town) && !assetPath.StartsWith(Cars)) return;
             var t = (TextureImporter)assetImporter;
-            bool leaves = assetPath.EndsWith("/leaf.png");
+            bool trees = assetPath.EndsWith("/trees.png"), leaves = trees || assetPath.EndsWith("/leaf.png");
             t.textureType = TextureImporterType.Default;
-            t.sRGBTexture = true;
+            t.sRGBTexture = !trees;
             t.alphaSource = TextureImporterAlphaSource.FromInput;
             t.alphaIsTransparency = false; // the colours under the holes are already painted
             t.mipmapEnabled = true;
             t.mipmapFilter = TextureImporterMipFilter.KaiserFilter;
             t.mipMapsPreserveCoverage = leaves; // or trees and fences would thin out in the distance
             t.alphaTestReferenceValue = 0.5f;
-            t.wrapMode = TextureWrapMode.Repeat;
+            t.wrapMode = trees ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
             t.filterMode = FilterMode.Trilinear;
             t.anisoLevel = leaves ? 2 : 8;
-            t.maxTextureSize = 2048;
+            int size = 2048;
+            if (assetPath == Surfaces)
+            {
+                size = 8192; // the limit might count for the whole picture
+                t.textureShape = TextureImporterShape.Texture2DArray;
+                var sheet = new TextureImporterSettings();
+                t.ReadTextureSettings(sheet);
+                sheet.flipbookColumns = Layers;
+                sheet.flipbookRows = 1;
+                t.SetTextureSettings(sheet);
+            }
+            t.maxTextureSize = size;
             foreach (var platform in Platforms)
                 t.SetPlatformTextureSettings(new TextureImporterPlatformSettings
                 {
-                    name = platform, overridden = true, maxTextureSize = 2048, format = Format(assetPath), compressionQuality = 100,
+                    name = platform, overridden = true, maxTextureSize = size, format = Format(assetPath), compressionQuality = 100,
                 });
         }
 
@@ -53,14 +69,24 @@ namespace Slipline.EditorTools
         {
             if (!Fits(path)) AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
             if (!Fits(path)) throw new System.InvalidOperationException("Slipline: " + path + " is missing or has the wrong import settings.");
+            string name = System.IO.Path.GetFileName(path);
+            if (path == Surfaces)
+            {
+                var a = AssetDatabase.LoadAssetAtPath<Texture2DArray>(path);
+                if (a == null || a.depth != Layers || a.width != 1024 || a.height != 1024 || a.mipmapCount < 11)
+                    throw new System.InvalidOperationException($"Slipline: {name} is no stack of {Layers} textures: {(a == null ? "none" : $"{a.width}x{a.height}x{a.depth}, {a.mipmapCount} mip level(s)")}");
+                Debug.Log($"Slipline: textures {name} {a.width}x{a.height}x{a.depth} {a.format}, {a.mipmapCount} mip level(s)");
+                return;
+            }
             var t = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-            Debug.Log($"Slipline: texture {System.IO.Path.GetFileName(path)} {t.width}x{t.height} {t.format}, {t.mipmapCount} mip level(s)");
+            Debug.Log($"Slipline: texture {name} {t.width}x{t.height} {t.format}, {t.mipmapCount} mip level(s)");
         }
 
         /// <summary>Whether a texture has been imported with these settings, for the platform being built.</summary>
         static bool Fits(string path)
         {
             if (!(AssetImporter.GetAtPath(path) is TextureImporter t) || !t.mipmapEnabled) return false;
+            if (path == Surfaces && t.textureShape != TextureImporterShape.Texture2DArray) return false;
             var target = EditorUserBuildSettings.activeBuildTarget;
             if (target != BuildTarget.WebGL && target != BuildTarget.iOS) return true;
             var s = t.GetPlatformTextureSettings(target == BuildTarget.iOS ? "iPhone" : "WebGL");

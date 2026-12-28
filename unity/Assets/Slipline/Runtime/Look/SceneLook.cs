@@ -11,9 +11,11 @@ namespace Slipline
     /// shadows, a procedural sky (Resources/Slipline/Sky material), matching haze and light from the sky, and a
     /// reflection probe so paint and glass reflect the street.
     ///
-    /// Mobile budget: one directional light, one shadow cascade pair, the probe renders once at start, and no
-    /// effects over the finished picture: what the shaders put out is what the screen shows.
+    /// Mobile budget: the light in the town was worked out beforehand (tools/build-town/light.py), only the car casts a live
+    /// shadow; the probe renders once at start, and there are no effects over the finished picture: what the shaders put out is
+    /// what the screen shows. Whoever changes the colours of sun or sky here has to bake the town again.
     /// </summary>
+    [DefaultExecutionOrder(1100)] // after TownWorld: the probe has to see what is drawn in this frame
     public class SceneLook : MonoBehaviour
     {
         public const string SkyMaterialPath = "Slipline/Sky";
@@ -69,8 +71,6 @@ namespace Slipline
             RenderSettings.ambientIntensity = 1f;
             // the town's own shader (Shaders/Town.hlsl) takes the same colours directly
             Shader.SetGlobalVector("_TownSky", skyAmbient.linear);
-            Shader.SetGlobalVector("_TownSide", equatorAmbient.linear);
-            Shader.SetGlobalVector("_TownGround", groundAmbient.linear);
             Shader.SetGlobalVector("_TownZenith", zenith.linear);
 
             RenderSettings.fog = true;
@@ -111,18 +111,22 @@ namespace Slipline
             TownShadows();
         }
 
-        /// <summary>Far enough for the houses down the street, sharp round the car.</summary>
-        void TownShadows() => SetShadowRange(Quality == 2 ? 100f : 60f, 17f);
+        /// <summary>One picture, just large enough for the car and its shadow in front of the camera.</summary>
+        void TownShadows() => SetShadows(1, 21f, 1f, Quality == 2 ? 2048 : 1024);
 
         /// <summary>
-        /// How far shadows are drawn (m), and how far the first and sharper of the two shadow pictures reaches.
+        /// For the garage: how far shadows are drawn (m), and how far the first and sharper of two shadow pictures reaches.
         /// </summary>
-        public void SetShadowRange(float distance, float sharp)
+        public void SetShadowRange(float distance, float sharp) => SetShadows(2, distance, sharp / distance, Quality == 2 ? 4096 : 2048);
+
+        void SetShadows(int pictures, float distance, float sharp, int size)
         {
 #if SLIPLINE_URP
             if (!(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)) return;
+            if (urp.shadowCascadeCount != pictures) urp.shadowCascadeCount = pictures;
+            if (urp.mainLightShadowmapResolution != size) urp.mainLightShadowmapResolution = size;
             urp.shadowDistance = distance;
-            urp.cascade2Split = Mathf.Clamp(sharp / distance, 0.02f, 0.98f);
+            if (pictures == 2) urp.cascade2Split = Mathf.Clamp(sharp, 0.02f, 0.98f);
 #endif
         }
 
@@ -158,7 +162,6 @@ namespace Slipline
                 cap = Mathf.Clamp(1700f / Mathf.Max(1, Screen.height), 0.5f, 1f);
 #endif
                 urp.renderScale = cap * (Quality == 2 ? 1f : Quality == 1 ? 0.8f : 0.65f);
-                urp.mainLightShadowmapResolution = Quality == 2 ? 4096 : 2048;
                 TownShadows();
             }
             if (cam != null)

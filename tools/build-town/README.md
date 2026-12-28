@@ -1,10 +1,10 @@
 # The town
 
-Scripts that build the game's map, `Town/town.bytes` and its six textures, from open map data and official survey data: the
+Scripts that build the game's map, `Town/town.bytes` and its textures, from open map data and official survey data: the
 streets, houses, trees, fences, waters, railways and heights of a real town, and a closed lap through it.
 
 ```bash
-tools/build-town/build.sh     # downloads the map data once, then builds (about 4 minutes on four cores)
+tools/build-town/build.sh     # downloads the map data once, then builds (about 25 minutes on four cores)
 ```
 
 **The place** is described in `place.json`, which stays out of the repository because it says where the owner lives. Without
@@ -36,8 +36,29 @@ it the finished map in the game still works; only rebuilding needs it.
 | `horizon.py` | what can be seen beyond the town: the hills and the towers of the next city, in their true directions |
 | `room.py` | how far the car and the camera can go beside the road |
 | `textures.py`, `atlas.py` | paints all textures; nothing is copied from photographs |
-| `export.py`, `mesh.py` | writes `town.bytes`; the reader is `Core/Town/TownFile.cs` |
-| `preview/shot.js` | pictures of the result without Unity |
+| `export.py`, `mesh.py`, `read.py` | the whole town as a file of the workshop, `work/town.bytes` |
+| `sight.py` | what can be seen from the lap, for every 8 m of it |
+| `rays.py`, `light.py` | where the sun gets to (the light map), and what comes from the sky and all around, over three bounces |
+| `foliage.py` | the light in the crowns of the trees, and pictures of the trees for the distance |
+| `chapters.py`, `pack.py`, `eac.py` | what the game loads: `Town/town.bytes`; the reader is `Core/Town/TownFile.cs` |
+| `look.py` | pictures of the result without Unity |
+| `preview/shot.js` | pictures of the workshop's file without Unity, without the light |
+
+## How the game draws it
+
+The town has 1.5 million triangles that can be seen from somewhere on the lap, and phones cannot draw all of that. The work is
+done here instead of on the phone:
+
+- **Only what can be seen (occlusion culling).** The lap is divided into chapters of 64 m. For each, `sight.py` looks with millions
+  of rays from everywhere the camera can be. Whatever none of them meets is not drawn there; what is never met is not even in the
+  file. While the camera looks along the road, only the part ahead is drawn (frustum culling).
+- **Few draw calls (batching).** Everything drawn in the same way lies in one to four large meshes. A chapter is a list of
+  triangles in each of them, so the town takes about fifteen draw calls. The four surface textures are layers of one stack.
+- **Far trees are pictures (level of detail, billboard impostors).** From ten times its height on, but no closer than 40 m, a
+  tree is two triangles that show it from the side from which it is seen.
+- **The light is ready (light baking).** Nothing in the town moves, so its shadows and the light that surfaces throw onto each
+  other are worked out once. Only the car casts a live shadow. After a change of the sun or the sky in `SceneLook.cs`, the town
+  has to be built again.
 
 **What is real and what is not:** with the survey data, the walls, heights and roof shapes of all houses, the colours of their
 roofs, the ground, and place and height of every tree above 2.6 m are real. So are streets, waters, railways, bus stops and

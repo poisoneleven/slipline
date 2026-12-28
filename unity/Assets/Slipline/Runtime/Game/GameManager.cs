@@ -31,8 +31,6 @@ namespace Slipline
 
         /// <summary>Metre of the lap where a run starts: just before the line.</summary>
         const float StartS = 5f;
-        /// <summary>The town is there at least this far around the car when a scene opens; the rest follows (m).</summary>
-        const float BuiltAhead = 260f;
 
         public VehicleTuning tuning;
 
@@ -113,6 +111,7 @@ namespace Slipline
                 cam.tag = "MainCamera";
             }
             cam.nearClipPlane = 0.5f; cam.farClipPlane = 700f;
+            town.view = cam;
             look = new GameObject("SceneLook").AddComponent<SceneLook>();
             look.Apply(cam);
             // (no ?? here: Unity objects override == null, which ?? ignores)
@@ -146,7 +145,7 @@ namespace Slipline
             bool other = map != on;
             map = on;
             town.gameObject.SetActive(!on.plain);
-            if (!on.plain) town.BuildAround(s, BuiltAhead);
+            if (!on.plain) town.LookFrom(s);
             else if (plain == null) plain = FlatGround.Create();
             if (plain != null) plain.gameObject.SetActive(on.plain);
             if (other) Reflect();
@@ -161,6 +160,7 @@ namespace Slipline
             const float behind = 14f, high = 1.6f;
             var track = car.Session.track; float s = car.Session.q.s - behind;
             var p = track.PointAt(s);
+            town.allAround = 6; // frames: the picture is taken soon
             look.Reflect(map.plain ? car.RenderPosition - car.transform.forward * behind + Vector3.up * high
                                    : new Vector3(p.x, track.Z(s) + high, p.y));
         }
@@ -169,7 +169,12 @@ namespace Slipline
         {
             if (car == null || car.Session == null) return;
             if (map.plain) plain.Follow(car.RenderPosition);
-            else town.LookFrom(car.Session.q.s);
+            else
+            {
+                var q = car.Session.q; // where the car was at the last step of the physics, on the road and in the world
+                town.LookFrom(q.s);
+                town.ShadeCar(q.s, q.lateral, q.heading, q.k, new Vector3(car.Sim.x, car.RenderPosition.y, car.Sim.y));
+            }
             Shader.SetGlobalVector("_TownCar", car.RenderPosition); // nothing may stand between it and the camera
         }
 
@@ -402,7 +407,7 @@ namespace Slipline
 
         void Jump(float s)
         {
-            town.BuildAround(s, BuiltAhead);
+            town.LookFrom(s);
             car.Session.Respawn(s, Mathf.Max(car.Sim.speed, 15f));
             chase.Snap();
             dark = 0f;

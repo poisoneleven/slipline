@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the town described in place.json and puts it into the game (about 2 minutes on four cores).
+# Builds the town described in place.json, works out what can be seen from where and how the light falls, and puts it all into
+# the game (about 25 minutes on four cores).
 # The map data and the libraries go into work/, which git ignores; set PYTHON to use your own environment.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -20,6 +21,10 @@ done
 "$PYTHON" atlas.py work/tex/atlas.png & atlas=$!
 wait $textures; wait $atlas
 "$PYTHON" build.py --fresh
-cp work/town.bytes "$out/"
-cp work/tex/{asphalt,atlas,grass,leaf,paving,roof}.png "$out/"
+"$PYTHON" sight.py work/town.bytes work/sight.npz 1       # what can be seen from the lap …
+"$PYTHON" sight.py work/town.bytes work/sight.npz 2       # … and once more from other places
+"$PYTHON" light.py work/town.bytes work/sight.npz work/tex work/light.npz
+"$PYTHON" foliage.py work/town.bytes work/tex work/foliage.npz
+"$PYTHON" chapters.py work/town.bytes work/sight.npz work/light.npz work/foliage.npz work/tex "$out/town.bytes"
+cp work/tex/{atlas,leaf,surfaces,trees}.png "$out/"
 echo "Now run the game's own checks: dotnet run -c Release --project unity/CoreTests"

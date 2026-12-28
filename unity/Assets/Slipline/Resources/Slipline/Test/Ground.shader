@@ -4,7 +4,8 @@ Shader "Slipline/Flat Ground"
 {
     Properties
     {
-        [NoScaleOffset] _BaseMap("Grain", 2D) = "white" {}
+        [NoScaleOffset] _Surfaces("Grain: the first of the town's surfaces", 2DArray) = "white" {}
+        [NoScaleOffset] _LightMap("How much of the sun gets there: all of it", 2D) = "white" {}
         _UvScale("Pictures of the grain per metre", Float) = 0.125
         _Shine("Shine", Range(0, 1)) = 0.2
     }
@@ -17,9 +18,9 @@ Shader "Slipline/Flat Ground"
             Name "Forward"
             Tags { "LightMode" = "UniversalForward" }
             HLSLPROGRAM
-            #pragma target 3.0
-            #pragma vertex GroundVertex
-            #pragma fragment GroundFragment
+            #pragma target 3.5
+            #pragma vertex SlabVertex
+            #pragma fragment SlabFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #include "Assets/Slipline/Shaders/Town.hlsl"
@@ -28,23 +29,23 @@ Shader "Slipline/Flat Ground"
             static const float Period = 240.0;            // m, as in FlatGround.cs: the mesh moves on by this much at a time
             static const half3 Concrete = half3(0.30, 0.295, 0.28);
 
-            struct GroundVaryings
+            struct SlabVaryings
             {
                 float4 positionCS : SV_POSITION;
                 float2 at : TEXCOORD0; // place on the mesh (m): small numbers, however far the car goes
                 float3 positionWS : TEXCOORD1;
             };
 
-            GroundVaryings GroundVertex(float4 positionOS : POSITION)
+            SlabVaryings SlabVertex(float4 positionOS : POSITION)
             {
-                GroundVaryings o;
+                SlabVaryings o;
                 o.at = positionOS.xz;
                 o.positionWS = TransformObjectToWorld(positionOS.xyz);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 return o;
             }
 
-            half4 GroundFragment(GroundVaryings i) : SV_Target
+            half4 SlabFragment(SlabVaryings i) : SV_Target
             {
                 float2 pixel = max(fwidth(i.at), 1e-4); // m
                 float2 slab = i.at / Slab, id = floor(slab);
@@ -59,11 +60,13 @@ Shader "Slipline/Flat Ground"
 
                 Varyings v;
                 v.positionCS = i.positionCS;
-                v.uv = i.at * _UvScale;
+                v.uv = float4(i.at * _UvScale, 0, 0);
                 v.positionWS = i.positionWS;
                 v.normalWS = half3(0, 1, 0);
                 v.tint = half4(Concrete * (tone * (1.0h - 0.6h * joint)), 1);
-                return TownFragment(v);
+                v.light = half4(sqrt(_TownSky.rgb / TOWN_RANGE), 1); // nothing but sky around
+                half3 grain = SAMPLE_TEXTURE2D_ARRAY(_Surfaces, sampler_Surfaces, v.uv.xy, 0).rgb;
+                return TownLight(v, grain * v.tint.rgb, _Shine, 0.0h);
             }
             ENDHLSL
         }

@@ -1,3 +1,5 @@
+embreex==4.4.0.post1
+numba==0.68.1
 numpy==2.5.5
 pillow==13.0.0
 pyarrow==27.0.0
