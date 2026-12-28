@@ -226,6 +226,7 @@ Updated with every milestone. Newest first within each section.
   (22 % with the made-up trees before).
 - **Known and accepted:** less than 60 FPS in Safari on the owner's iPhone 16 Pro Max (no number yet; 60 on a Samsung Galaxy). The owner
   decided on 27 Dec 2026 to keep the full quality: no lighter car, no lower resolution, no cheaper shadows for Safari's sake.
+  A native iPhone app, which would run without Safari, was offered and left for now (28 Dec 2026).
 - Not measured: memory, and how the walls feel in the hand.
 
 ## Graphics, step by step (28 Dec 2026)
