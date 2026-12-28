@@ -7,7 +7,7 @@ Shader "Slipline/Flat Ground"
         [NoScaleOffset] _Surfaces("Grain: the first of the town's surfaces", 2DArray) = "white" {}
         [NoScaleOffset] _LightMap("How much of the sun gets there: all of it", 2D) = "white" {}
         _UvScale("Pictures of the grain per metre", Float) = 0.125
-        _Shine("Shine", Range(0, 1)) = 0.2
+        [NoScaleOffset] _Reliefs("Their reliefs", 2DArray) = "bump" {}
     }
     SubShader
     {
@@ -66,7 +66,8 @@ Shader "Slipline/Flat Ground"
                 v.tint = half4(Concrete * (tone * (1.0h - 0.6h * joint)), 1);
                 v.light = half4(sqrt(_TownSky.rgb / TOWN_RANGE), 1); // nothing but sky around
                 half3 grain = SAMPLE_TEXTURE2D_ARRAY(_Surfaces, sampler_Surfaces, v.uv.xy, 0).rgb;
-                return TownLight(v, grain * v.tint.rgb, _Shine, 0.0h);
+                half3 relief = SAMPLE_TEXTURE2D_ARRAY(_Reliefs, sampler_Reliefs, v.uv.xy, 0).rgb;
+                return TownLight(v, grain * v.tint.rgb, TownFacing(v.positionWS, v.normalWS, v.uv.xy, relief), relief.b, 0.0h);
             }
             ENDHLSL
         }

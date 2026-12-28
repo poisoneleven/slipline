@@ -2,6 +2,9 @@
 
 A cell shows one window bay of one floor: about 3.0 m wide and 2.85 m high. The alpha channel says what a pixel is:
   255  wall: takes the colour of the house     128  frames, doors, signs: keep their own colour     ~16  glass: reflects
+
+While a cell is painted, it is also given its depth: windows lie in their reveals, sills and shutters stand out, bricks have
+joints. That becomes the relief of the atlas (atlas-relief.png): which way each place faces and how rough it is.
 """
 import math
 import os
@@ -10,8 +13,10 @@ import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from scipy.ndimage import gaussian_filter
 
 from common import HERE, PLACE
+from textures import facing
 
 N, CELL, SS = 12, 170, 3  # cells per side, pixels per cell, supersampling
 SIZE = 2048
@@ -20,8 +25,12 @@ WALL, OWN, GLASS = 255, 128, 16
 C = CELL * SS
 M = C / 3.0  # pixels per metre across
 
+DEPTH = {WALL: 0.006, OWN: -0.05, GLASS: -0.075}  # m: bricks in front of the mortar, frames and panes behind the wall
+ROUGH = {WALL: 0.90, OWN: 0.50, GLASS: 0.05, 44: 0.05, 60: 0.05}  # plaster, paint, panes (also in front of curtains and goods)
+
 rng = random.Random(7)
 npr = np.random.default_rng(7)
+bumps = np.random.default_rng(8)  # chance that only the relief needs
 
 
 def noise(w, h, cell, seed):
@@ -39,6 +48,20 @@ class Cell:
         rgb = np.clip(np.array(base, float) + n, 0, 255).astype(np.uint8)
         self.im = Image.fromarray(np.dstack([rgb, np.full((C, C), kind, np.uint8)]), "RGBA")
         self.d = ImageDraw.Draw(self.im)
+        # plaster: its grain, and the soft waves of the trowel
+        self.z = Image.fromarray(((bumps.standard_normal((C, C)) * 0.0014 + noise(C, C, 14, bumps.integers(1 << 30)) * 0.0045) * min(grain, 14) / 7).astype(np.float32), "F")
+        self.dz = ImageDraw.Draw(self.z)
+        self.out = None      # how far whatever is painted next stands out (m); None: what is usual for its kind
+        self.flat = False    # signs: no relief at all
+        self.rough = dict(ROUGH)
+
+    def deep(self, kind):
+        return DEPTH.get(kind, -0.075) if self.out is None else self.out
+
+    def lift(self, x0, y0, x1, y1, z):
+        """Moves an area without painting it."""
+        (a, b), (c, d) = self.px(x0, y1), self.px(x1, y0)
+        self.dz.rectangle((a, b, c, d), fill=z)
 
     def px(self, x, y):
         return x * M, C - y * C / 2.85
@@ -46,12 +69,15 @@ class Cell:
     def rect(self, x0, y0, x1, y1, col, kind=OWN, outline=None):
         (a, b), (c, d) = self.px(x0, y1), self.px(x1, y0)
         self.d.rectangle((a, b, c, d), fill=(*col, kind), outline=(*outline, kind) if outline else None)
+        self.dz.rectangle((a, b, c, d), fill=self.deep(kind))
 
     def poly(self, pts, col, kind=OWN):
         self.d.polygon([self.px(*p) for p in pts], fill=(*col, kind))
+        self.dz.polygon([self.px(*p) for p in pts], fill=self.deep(kind))
 
     def line(self, x0, y0, x1, y1, w, col, kind=OWN):
         self.d.line([self.px(x0, y0), self.px(x1, y1)], fill=(*col, kind), width=max(1, round(w * M)))
+        self.dz.line([self.px(x0, y0), self.px(x1, y1)], fill=self.deep(kind), width=max(1, round(w * M)))
 
     def shade(self, x0, y0, x1, y1, amount, blur=0.03):
         """Darkens (or lightens, amount > 1) an area with soft edges, keeping what it is made of."""
@@ -80,6 +106,11 @@ class Cell:
             g[:k] = np.array([176, 176, 170]) * fold[None, :, None] * (0.7 + 0.2 * t[:k, None, :][:, 0, :][:, None])
         rgba = np.dstack([np.clip(g, 0, 255), np.full((h, w), GLASS if curtain < 0.95 else 44, float)]).astype(np.uint8)
         self.im.paste(Image.fromarray(rgba, "RGBA"), (int(a), int(b)))
+        # no pane hangs quite straight, and none is quite even: each mirrors something else
+        lean, wave = bumps.normal(0, 0.014, 2), bumps.random(3) * 6.28
+        xx, yy = np.arange(w)[None] / M, np.arange(h)[:, None] / M
+        pane = self.deep(GLASS) + lean[0] * (xx - w / 2 / M) + lean[1] * (yy - h / 2 / M) + 0.0007 * np.sin(xx * 7 + wave[0]) * np.sin(yy * 5 + wave[1])
+        self.z.paste(Image.fromarray(pane.astype(np.float32), "F"), (int(a), int(b)))
 
     def text(self, s, x, y, size, col, kind=OWN):
         f = ImageFont.truetype(FONT, int(size * M))
@@ -89,17 +120,22 @@ class Cell:
         """A window in its reveal. shutter: roller box colour; closed: how far the roller shutter is down (0..1)."""
         x0, x1, y1 = cx - w / 2, cx + w / 2, y0 + h
         if surround:
+            self.out = 0.02
             self.rect(x0 - 0.13, y0 - 0.06, x1 + 0.13, y1 + 0.15, surround, OWN)
             self.shade(x0 - 0.13, y0 - 0.06, x1 + 0.13, y0 + 0.02, 0.86, 0.02)
         self.shade(x0 - 0.05, y0 - 0.02, x1 + 0.05, y1 + 0.07, 0.8, 0.035)
+        self.out = -0.10
         self.rect(x0, y0, x1, y1, (88, 88, 88), OWN)
+        self.out = -0.06
         self.rect(x0 + 0.02, y0, x1 - 0.02, y1 - 0.05, frame, OWN)
         f = 0.065
         lw = (w - 0.04) / leaves
         cur = curtain if curtain is not None else rng.choice([0, 0, 0.18, 0.3, 1.0, 0.0, 0.35])
         for i in range(leaves):
             a, b = x0 + 0.02 + i * lw + f, x0 + 0.02 + (i + 1) * lw - f
+            self.out = -0.08
             self.glass(a, y0 + f, b, y1 - 0.05 - f, cur, warm=warm)
+            self.out = -0.065
             for k in range(bars):
                 yy = y0 + f + (h - 0.05 - 2 * f) * (k + 1) / (bars + 1)
                 self.line(a, yy, b, yy, 0.028, frame)
@@ -107,17 +143,21 @@ class Cell:
         self.shade(x0 + 0.02, y0, x0 + 0.09, y1, 0.8, 0.03)
         if shutter and closed > 0.02:
             yb = y1 - 0.03 - (h - 0.05) * closed
+            self.out = -0.04
             self.rect(x0 + 0.03, yb, x1 - 0.03, y1 - 0.02, shutter)
             yy = yb
+            self.out = -0.046
             while yy < y1 - 0.02:
                 self.line(x0 + 0.03, yy, x1 - 0.03, yy, 0.012, tuple(int(v * 0.72) for v in shutter))
                 yy += 0.055
         if sill:
+            self.out = 0.045
             self.rect(x0 - 0.08, y0 - 0.055, x1 + 0.08, y0, (196, 196, 192), OWN)
             self.shade(x0 - 0.06, y0 - 0.16, x1 + 0.06, y0 - 0.055, 0.82, 0.03)
             for _ in range(3):  # rain streaks below the ends
                 xx = rng.choice([x0 - 0.05, x1 + 0.05]) + rng.uniform(-0.05, 0.05)
                 self.shade(xx - 0.012, y0 - rng.uniform(0.3, 0.7), xx + 0.012, y0 - 0.06, 0.95, 0.02)
+        self.out = None
 
     def leaf_shutters(self, cx, y0, w, h, col):
         """Wooden shutters folded open beside a window."""
@@ -127,13 +167,16 @@ class Cell:
             b = a + s * sw
             l, r = min(a, b), max(a, b)
             self.shade(l - 0.02, y0 - 0.05, r + 0.05, y0 + h, 0.8, 0.03)
+            self.out = 0.035
             self.rect(l, y0, r, y0 + h - 0.03, col)
             for (p, q) in ((y0 + 0.07, y0 + h * 0.46), (y0 + h * 0.53, y0 + h - 0.1)):
+                self.out = 0.020
                 self.rect(l + 0.06, p, r - 0.06, q, tuple(int(v * 0.8) for v in col))
-                yy = p + 0.03
+                yy, self.out = p + 0.03, 0.032
                 while yy < q:
                     self.line(l + 0.06, yy, r - 0.06, yy, 0.014, tuple(min(255, int(v * 1.12)) for v in col))
                     yy += 0.05
+        self.out = None
 
 
 FRAMES = [(240, 240, 237), (240, 240, 237), (236, 234, 226), (104, 76, 52), (74, 78, 84)]
@@ -152,6 +195,7 @@ def modern(i, ground):
         c.window(1.5, y0, 1.95, 1.38, 3, fr, ro, 0.15)
     elif k == 5:  # french window with a railing
         c.window(1.5, 0.12 if not ground else 0.05, 1.5, 2.2, 2, fr, ro, 0.1, sill=False)
+        c.out = 0.06
         if not ground:
             for x in np.arange(0.78, 2.24, 0.11):
                 c.line(x, 0.1, x, 1.02, 0.02, (70, 72, 76))
@@ -166,6 +210,7 @@ def modern(i, ground):
         c.window(1.5, y0, 1.35, 1.38, 2, fr, ro, 0.98)  # shutter down
     elif k == 9:
         c.window(1.5, y0, 1.7, 1.38, 2, fr, ro, 0.0, warm=False, curtain=0.2)
+        c.out = 0.07
         if ground:  # flower box
             c.rect(0.72, y0 - 0.02, 2.28, y0 + 0.14, (92, 62, 44))
         for _ in range(46 if ground else 0):
@@ -194,8 +239,11 @@ def timber(i):
     c = Cell(blotch=9)
 
     def b(x0, y0, x1, y1, w=0.17):
+        c.out = 0.0
         c.line(x0 + 0.02, y0 - 0.02, x1 + 0.02, y1 - 0.02, w + 0.03, (150, 146, 138), WALL)
+        c.out = 0.014
         c.line(x0, y0, x1, y1, w, beam)
+        c.out = None
 
     b(-0.2, 0.09, 3.2, 0.09, 0.2)
     b(-0.2, 2.76, 3.2, 2.76, 0.2)
@@ -250,7 +298,7 @@ def attic(i):
                 c.rect(x + 0.006, r * 0.075 + 0.006, x + 0.244, r * 0.075 + 0.069, tuple(int(min(255, a * v)) for a in (224, 190, 174)), WALL)
     elif k == 9:  # rough stone
         c = Cell((170, 164, 154), WALL, 12, 14)
-        y = 0
+        y, c.out = 0, 0.022
         while y < 2.85:
             h = rng.uniform(0.2, 0.36); x = -rng.random() * 0.4
             while x < 3:
@@ -259,6 +307,7 @@ def attic(i):
                 x += w
             y += h
         c.im = c.im.filter(ImageFilter.GaussianBlur(1.2)); c.d = ImageDraw.Draw(c.im)
+        c.z = Image.fromarray(gaussian_filter(np.asarray(c.z), 3), "F"); c.dz = ImageDraw.Draw(c.z)
     elif k == 10:  # wooden boards
         c = Cell((206, 196, 184), WALL, 8, 6)
         for q in range(20):
@@ -289,27 +338,32 @@ def door(i):
             c.rect(x0 + 0.17, 0.25, x1 - 0.17, 1.0, tuple(int(v * 0.8) for v in col)); c.glass(x0 + 0.2, 1.15, x1 - 0.2, 2.05, 1.0)
         else:
             c.glass(x0 + 0.42, 0.35, x1 - 0.42, 2.0, 0.0)
+        c.out = 0.0
         c.rect(x1 - 0.17, 0.95, x1 - 0.12, 1.25, (190, 190, 190))
+        c.out = 0.05
         c.rect(0.7, 0, 2.35, 0.07, (150, 148, 144))
         c.rect(0.72, 2.42, 2.38, 2.5, (96, 98, 102)); c.shade(0.72, 2.1, 2.38, 2.42, 0.72, 0.06)  # canopy
+        c.out = 0.012
         c.rect(0.42, 1.35, 0.62, 1.62, (228, 228, 224)); c.rect(0.45, 1.05, 0.6, 1.2, (170, 172, 176))  # number, bell
     elif k < 10:  # garage doors
         col = [(228, 228, 224), (118, 88, 62), (150, 154, 158), (92, 98, 102)][k - 6]
         c.shade(0.2, 0, 2.8, 2.3, 0.72, 0.05); c.rect(0.25, 0, 2.75, 2.2, tuple(int(v * 0.75) for v in col))
         for q in range(5 if k % 2 == 0 else 24):
             if k % 2 == 0:
-                y = 0.02 + q * 0.43; c.rect(0.3, y, 2.7, y + 0.41, col); c.line(0.3, y + 0.2, 2.7, y + 0.2, 0.012, tuple(int(v * 0.86) for v in col))
+                y = 0.02 + q * 0.43; c.out = -0.035; c.rect(0.3, y, 2.7, y + 0.41, col); c.out = -0.041; c.line(0.3, y + 0.2, 2.7, y + 0.2, 0.012, tuple(int(v * 0.86) for v in col))
             else:
-                x = 0.3 + q * 0.1; c.rect(x + 0.005, 0.02, x + 0.095, 2.17, col)
+                x = 0.3 + q * 0.1; c.out = -0.035; c.rect(x + 0.005, 0.02, x + 0.095, 2.17, col)
         c.rect(1.42, 0.85, 1.58, 0.9, (60, 60, 60)); c.shade(0.3, 1.9, 2.7, 2.2, 0.7, 0.06)
     else:  # barn gate
         col = [(104, 72, 48), (70, 86, 66)][k - 10]
         c.shade(0.2, 0, 2.8, 2.7, 0.75, 0.05)
         for q in range(16):
-            v = rng.uniform(0.85, 1.12); x = 0.25 + q * 0.156; c.rect(x + 0.004, 0.03, x + 0.152, 2.6, tuple(int(a * v) for a in col))
+            v = rng.uniform(0.85, 1.12); x = 0.25 + q * 0.156; c.out = -0.03; c.rect(x + 0.004, 0.03, x + 0.152, 2.6, tuple(int(a * v) for a in col))
+        c.out = 0.0
         for a, b in ((0.25, 1.5), (1.5, 2.75)):
             for y in (0.4, 2.2): c.line(a, y, b, y, 0.13, tuple(int(v * 0.8) for v in col))
             c.line(a + 0.05, 0.45, b - 0.05, 2.15, 0.12, tuple(int(v * 0.8) for v in col))
+        c.out = -0.05
         c.line(1.5, 0.03, 1.5, 2.6, 0.03, (30, 26, 22))
     return c
 
@@ -332,11 +386,12 @@ def shop(i):
     for a, b in ((0.16, 1.38), (1.46, 2.84)) if i % 3 else ((0.16, 1.86), (1.96, 2.84)): c.glass(a, 0.4, b, 2.02, 0, 1.15, warm=i % 2 == 0)
     for _ in range(9):  # things in the window
         x = rng.uniform(0.3, 2.7); h = rng.uniform(0.1, 0.4); c.rect(x - 0.07, 0.4, x + 0.07, 0.4 + h, tuple(rng.randrange(60, 190) for _ in range(3)), 60)
+    c.out = 0.05
     c.rect(0.06, 2.12, 2.94, 2.66, col); c.shade(0.06, 2.12, 2.94, 2.2, 0.8, 0.03)
     c.text(name, 1.5, 2.39, 0.4 if len(name) < 8 else 0.36, ink)
     if i in (0, 2, 4, 7):  # striped awning
         for q in range(12):
-            x = 0.06 + q * 0.24; c.rect(x, 1.74, x + 0.24, 2.12, col if q % 2 else (240, 238, 232))
+            x = 0.06 + q * 0.24; c.out = 0.07; c.rect(x, 1.74, x + 0.24, 2.12, col if q % 2 else (240, 238, 232))
         c.shade(0.06, 1.45, 2.94, 1.74, 0.6, 0.06)
     return c
 
@@ -366,10 +421,11 @@ def block(i):
     k = i % 12
     if k < 5:  # balcony in front of glass doors
         c = Cell()
+        c.out = -0.10
         c.rect(0.08, 0.0, 2.92, 2.62, (96, 94, 92), WALL); c.shade(0.08, 0.0, 2.92, 2.62, 0.8, 0.06)
         c.window(1.05, 0.12, 1.5, 2.15, 2, FRAMES[0], None, 0, sill=False); c.window(2.3, 0.95, 0.8, 1.32, 1, FRAMES[0], None, 0, sill=False)
         c.shade(0.08, 2.0, 2.92, 2.62, 0.62, 0.12)
-        rail = [(206, 206, 202), (150, 60, 50), (96, 116, 134), (196, 178, 140), (70, 74, 78)][k]
+        rail, c.out = [(206, 206, 202), (150, 60, 50), (96, 116, 134), (196, 178, 140), (70, 74, 78)][k], 0.03
         if k < 4:
             c.rect(0.03, 0.02, 2.97, 1.0, rail); c.rect(0.0, 0.96, 3.0, 1.03, (120, 122, 126)); c.line(1.5, 0.02, 1.5, 1.0, 0.02, tuple(int(v * 0.8) for v in rail))
         else:
@@ -384,7 +440,9 @@ def block(i):
         c = Cell((206, 208, 210), WALL, 5, 5)
         col = [(196, 198, 200), (40, 80, 130), (170, 60, 44)][k - 7]
         c.rect(0.15, 0, 2.85, 2.7, (80, 82, 86))
+        c.out = -0.04
         for q in range(9): c.rect(0.25, q * 0.29 + 0.01, 2.75, q * 0.29 + 0.28, col)
+        c.out = None
         for x in (0.7, 1.5, 2.3): c.glass(x - 0.22, 1.5, x + 0.22, 1.72, 0)
     else:  # entrance of a large building
         c = Cell((60, 64, 70), OWN); c.rect(0, 0, 3, 2.85, (72, 76, 82))
@@ -398,8 +456,9 @@ def hall(i):
     if k < 5:  # metal cladding
         c = Cell((214, 216, 218), WALL, 4, 5)
         step = (0.25, 0.1, 0.5, 0.33, 0.2)[k]
+        c.rough[WALL] = 0.55
         if k in (0, 1, 4):
-            for x in np.arange(0, 3, step): c.shade(x, 0, x + step * 0.42, 2.85, 0.88, 0.01)
+            for x in np.arange(0, 3, step): c.shade(x, 0, x + step * 0.42, 2.85, 0.88, 0.01); c.lift(x, 0, x + step * 0.42, 2.85, -0.025)
         else:
             for y in np.arange(0, 2.85, step): c.line(0, y, 3, y, 0.018, (150, 152, 156), WALL)
         if k in (3, 4):
@@ -428,6 +487,7 @@ def hall(i):
         c = Cell((192, 190, 186), WALL, 10, 12); c.line(0, 1.42, 3, 1.42, 0.02, (130, 128, 124), WALL); c.line(1.5, 0, 1.5, 2.85, 0.02, (130, 128, 124), WALL)
     else:  # solid colour for everything that needs no picture
         c = Cell((255, 255, 255), WALL, 0, 0)
+        c.rough[WALL] = 0.65
     return c
 
 
@@ -436,6 +496,7 @@ def sign(i):
     k = i % 12
     red, white, yellow, blue = (196, 24, 32), (244, 244, 242), (250, 206, 30), (20, 80, 160)
     c = Cell(white, OWN, 0, 3)
+    c.flat = True
     if k in (0, 1):  # arrow board for corners, to the left and to the right
         c.rect(0, 0, 3, 2.85, red)
         for q in range(-1, 3):
@@ -472,6 +533,7 @@ def wide(i):
     """Pictures over several cells: 0-5 the banner above the start line, 6-7 the yellow sign at the entrance to the town."""
     title = PLACE.get("title", "")
     c = Cell((20, 23, 31) if i < 6 else (252, 200, 32), OWN, 0, 3)
+    c.flat = True
     if i < 6:
         x = lambda v: v - 3.0 * i  # the banner is 18 of these metres long, a cell shows three
         for q in range(48):  # chequers at both ends
@@ -507,14 +569,28 @@ def span(row, a, b):
     return (*uv(row, a)[:2], *uv(row, b)[2:])
 
 
+def relief(c):
+    """What a cell looks like to the light: red, green: its normal, to the right and up; blue: how rough it is."""
+    kind = np.asarray(c.im)[..., 3]
+    rough = np.interp(np.arange(256), sorted(c.rough), [c.rough[k] for k in sorted(c.rough)])[kind]
+    z = np.asarray(c.z, float) * (0 if c.flat else 1)
+    e = np.pad(z, 1, mode="edge")
+    right, up = (e[1:-1, 2:] - e[1:-1, :-2]) * M / 2, (e[:-2, 1:-1] - e[2:, 1:-1]) * C / 2.85 / 2
+    small = lambda a: np.clip(a, -1.3, 1.3).reshape(CELL, SS, CELL, SS).mean((1, 3))
+    return facing(small(right), small(up), small(rough))
+
+
 def paint(path):
-    out = Image.new("RGBA", (SIZE, SIZE), (200, 200, 200, 255))
+    out, shape = Image.new("RGBA", (SIZE, SIZE), (200, 200, 200, 255)), Image.new("RGB", (SIZE, SIZE), (128, 128, 166))
     for r, make in enumerate(ROWS):
         for q in range(N):
             # colour and alpha separately: together, colours would be rounded away where alpha is low
-            small = Image.merge("RGBA", [b.resize((CELL, CELL), Image.BOX) for b in make(q).im.split()])
+            cell = make(q)
+            small = Image.merge("RGBA", [b.resize((CELL, CELL), Image.BOX) for b in cell.im.split()])
             out.paste(small, (q * CELL, r * CELL))
+            shape.paste(Image.fromarray(relief(cell)), (q * CELL, r * CELL))
     out.save(path, optimize=True)
+    shape.save(path.replace(".png", "-relief.png"), optimize=True)
     print("atlas", os.path.getsize(path) // 1024, "KB")
 
 

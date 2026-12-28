@@ -5,9 +5,9 @@ Shader "Slipline/Town Ground"
     Properties
     {
         [NoScaleOffset] _Surfaces("Asphalt, paving, grass, roof tiles", 2DArray) = "white" {}
+        [NoScaleOffset] _Reliefs("Their reliefs", 2DArray) = "bump" {}
         [NoScaleOffset] _LightMap("How much of the sun gets there", 2D) = "white" {}
         _UvScale("Texture repeats over the range of a coordinate", Float) = 1
-        _Shines("Shine of the four", Vector) = (0.2, 0.2, 0.2, 0.2)
     }
     SubShader
     {

@@ -108,9 +108,11 @@ namespace Slipline
             var trees = Resources.Load<Texture2D>(Folder + "trees");
             var ground = Look("TownGround", null, light, TownBlock.Ground);
             ground.SetTexture("_Surfaces", Resources.Load<Texture2DArray>(Folder + "surfaces"));
-            ground.SetVector("_Shines", new Vector4(0.5f, 0.08f, 0.08f, 0.35f)); // worn asphalt and roof tiles a little, the rest hardly
+            ground.SetTexture("_Reliefs", Resources.Load<Texture2DArray>(Folder + "surfaces-relief"));
             var houses = Look("Town", atlas, light, TownBlock.Houses);
             var barrier = Look("TownBarrier", atlas, light, TownBlock.Closed);
+            var relief = Resources.Load<Texture2D>(Folder + "atlas-relief");
+            houses.SetTexture("_Relief", relief); barrier.SetTexture("_Relief", relief);
             var leaves = Look("TownLeaf", leaf, crowns, TownBlock.Hedges);
             var far = Look("TownTree", trees, null, TownBlock.Profile);
             var barks = new Vector4[TownFile.Kinds]; var greens = new Vector4[TownFile.Kinds];

@@ -4,9 +4,9 @@ Shader "Slipline/Town"
     Properties
     {
         [NoScaleOffset] _BaseMap("Texture (alpha: wall, frame or glass)", 2D) = "white" {}
+        [NoScaleOffset] _Relief("Its relief, and how rough it is", 2D) = "bump" {}
         [NoScaleOffset] _LightMap("How much of the sun gets there", 2D) = "white" {}
         _UvScale("Texture repeats over the range of a coordinate", Float) = 1
-        _Shine("Shine", Range(0, 1)) = 0.25
     }
     SubShader
     {

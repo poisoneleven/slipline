@@ -1,4 +1,4 @@
-// The town's materials: a texture, tinted per corner, in sunlight and in light from all around, and haze.
+// The town's materials: a texture, tinted per corner, with a relief, in sunlight and in light from all around, and haze.
 //
 // The light was worked out beforehand by tools/build-town (light baking). Where the sun gets to is in a picture, the light map;
 // what comes from the sky and from everything around, over three bounces and in colour, is written at the corners. Only the car
@@ -16,16 +16,18 @@
 
 CBUFFER_START(UnityPerMaterial)
     float _UvScale;
-    half _Shine;
-    half4 _Shines; // of the four surfaces
 CBUFFER_END
 
 TEXTURE2D(_BaseMap);
 SAMPLER(sampler_BaseMap);
 TEXTURE2D(_LightMap); // red: how much of the sun gets there
 SAMPLER(sampler_LightMap);
+TEXTURE2D(_Relief);         // which way each place of the houses' picture faces, and how rough it is
+SAMPLER(sampler_Relief);
 TEXTURE2D_ARRAY(_Surfaces); // asphalt, paving, grass, roof tiles
 SAMPLER(sampler_Surfaces);
+TEXTURE2D_ARRAY(_Reliefs);  // and theirs
+SAMPLER(sampler_Reliefs);
 
 // set by SceneLook for the whole scene (linear colours)
 half4 _TownSky;    // light from above
@@ -107,10 +109,26 @@ half TownSun(float3 positionWS, float2 place, half share)
 
 half3 TownAround(half3 root) { return root * root * TOWN_RANGE; }
 
-// glass: how much of the place is a window pane; shine: how much the rest of it shines
-half4 TownLight(Varyings i, half3 albedo, half shine, half glass)
+// The way a place faces that has a relief, from the way its triangle faces and how the texture lies on it (Christian Schüler,
+// "Normal mapping without precomputed tangents"). relief: red, green: right and up in the texture, 128 = flat; blue: roughness
+half3 TownFacing(float3 p, half3 n, float2 uv, half3 relief)
 {
-    half3 n = normalize(i.normalWS);
+    half2 bump = (relief.rg - 0.50196h) * 2.0h;
+    float3 px = ddx(p), py = ddy(p), across = cross(py, n), along = cross(n, px);
+    float2 ux = ddx(uv), uy = ddy(uv);
+    float3 right = across * ux.x + along * uy.x, up = across * ux.y + along * uy.y;
+    float size = max(max(dot(right, right), dot(up, up)), 1e-20) , turn = dot(cross(px, py), n) < 0.0 ? -1.0 : 1.0;
+    float3 slope = (right * bump.x + up * bump.y) * (turn / sqrt(size));
+    return half3(normalize(slope + n * sqrt(max(1.0 - dot(bump, bump), 0.05))));
+}
+
+#define TOWN_BASE 0.04h // how much stone, plaster, clay and paint mirror when one looks straight at them
+
+// What the eye gets from a place of this colour, facing this way, as rough as this: light that is scattered, the sun mirrored in
+// it (GGX), and what stands and shines around mirrored in it (after Brian Karis, "Physically based shading on mobile").
+// glass: how much of the place is a window pane
+half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass)
+{
     float3 eye = _WorldSpaceCameraPos - i.positionWS;
     float d = length(eye);
     half3 v = half3(eye / d);
@@ -118,21 +136,26 @@ half4 TownLight(Varyings i, half3 albedo, half shine, half glass)
     half3 l = half3(_MainLightPosition.xyz);
     half3 sun = _MainLightColor.rgb * TownSun(i.positionWS, i.uv.zw, i.light.a);
     half open = i.tint.a;
-    half3 c = albedo * (sun * saturate(dot(n, l)) + TownAround(i.light.rgb));
+    half nl = saturate(dot(n, l)), nv = saturate(abs(dot(n, v)) + 0.001h);
+    // the light from around was worked out for the triangle; what leans upwards gets more of it
+    half3 around = TownAround(i.light.rgb) * (1.0h + 0.6h * (n.y - normalize(i.normalWS).y));
+    half3 c = albedo * (sun * nl + around);
 
-    half edge = 1.0h - saturate(dot(n, v));
-    half edge2 = edge * edge;
-    half fresnel = edge2 * edge2 * edge;
-    // worn surfaces glimmer against the light and grow paler at a flat angle
-    half3 h = normalize(l + v);
-    half glint = pow(saturate(dot(n, h)), 24.0h);
-    c += (sun * (glint * 0.16h) + unity_FogColor.rgb * (fresnel * 0.55h * open)) * (shine * (1.0h - glass));
+    half3 h = normalize(l + v), r = reflect(-v, n);
+    float a = max(rough * rough, 0.04), a2 = a * a, nh = saturate(dot(n, h)), q = nh * nh * (a2 - 1.0) + 1.0;
+    half lh = 1.0h - saturate(dot(l, h)), lh2 = lh * lh;
+    half glint = half(a2 / (q * q) * 0.5 / lerp(2.0 * nl * nv, nl + nv, a)) * (TOWN_BASE + (1.0h - TOWN_BASE) * lh2 * lh2 * lh) * nl;
+
+    half4 k = rough * half4(-1.0, -0.0275, -0.572, 0.022) + half4(1.0, 0.0425, 1.04, -0.04);
+    half edge = min(k.x * k.x, exp2(-9.28h * nv)) * k.x + k.y;
+    half mirror = TOWN_BASE * (k.z - 1.04h * edge) + (k.w + 1.04h * edge);
+    half3 sky = lerp(half3(unity_FogColor.rgb), _TownZenith.rgb, pow(max(r.y, 0.001h), 0.55h));
+    half3 there = lerp(around * 0.35h, sky, smoothstep(-rough, rough, r.y) * open); // the street below, or the sky as far as it is open
+    c += (sun * glint + there * mirror) * (1.0h - glass);
 
     if (glass > 0.01h) // panes show the sky, or the dark street
     {
-        half3 r = reflect(-v, n);
-        half up = saturate(r.y);
-        half3 sky = lerp(half3(unity_FogColor.rgb), _TownZenith.rgb, pow(max(up, 0.001h), 0.55h));
+        half edge2 = (1.0h - nv) * (1.0h - nv), fresnel = edge2 * edge2 * (1.0h - nv);
         half3 seen = r.y > 0.0h ? lerp(half3(0.16, 0.17, 0.17), sky, smoothstep(0.02h, 0.3h, r.y)) : half3(0.12, 0.12, 0.12);
         half spark = pow(saturate(dot(r, l)), 400.0h) * 6.0h;
         c = lerp(c, c * 0.6h + seen * ((0.24h + 0.92h * fresnel) * open) + sun * spark, glass);
@@ -146,7 +169,9 @@ half4 TownFragment(Varyings i) : SV_Target
     // the atlas says in its alpha channel what a place is made of: wall (takes the colour of the house),
     // frames and doors (keep their own), or glass
     half wall = smoothstep(0.55h, 0.95h, t.a), glass = 1.0h - smoothstep(0.12h, 0.42h, t.a);
-    return TownLight(i, t.rgb * lerp(half3(1, 1, 1), i.tint.rgb, wall), _Shine, glass);
+    half3 relief = SAMPLE_TEXTURE2D(_Relief, sampler_Relief, i.uv.xy).rgb;
+    half3 n = TownFacing(i.positionWS, normalize(i.normalWS), i.uv.xy, relief);
+    return TownLight(i, t.rgb * lerp(half3(1, 1, 1), i.tint.rgb, wall), n, relief.b, glass);
 }
 
 // Barriers dissolve where they stand between the camera and the car. Their shadows, which come and go with them, are flat dark
@@ -171,7 +196,7 @@ static const float4 TownLaid[8] = // along x: x east, y north; along y: the same
 struct GroundVaryings
 {
     Varyings v;
-    half2 surface : TEXCOORD5; // which one, and how much it shines: the same at all three corners
+    half surface : TEXCOORD5; // which one: the same at all three corners
 };
 
 GroundVaryings GroundVertex(Attributes v)
@@ -184,15 +209,18 @@ GroundVaryings GroundVertex(Attributes v)
         float4 lies = TownLaid[way - 1];
         o.v.uv.xy = float2(dot(v.at.xz, lies.xy), dot(v.at.xz, lies.zw));
     }
-    o.surface = half2(which, _Shines[which]);
+    o.surface = which;
     if (which == 2) o.v.tint.rgb *= half3(TOWN_LAWN);
     return o;
 }
 
 half4 GroundFragment(GroundVaryings i) : SV_Target
 {
-    half3 t = SAMPLE_TEXTURE2D_ARRAY(_Surfaces, sampler_Surfaces, i.v.uv.xy, round(i.surface.x)).rgb;
-    return TownLight(i.v, t * i.v.tint.rgb, i.surface.y, 0.0h);
+    half which = round(i.surface);
+    half3 t = SAMPLE_TEXTURE2D_ARRAY(_Surfaces, sampler_Surfaces, i.v.uv.xy, which).rgb;
+    half3 relief = SAMPLE_TEXTURE2D_ARRAY(_Reliefs, sampler_Reliefs, i.v.uv.xy, which).rgb;
+    half3 n = TownFacing(i.v.positionWS, normalize(i.v.normalWS), i.v.uv.xy, relief);
+    return TownLight(i.v, t * i.v.tint.rgb, n, relief.b, 0.0h);
 }
 
 // ---- trees, hedges, railings

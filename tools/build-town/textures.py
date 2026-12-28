@@ -1,4 +1,8 @@
-"""Paints the repeating textures: asphalt, paving, grass, roof tiles, leaves. Nearly grey: the meshes bring the colours."""
+"""Paints the repeating textures: asphalt, paving, grass, roof tiles, leaves. Nearly grey: the meshes bring the colours.
+
+The four surfaces also come with a relief (surfaces-relief.png): which way each place of them faces and how rough it is. Whoever
+paints a surface knows its shape, so every painter returns the height of each pixel (m) and its roughness (0..1).
+"""
 import math
 import os
 import random
@@ -9,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 rng = np.random.default_rng(11)
 rnd = random.Random(11)
+METRES = (8.0, 3.0, 5.0, 4.0)  # how wide one picture of asphalt, paving, grass, roof tiles is
 
 
 def tile_noise(n, cell, seed, octaves=1):
@@ -48,13 +53,26 @@ def save(path, v, tint=(1, 1, 1), alpha=None):
     Image.fromarray((np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path, optimize=True)
 
 
+def relief(height, rough, metres):
+    """A picture of a relief that repeats at the edges. Red, green: the normal, to the right and up, 128 = flat; blue: roughness."""
+    k = height.shape[1] / metres / 2
+    return facing((np.roll(height, -1, 1) - np.roll(height, 1, 1)) * k, (np.roll(height, 1, 0) - np.roll(height, -1, 0)) * k, rough)
+
+
+def facing(right, up, rough):
+    """The same from its slopes."""
+    long = np.sqrt(1 + right**2 + up**2)
+    return (np.clip(np.stack([0.5 - 0.5 * right / long, 0.5 - 0.5 * up / long, rough], -1), 0, 1) * 255 + 0.5).astype(np.uint8)
+
+
 def asphalt(path, n=1024):  # 8 m
     v = 0.37 + 0.030 * tile_noise(n, 300, 1, 3) + 0.022 * tile_noise(n, 60, 5, 2)
     grain = rng.standard_normal((n, n))
     v += 0.020 * grain + 0.036 * wrap_blur(grain, 0.9)
     stones = rng.random((n, n))  # light and dark chippings
-    v += 0.16 * np.clip(wrap_blur((stones > 0.985).astype(float), 0.7) * 3, 0, 1) * (0.4 + 0.6 * rng.random((n, n)))
-    v -= 0.07 * np.clip(wrap_blur((stones < 0.012).astype(float), 0.8) * 3, 0, 1)
+    chips, holes = np.clip(wrap_blur((stones > 0.985).astype(float), 0.7) * 3, 0, 1), np.clip(wrap_blur((stones < 0.012).astype(float), 0.8) * 3, 0, 1)
+    v += 0.16 * chips * (0.4 + 0.6 * rng.random((n, n)))
+    v -= 0.07 * holes
     im = Image.new("L", (n, n), 0)  # sealed cracks: faint dark lines
     d = ImageDraw.Draw(im)
     for _ in range(3):
@@ -66,8 +84,12 @@ def asphalt(path, n=1024):  # 8 m
                 for oy in (-n, 0, n):
                     d.line((x + ox, y + oy, x2 + ox, y2 + oy), fill=120, width=2)
             x, y = x2, y2
-    v -= 0.07 * wrap_blur(np.asarray(im) / 255.0, 0.8)
+    cracks = wrap_blur(np.asarray(im) / 255.0, 0.8)
+    v -= 0.07 * cracks
     save(path, v * 2.12, (0.96, 0.97, 1.0))  # light enough for white paint; the meshes make it dark
+    # chippings stick out, worn smooth on top; cracks are filled with bitumen, which shines
+    height = 0.0011 * wrap_blur(grain, 0.8) / 0.35 + 0.0016 * chips - 0.0022 * holes - 0.0015 * cracks + 0.012 * tile_noise(n, 300, 61, 2)
+    return height, 0.74 + 0.05 * wrap_blur(grain, 1.5) / 0.2 - 0.12 * chips + 0.10 * holes - 0.45 * cracks + 0.10 * tile_noise(n, 170, 63, 3)
 
 
 def paving(path, n=1024):  # 3 m: concrete blocks 10 x 20 cm
@@ -85,6 +107,12 @@ def paving(path, n=1024):  # 3 m: concrete blocks 10 x 20 cm
     v *= 0.62 + 0.38 * np.clip((e - 0.4) / 2.0, 0, 1)
     v += 0.05 * np.clip(1 - np.abs(np.minimum(fx, fy * 0.5) * 60 - 5) / 3, 0, 1)
     save(path, v, (1.0, 0.99, 0.97))
+    # rounded edges, sand in the joints; no block lies quite level or has quite the same face
+    r2 = np.random.default_rng(71)
+    lie = [(r2.normal(0, 0.012, (rows, cols)))[r % rows, c % cols] for _ in range(2)]
+    face = r2.random((rows, cols))[r % rows, c % cols]
+    height = -0.0035 * np.clip(1 - e / 3.0, 0, 1) ** 1.6 + 0.00025 * wrap_blur(r2.standard_normal((n, n)), 0.9) / 0.32 + lie[0] * (fx - 0.5) * 0.2 + lie[1] * (fy - 0.5) * 0.1
+    return height, 0.72 + 0.14 * (face - 0.5) + 0.25 * np.clip(1 - e / 1.5, 0, 1) + 0.12 * tile_noise(n, 220, 73, 2)
 
 
 def grass(path, n=1024):  # 5 m
@@ -104,6 +132,7 @@ def grass(path, n=1024):  # 5 m
     hue = tile_noise(n, 90, 41, 3)
     c = np.stack([v * (1 + 0.16 * hue), v, v * (1 - 0.22 * hue)], -1)
     save(path, c)
+    return 0.004 * wrap_blur(b, 0.8) / 0.1 + 0.02 * tile_noise(n, 120, 75, 3), np.full((n, n), 0.95)
 
 
 def roof(path, n=1024):  # 4 m: 16 columns, 12 rows of clay tiles; v runs up the slope
@@ -122,6 +151,11 @@ def roof(path, n=1024):  # 4 m: 16 columns, 12 rows of clay tiles; v runs up the
     v *= 1 - 0.32 * np.exp(-(np.minimum(np.abs(fx - 0.86), np.abs(fx + 0.14)) / 0.05) ** 2)
     v += 0.09 * tile_noise(n, 260, 51, 4) + 0.03 * wrap_blur(rng.standard_normal((n, n)), 0.9)
     save(path, v)
+    # every tile is a wave and lies on the one below it; moss is rougher than clay
+    r2 = np.random.default_rng(77)
+    lie = [(r2.normal(0, 0.007, (rows, cols)))[r, c] for _ in range(2)]
+    height = 0.020 * wave + 0.014 * (1 - fy) + lie[0] * (fx - 0.5) * 0.25 + lie[1] * (fy - 0.5) / 3 + 0.0006 * wrap_blur(r2.standard_normal((n, n)), 1.1) / 0.25
+    return height, 0.84 + 0.08 * (r2.random((rows, cols))[r, c] - 0.5) + 0.10 * np.clip(tile_noise(n, 200, 79, 4) * 2.2, 0, 1)
 
 
 # see-through pictures in the upper half of the leaf texture: 4 x 2 cells; the lower half is a closed hedge
@@ -264,12 +298,15 @@ def leaf(path, n=1024):
 def paint(folder):
     path = lambda f: os.path.join(folder, f.__name__ + ".png")
     surfaces = (asphalt, paving, grass, roof)
+    shapes = []
     for f in (*surfaces, leaf):
-        f(path(f))
+        shapes.append(f(path(f)))
         print(f.__name__, os.path.getsize(path(f)) // 1024, "KB")
     # the game draws all four surfaces at once: side by side in one picture, which it takes apart into the layers of a stack
     sheet = np.concatenate([np.asarray(Image.open(path(f)).convert("RGB")) for f in surfaces], 1)
     Image.fromarray(sheet).save(os.path.join(folder, "surfaces.png"), optimize=True)
+    sheet = np.concatenate([relief(h, r, m) for (h, r), m in zip(shapes, METRES)], 1)
+    Image.fromarray(sheet).save(os.path.join(folder, "surfaces-relief.png"), optimize=True)
 
 
 if __name__ == "__main__":

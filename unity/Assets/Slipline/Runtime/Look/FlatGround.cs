@@ -40,6 +40,7 @@ namespace Slipline
 
             var material = new Material(Resources.Load<Shader>(Folder + "Test/Ground")) { name = "Concrete" };
             material.SetTexture("_Surfaces", Resources.Load<Texture2DArray>(TownWorld.Folder + "surfaces"));
+            material.SetTexture("_Reliefs", Resources.Load<Texture2DArray>(TownWorld.Folder + "surfaces-relief"));
             material.SetFloat("_UvScale", 1f / Grain);
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = material;

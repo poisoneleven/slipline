@@ -238,6 +238,12 @@ light, color grading.
    to three draw calls draw a tuft of 64 blades up to 1,536 times. About 29,000 triangles on average, 84,000 at the most. Blades
    get fewer with the distance and shrink away at 46 m, so none pops up. They are lit by the baked light; the car's shadow falls
    on them. "Graphics" in the settings makes them thinner (medium 60 %, low 30 %). `grass.bytes` adds 1.5 MB to the download.
+2. **Relief and roughness (PBR textures).** Asphalt, paving, roof tiles and everything in the picture of the houses now also say
+   which way each place faces and how rough it is (`surfaces-relief.png`, `atlas-relief.png`). The painters in
+   `tools/build-town` know the shape of what they paint: chippings, rounded paving stones, waves of tiles, windows in their
+   reveals, slats, beams, bricks, plaster. The light is physically based: the sun mirrored in rough surfaces (GGX) and the sky or
+   the street mirrored in smooth ones. No pane hangs quite straight, so windows flash one after the other. The colours are the
+   same as before. Costs one more texture for each pixel of the ground and the houses, and no more draw calls.
 
 ## Speed: less to draw, the same picture (28 Dec 2026)
 

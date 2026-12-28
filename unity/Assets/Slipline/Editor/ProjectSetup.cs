@@ -168,7 +168,9 @@ namespace Slipline.EditorTools
             if (data == null || data.bytes.Length < 1000000) throw new System.InvalidOperationException("Slipline: no town in " + dir + "town.bytes");
             var town = new Slipline.Core.TownFile(data.bytes);
             GameTextures.Check(GameTextures.Surfaces);
+            GameTextures.Check(GameTextures.Reliefs);
             GameTextures.Check(dir + "atlas.png");
+            GameTextures.Check(dir + "atlas-relief.png");
             GameTextures.Check(dir + "leaf.png");
             GameTextures.Check(dir + "trees.png");
             foreach (var name in new[] { "Town/Town", "Town/TownGround", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Horizon", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car", "Car/CarDrive" })
