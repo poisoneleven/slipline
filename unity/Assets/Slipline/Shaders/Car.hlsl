@@ -168,8 +168,10 @@ half4 CarFragment(Varyings i, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_T
     float open = lerp(1.0, i.uv.y, _SeenInUv);          // the share of the sky's light that gets here; the paint's picture
     float seen = lerp(open, saturate(map.r * 1.05), _Coat); // is already darker in such places
 
+    half3 gleam = shiny * sun * CarGlint(n, v, l, rough);
+    gleam /= max(1.0h, max(gleam.r, max(gleam.g, gleam.b)) * _Coat); // a whole boot lid that glows would be too much: only the sun in the clear coat does
     half3 c = tint.rgb * (into * tint.a) * (sun + half3(SampleSH(half3(n))) * half(open)) // of glass only the tint fades, not what it reflects
-            + shiny * sun * CarGlint(n, v, l, rough)
+            + gleam
             + CarSurroundings(r, half(rough)) * lerp(shiny, half(saturate(2.0 - rough - into)).xxx, edge) * (half(1.0 / (1.0 + rough2 * rough2)) * CarFree(seen, nov, rough));
 
     if (_Coat > 0.0h)
