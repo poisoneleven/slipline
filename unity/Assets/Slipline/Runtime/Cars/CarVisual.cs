@@ -44,7 +44,7 @@ namespace Slipline
         Color tailEmission;
         DriveModel drive;
         bool full = true;
-        int braking = -1; // whether the tail lamps shine: 0, 1 or not known yet
+        int shining = -1; // whether the brake lights shine: 0, 1 or not known yet
 
         /// <summary>
         /// Whether the car is shown with every detail, as it stands in the garage, or as it is drawn while driving.
@@ -55,7 +55,7 @@ namespace Slipline
             set
             {
                 full = value || drive == null;
-                braking = -1; // the lamps change with it
+                shining = -1; // the lamps change with it
                 gameObject.SetActive(full);
                 if (drive != null) drive.gameObject.SetActive(!full);
             }
@@ -102,7 +102,7 @@ namespace Slipline
             }
 
             // Convert every glTF material to the game's own (MaterialLibrary.FromGltf), once per source material.
-            // "Paint" and "TailLight" stay single shared instances so the garage and brakes can drive them.
+            // "Paint" and "TailLight" stay single shared instances so the garage and the brake lights can drive them.
             var converted = new Dictionary<Material, Material>();
             foreach (var r in GetComponentsInChildren<Renderer>(true))
             {
@@ -174,8 +174,9 @@ namespace Slipline
         /// <summary>
         /// Pose the parts. Roll/pitch in degrees (roll: positive = body leans right); steer in degrees of
         /// yaw (positive = right); spins in degrees of wheel rotation (positive = rolling forward).
+        /// The lamps at the back are dark unless the brake lights shine.
         /// </summary>
-        public void Animate(float rollDeg, float pitchDeg, float steerDeg, float frontSpinDeg, float rearSpinDeg, bool braking)
+        public void Animate(float rollDeg, float pitchDeg, float steerDeg, float frontSpinDeg, float rearSpinDeg, bool brakeLights)
         {
             if (!full)
                 drive.Pose(Quaternion.AngleAxis(pitchDeg, Vector3.right) * Quaternion.AngleAxis(-rollDeg, Vector3.forward), steerDeg, frontSpinDeg, rearSpinDeg);
@@ -187,9 +188,9 @@ namespace Slipline
                 foreach (var p in frontSpin) p.t.localRotation = Quaternion.AngleAxis(frontSpinDeg, p.axisA) * p.rest;
                 foreach (var p in rearSpin) p.t.localRotation = Quaternion.AngleAxis(rearSpinDeg, p.axisA) * p.rest;
             }
-            if (this.braking == (braking ? 1 : 0)) return;
-            this.braking = braking ? 1 : 0;
-            foreach (var m in tails) if (m != null) SetColor(m, tailEmission * (full ? 1f : braking ? 14f : 6f), "_EmissionColor"); // it drives with its lights on
+            if (shining == (brakeLights ? 1 : 0)) return;
+            shining = brakeLights ? 1 : 0;
+            foreach (var m in tails) if (m != null) SetColor(m, brakeLights ? tailEmission * 14f : Color.black, "_EmissionColor");
         }
 
         /// <summary>Draws the car into the picture that the wet road mirrors.</summary>

@@ -288,6 +288,7 @@ namespace Slipline
                 endTimer -= Time.unscaledDeltaTime;
                 if (endTimer <= 0f) FinishRun();
             }
+            car.brakeLights = (state == State.Playing || state == State.Paused) && Run?.phase == RunPhase.Countdown;
         }
 
         void FinishRun()

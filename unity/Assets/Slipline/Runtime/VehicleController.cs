@@ -43,6 +43,8 @@ namespace Slipline
         [Header("Game")]
         [Tooltip("False: no steering, feet on the brake (countdown, crash).")]
         public bool controlsEnabled = true;
+        [Tooltip("The brake lights shine. The game has no brake: they only do while the car waits for the start.")]
+        public bool brakeLights;
 
         public DriveSession Session { get; private set; }
         public DriftVehicleSim Sim { get; private set; }
@@ -224,7 +226,7 @@ namespace Slipline
             rearSpin = (rearSpin + Sim.vLong * (1f + Sim.rearSliding * 0.35f) / r * Mathf.Rad2Deg * dt) % 360f;
             if (visual != null)
             {
-                visual.Animate(rollPitch.x, rollPitch.y, steerDeg, wheelSpin, rearSpin, Sim.ax < -3f);
+                visual.Animate(rollPitch.x, rollPitch.y, steerDeg, wheelSpin, rearSpin, brakeLights);
                 return;
             }
             foreach (var t in frontWheels) if (t) t.localRotation = Quaternion.Euler(wheelSpin, steerDeg, 0f);
