@@ -3,21 +3,21 @@ using System;
 namespace Slipline.Core
 {
     /// <summary>
-    /// The town's lap as a road to drive round and round: its heights, the surface to the left and right of it with the
-    /// kerbs, and the room for the camera between the houses.
+    /// The lap of a map as a road to drive round and round: its heights, the surface to the left and right of it with the
+    /// kerbs, and the room for the camera between houses and trees.
     /// </summary>
     public sealed class TownRoad
     {
         /// <summary>Metre of the lap where it starts and ends, painted on the road under the gantry (LINE in street.py).</summary>
         public const float Line = 28f;
 
-        public readonly TownFile file;
+        public readonly LapFile file;
         /// <summary>Metres per lap.</summary>
         public int Lap => file.length;
 
-        public TownRoad(TownFile file) { this.file = file; }
+        public TownRoad(LapFile file) { this.file = file; }
 
-        /// <summary>A road without an end, once round the town per lap. Every drive needs its own, as it is forgotten
+        /// <summary>A road without an end, once round per lap. Every drive needs its own, as it is forgotten
         /// behind the car.</summary>
         public TrackPath Drive()
         {
