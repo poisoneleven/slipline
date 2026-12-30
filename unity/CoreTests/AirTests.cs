@@ -63,7 +63,7 @@ static class AirTests
         {
             var q = town.lap[m]; int x = (int)MathF.Floor(q.x / air.Side) - Window / 2, y = (int)MathF.Floor(q.y / air.Side) - Window / 2;
             clock.Restart(); long before = GC.GetAllocatedBytesForCurrentThread();
-            known += air.Fill(x, y, Window, piece);
+            known += air.Fill(x, y, Window, 0, piece);
             made += GC.GetAllocatedBytesForCurrentThread() - before; took += clock.Elapsed.TotalMilliseconds;
             for (int j = 0; j < side; j += 5)
                 for (int i = 0; i < side; i += 3)

@@ -68,6 +68,7 @@ half3 RingStuff(RingVaryings i, half4 track, bool plain, out half3 relief, out h
     half grain = t.g; // before it is tinted: chippings are brighter than what holds them
     t *= i.v.tint.rgb;
     if (green) t *= lerp(half3(TOWN_LAWN), half3(1.0h, 0.94h, 0.80h), kind == RING_LAND ? half(i.v.uv.x) : 0.0h); // the land: fields, paths
+    else if (kind == RING_VERGE) t *= half3(0.70h, 0.66h, 0.58h); // earth and gravel, darker than any road
     if (kind == RING_ASPHALT)
     {
         t *= track.g * 2.0h;

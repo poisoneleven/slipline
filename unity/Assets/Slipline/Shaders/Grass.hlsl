@@ -11,12 +11,12 @@
 #define GRASS_FULL 500.0
 #define GRASS_CLOSE 12.0
 #define GRASS_FALL 1.8
-#define GRASS_MOST 512.0
+#define GRASS_MOST 1024.0
 
 TEXTURE2D(_Lawns);          // eight texels for each square of lawn
 float4 _GrassLow;           // the corner of the town from which their places are counted
 float4 _GrassSee;           // x: how dense the grass is
-float4 _GrassList[128];     // for each tuft: number of its square times 8, plus number of the tuft on it
+float4 _GrassList[128];     // for each tuft: number of its square times 16, plus number of the tuft on it
 
 struct GrassVaryings
 {
@@ -43,8 +43,8 @@ float3 GrassChance(float3 p)
 GrassVaryings GrassVertex(float3 corner : POSITION, uint tuft : SV_InstanceID)
 {
     GrassVaryings o = (GrassVaryings)0;
-    int entry = int(_GrassList[tuft >> 2][tuft & 3] + 0.5), square = entry >> 3;
-    float k = float(entry & 7) * 64.0 + corner.x;
+    int entry = int(_GrassList[tuft >> 2][tuft & 3] + 0.5), square = entry >> 4;
+    float k = float(entry & 15) * 64.0 + corner.x;
     float4 a = GrassTexel(square, 0), b = GrassTexel(square, 1), c = GrassTexel(square, 2);
     float size = c.a;
     float2 at = float2(a.x + a.y * 256.0, a.z + a.w * 256.0); // from the low corner: east, north
@@ -72,7 +72,8 @@ GrassVaryings GrassVertex(float3 corner : POSITION, uint tuft : SV_InstanceID)
     float x = foot.x, y = foot.z;
     float lump = 0.5 + 0.5 * sin(x * 1.9 + 1.7 * sin(y * 1.3)) * sin(y * 2.3 + 1.9 * sin(x * 1.1));
     float field = 0.5 + 0.5 * sin(x * 0.21 + 2.0 * sin(y * 0.13)) * sin(y * 0.17 + 2.0 * sin(x * 0.19));
-    float tall = (0.075 + 0.075 * lump + 0.05 * field) * (0.55 + 0.7 * h.z) * grown;
+    float4 fed = GrassTexel(square, 3); // light from around; how tall the grass grows here, 128 = as in a garden
+    float tall = (0.075 + 0.075 * lump + 0.05 * field) * (0.55 + 0.7 * h.z) * (fed.a / 128.0) * grown;
     float pixel = d * 2.0 / (abs(UNITY_MATRIX_P._m11) * _ScreenParams.y);
     float wide = max(0.012, pixel * 1.15) * (0.75 + 0.5 * g.x); // never thinner than a pixel, or it would flicker
 
@@ -92,7 +93,7 @@ GrassVaryings GrassVertex(float3 corner : POSITION, uint tuft : SV_InstanceID)
     float3 light = _MainLightPosition.xyz, sun = _MainLightColor.rgb * (TOWN_SHADE + (1.0 - TOWN_SHADE) * lit);
     float glow = saturate(dot(e / d, light));
     float gain = saturate(dot(n, light)) * 0.95 + 0.6 * glow * glow * glow + 0.05; // some light shines through
-    float3 around = TownAround(half3(GrassTexel(square, 3).rgb / 255.0));
+    float3 around = TownAround(half3(fed.rgb / 255.0));
 
     float3 p, colour;
     bool flower = frac(h.y * 97.0) < 0.022 * saturate(field * 3.0 - 1.4) && tall > 0.05;

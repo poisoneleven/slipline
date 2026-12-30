@@ -18,7 +18,7 @@ namespace Slipline.Core
     public sealed class GrassFile
     {
         /// <summary>Bytes per square; blades in a tuft; tufts on a square, at most.</summary>
-        public const int Stride = 32, Tuft = 64, Tufts = 8;
+        public const int Stride = 32, Tuft = 64, Tufts = 16;
         /// <summary>Grass is drawn up to this far away (m).</summary>
         public const float Reach = 46f;
         /// <summary>Blades per m² next to the camera; up to where there are as many; how fast they thin out farther away.</summary>

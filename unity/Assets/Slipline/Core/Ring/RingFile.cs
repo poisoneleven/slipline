@@ -4,7 +4,7 @@ using System.Text;
 namespace Slipline.Core
 {
     /// <summary>What a block of the ring's file holds, in the order in which the file numbers them.</summary>
-    public enum RingBlock { Lap, Profile, Light, Crowns, Shape, Floor, Woods, Cuts, Grass, Ground, Things, Nets, Paint, Houses }
+    public enum RingBlock { Lap, Profile, Light, Crowns, Shape, Floor, Woods, Cuts, Grass, Ground, Things, Nets, Paint, Houses, Air }
 
     /// <summary>
     /// The Nordschleife, written by tools/build-ring (write.py describes the format): the lap to drive, metre by metre, and
@@ -53,8 +53,8 @@ namespace Slipline.Core
         public readonly Tree[] trees;
         /// <summary>The first tree of each piece, and the end.</summary>
         public readonly int[] firstTree;
-        /// <summary>What lies on the ground, and what stands on it: what can be ahead of the camera, and all around it.</summary>
-        public readonly Runs groundAhead, groundAll, thingsAhead, thingsAll;
+        /// <summary>The ground, trees and houses, rails and other things beside the track: what can be ahead of the camera, and all around it.</summary>
+        public readonly Runs groundAhead, groundAll, woodsAhead, woodsAll, thingsAhead, thingsAll;
 
         public RingFile(byte[] file) : base(file)
         {
@@ -84,7 +84,7 @@ namespace Slipline.Core
                     case RingBlock.Woods: Open(b); trees = ReadTrees(out firstTree); break;
                     case RingBlock.Cuts:
                         Open(b);
-                        groundAhead = ReadRuns(); groundAll = ReadRuns(); thingsAhead = ReadRuns(); thingsAll = ReadRuns();
+                        groundAhead = ReadRuns(); groundAll = ReadRuns(); woodsAhead = ReadRuns(); woodsAll = ReadRuns(); thingsAhead = ReadRuns(); thingsAll = ReadRuns();
                         break;
                 }
         }
@@ -178,6 +178,41 @@ namespace Slipline.Core
             for (int i = 0; i < pieces; i++) first[i + 1] = first[i] + count[i];
             if (first[pieces] != n) throw new FormatException("damaged list of trees");
             return t;
+        }
+
+        /// <summary>The shade in the air beside the track, as <see cref="AirFile"/> reads it; null if there is none.</summary>
+        public byte[] Beams()
+        {
+            if (!Find(RingBlock.Air, out var b)) return null;
+            Open(b);
+            return buffer.AsSpan(0, b.size).ToArray();
+        }
+
+        /// <summary>
+        /// The grass beside the track, as <see cref="GrassFile"/> reads it; null if there is none. In the file, the bytes of
+        /// all squares stand in rows, as differences, because that packs better.
+        /// </summary>
+        public byte[] Lawns()
+        {
+            if (!Find(RingBlock.Grass, out var b)) return null;
+            Open(b);
+            const int wide = GrassFile.Stride;
+            int count = BitConverter.ToInt32(buffer, 16), start = b.size - wide * count;
+            var o = new byte[b.size];
+            Buffer.BlockCopy(buffer, 0, o, 0, start);
+            for (int k = 0; k < 6; k += 2) // places: two bytes each
+                for (int i = 0, v = 0, low = start + k * count, to = start + k; i < count; i++, to += wide)
+                {
+                    v += buffer[low + i] | buffer[low + count + i] << 8;
+                    o[to] = (byte)v; o[to + 1] = (byte)(v >> 8);
+                }
+            for (int k = 6; k < wide; k++)
+                for (int i = 0, v = 0, from = start + k * count, to = start + k; i < count; i++, to += wide)
+                {
+                    v = k < 16 ? v + buffer[from + i] : buffer[from + i];
+                    o[to] = (byte)v;
+                }
+            return o;
         }
 
         /// <summary>Unpacks a mesh. Its patches are pieces of the lap, one after another.</summary>

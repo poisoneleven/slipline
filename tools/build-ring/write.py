@@ -26,7 +26,7 @@ import pack  # noqa: E402
 from plants import KINDS  # noqa: E402
 
 VERSION = 1
-LAP, PROFILE, LIGHT, CROWNS, SHAPES, FLOOR, WOODS, CUTS, GRASS, GROUND, THINGS, NETS, PAINT, HOUSES = range(14)
+LAP, PROFILE, LIGHT, CROWNS, SHAPES, FLOOR, WOODS, CUTS, GRASS, GROUND, THINGS, NETS, PAINT, HOUSES, AIR = range(15)
 CORNERS = 62000
 STEP = 1 / 200
 FADE = 6.0
@@ -131,16 +131,16 @@ def woods(L, looks):
 
 
 def cuts(L):
-    """What is in sight from each piece of the lap, as runs of pieces: of what lies on the ground, then of what stands on it; first
-    what can be ahead of the camera, then all around."""
+    """What is in sight from each piece of the lap, as runs of pieces: of the ground, then of trees and houses, then of rails and
+    all the other things beside the track; first what can be ahead of the camera, then all around."""
     n = L.pieces
     path = WORK + "/sight.npz"
     if os.path.exists(path):
         S = np.load(path)
-        see = [S["flat_ahead"], S["flat_all"], S["tall_ahead"], S["tall_all"]]
+        see = [S["flat_ahead"], S["flat_all"], S["tall_ahead"], S["tall_all"], S["rail_ahead"], S["rail_all"]]
     else:
         d = (np.arange(n)[None] - np.arange(n)[:, None] + n // 2) % n - n // 2
-        see = [(d >= -1) & (d <= SIGHT), np.abs(d) <= SIGHT] * 2
+        see = [(d >= -1) & (d <= SIGHT), np.abs(d) <= SIGHT] * 3
     out, total = b"", 0
     for rows in see:
         runs = []
@@ -155,7 +155,17 @@ def cuts(L):
         flat = [x for r in runs for x in r]
         total += len(flat)
         out += struct.pack("<i", len(flat)) + chapters._planes([len(r) for r in runs], 1) + chapters._planes([a for a, _ in flat], 2) + chapters._planes([c for _, c in flat], 2)
-    return out, total / 4 / n
+    return out, total / 6 / n
+
+
+def lawns(path):
+    """grass.bytes with the 32 bytes of the squares as 32 rows, each as differences: that packs better (RingFile.Lawns)."""
+    raw = open(path, "rb").read()
+    count = struct.unpack_from("<i", raw, 16)[0]
+    d = np.frombuffer(raw, np.uint8, offset=len(raw) - 32 * count).reshape(count, 32)
+    wide = [np.diff(d[:, k].astype(np.int64) | d[:, k + 1].astype(np.int64) << 8, prepend=0) & 0xFFFF for k in (0, 2, 4)]
+    rows = [r for w in wide for r in (w & 255, w >> 8)] + [np.diff(d[:, k].astype(np.int64), prepend=0) & 255 for k in range(6, 16)] + [d[:, k] for k in range(16, 32)]
+    return raw[: len(raw) - 32 * count] + b"".join(r.astype(np.uint8).tobytes() for r in rows)
 
 
 def picture(L):
@@ -191,7 +201,9 @@ def main(target=TARGET):
     blocks.append((CUTS, raw, (0, 0, 0)))
     log("%d trees, %.2f runs in sight per piece" % (n, runs))
     if os.path.exists(WORK + "/grass.bytes"):
-        blocks.append((GRASS, open(WORK + "/grass.bytes", "rb").read(), (0, 0, 0)))
+        blocks.append((GRASS, lawns(WORK + "/grass.bytes"), (0, 0, 0)))
+    if os.path.exists(WORK + "/air.bytes"):
+        blocks.append((AIR, open(WORK + "/air.bytes", "rb").read(), (0, 0, 0)))
     G = np.load(WORK + "/ground.npz")
     parts = {k: G[k] for k in G.files}
     if os.path.exists(WORK + "/houses.npz"):
@@ -237,7 +249,7 @@ def main(target=TARGET):
     by = {}
     for (kind, *_), z in zip(blocks, packed):
         by[kind] = by.get(kind, 0) + len(z)
-    names = ("lap", "profile", "light map", "crowns", "tree shapes", "floor", "trees", "sight", "grass", "ground", "things", "nets", "paint", "houses")
+    names = ("lap", "profile", "light map", "crowns", "tree shapes", "floor", "trees", "sight", "grass", "ground", "things", "nets", "paint", "houses", "sunbeams")
     log("%.2f MB: %s" % (os.path.getsize(target) / 1e6, ", ".join("%s %.2f" % (names[k], v / 1e6) for k, v in sorted(by.items()))))
 
 

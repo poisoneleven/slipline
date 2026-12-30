@@ -31,6 +31,13 @@ SAMPLER(sampler_SurfaceMap);
 TEXTURE2D(_EmissionMap);
 SAMPLER(sampler_EmissionMap);
 
+// On a large map the car can be kilometres away from the origin. Numbers that large are too coarse for what lies only a
+// millimetre before something else, like the number plate. So the car's own place, the same for all its corners, is added last.
+float4 CarToHClip(float3 at)
+{
+    return mul(UNITY_MATRIX_VP, float4(mul((float3x3)unity_ObjectToWorld, at), 0.0)) + mul(UNITY_MATRIX_VP, float4(unity_ObjectToWorld._m03, unity_ObjectToWorld._m13, unity_ObjectToWorld._m23, 1.0));
+}
+
 #ifdef CAR_IN_PARTS
 struct Attributes
 {
@@ -80,7 +87,7 @@ Varyings CarVertex(Attributes v)
     float3 at, normal;
     CarCorner(v, at, normal);
     o.positionWS = TransformObjectToWorld(at);
-    o.positionCS = TransformWorldToHClip(o.positionWS);
+    o.positionCS = CarToHClip(at);
     o.normalWS = TransformObjectToWorldNormal(normal);
     o.uv = v.uv;
     float up = GetOddNegativeScale(); // -1 in the mirror image: from here on it is where the car is
@@ -227,7 +234,7 @@ float4 CarDepthVertex(Attributes v) : SV_POSITION
 {
     float3 at, normal;
     CarCorner(v, at, normal);
-    return TransformWorldToHClip(TransformObjectToWorld(at));
+    return CarToHClip(at);
 }
 
 half4 CarNothing() : SV_Target { return 0; }

@@ -38,7 +38,7 @@ namespace Slipline
         readonly Texture2D shade;
         readonly Mesh sky;
         readonly RenderParams overSky;
-        int west = int.MinValue, south;
+        int west = int.MinValue, south, begin;
         RenderTexture picture, spare;
         bool on;
 
@@ -86,8 +86,8 @@ namespace Slipline
             int x = Mathf.FloorToInt(middle.x / file.Side + 0.5f) - Tiles / 2, y = Mathf.FloorToInt(middle.y / file.Side + 0.5f) - Tiles / 2;
             if (x != west || y != south)
             {
-                west = x; south = y;
-                Known = file.Fill(x, y, Tiles, piece);
+                west = x; south = y; begin = file.Begin(road);
+                Known = file.Fill(x, y, Tiles, begin, piece);
                 for (int k = 0; k < piece.Length; k++) shade.SetPixelData(piece[k], k);
                 shade.Apply(false);
             }
@@ -100,7 +100,7 @@ namespace Slipline
             look.SetVector(UpId, up * (2f * high));
             look.SetVector(WayId, sun);
             look.SetVector(SlantId, new Vector4(slant.x, slant.y, file.level, road));
-            look.SetVector(LiesId, new Vector4(1f / (Tiles * file.Side), file.range, file.low, (Tiles - 1) * 0.5f * file.Side));
+            look.SetVector(LiesId, new Vector4(1f / (Tiles * file.Side), file.range, file.low + begin * file.Step, (Tiles - 1) * 0.5f * file.Side));
             look.SetVector(MiddleId, middle);
             float deep = Vector3.Dot(sun, ahead);
             look.SetVector(SunId, new Vector4((Vector3.Dot(sun, right) / wide + deep) * 0.5f, (Vector3.Dot(sun, up) / high + deep) * 0.5f, deep, Smooth));
