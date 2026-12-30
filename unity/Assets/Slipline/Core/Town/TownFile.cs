@@ -36,6 +36,10 @@ namespace Slipline.Core
         public ushort[] size;
         public readonly Sights seen = new Sights();
 
+        /// <summary>The same patches once more for the distance, with fewer triangles between the same corners; 0 if there are none.</summary>
+        public int coarseIndices;
+        public ushort[] coarse, coarseSize;
+
         static void Room<T>(ref T[] o, int n) { if (o == null || o.Length < n) o = new T[n + n / 4]; }
 
         /// <summary>Makes room for a mesh of this size.</summary>
@@ -52,6 +56,9 @@ namespace Slipline.Core
         }
 
         public void Patches(int n) { patches = n; Room(ref size, n); }
+        /// <summary>Makes room for their coarse version, whose <see cref="coarseSize"/> is known.</summary>
+        internal void Coarse(int nIndices) { coarseIndices = nIndices; Room(ref coarse, nIndices); }
+        internal void CoarsePatches() => Room(ref coarseSize, patches);
     }
 
     /// <summary>For a row of things, the chapters each is seen from: as runs of chapters.</summary>

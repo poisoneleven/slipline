@@ -71,6 +71,23 @@ def road(L):
     return raw
 
 
+def coarse(corners, first, pieces):
+    """The ground once more with fewer triangles (coarse.py), for the pieces of one block: triangles per piece, and which of the
+    block's corners they use. The first of the three is the lowest, and they are sorted by it."""
+    Z = np.load(WORK + "/coarse.npz")
+    k = (Z["piece"] >= first) & (Z["piece"] < first + pieces)
+    tri, own = Z["tri"][k], Z["piece"][k] - first
+    _, number = chapters._index(np.concatenate([corners, tri.reshape(-1, 19)]))
+    place = np.full(number.max() + 1, -1)
+    place[number[: len(corners)]] = np.arange(len(corners))
+    t = place[number[len(corners) :]].reshape(-1, 3)
+    assert t.min(initial=0) >= 0, "the coarse ground is not the one of this ground: run coarse.py"
+    turn = np.argmin(t, 1)
+    t = np.stack([t[np.arange(len(t)), (turn + i) % 3] for i in range(3)], 1)
+    t = t[np.lexsort((t[:, 0], own))]
+    return chapters._planes(np.bincount(own, minlength=pieces), 2) + chapters._planes(t[:, 0], 2) + pack._planes(t[:, 1] - t[:, 0], 2) + pack._planes(t[:, 2] - t[:, 0], 2)
+
+
 def split(tri, piece):
     """The triangles of a mesh in blocks of whole pieces that 16 bits can count."""
     order = np.argsort(piece, kind="stable")
@@ -101,9 +118,11 @@ def mesh_blocks(kind, tri, piece, pieces):
 
     def one(j):
         keys, t, first, counts = j
-        raw, _, _ = pack.mesh(keys, t)
-        counts = np.r_[counts, np.zeros(0, int)]
-        return kind, raw + struct.pack("<ii", first, len(counts)) + chapters._planes(counts, 2), (len(keys), len(t), 0)
+        raw, corners, _ = pack.mesh(keys, t)
+        raw += struct.pack("<ii", first, len(counts)) + chapters._planes(counts, 2)
+        if kind == GROUND:
+            raw += coarse(corners, first, len(counts))
+        return kind, raw, (len(keys), len(t), 0)
 
     with ThreadPoolExecutor(4) as pool:
         return list(pool.map(one, jobs))
@@ -131,16 +150,17 @@ def woods(L, looks):
 
 
 def cuts(L):
-    """What is in sight from each piece of the lap, as runs of pieces: of the ground, then of trees and houses, then of rails and
-    all the other things beside the track; first what can be ahead of the camera, then all around."""
+    """What is in sight from each piece of the lap, as runs of pieces: of the ground close by, of all other ground, which is drawn in
+    its coarse version, of trees and houses, and of rails and all the other things beside the track; of each first what can be
+    ahead of the camera, then all around."""
     n = L.pieces
     path = WORK + "/sight.npz"
     if os.path.exists(path):
         S = np.load(path)
-        see = [S["flat_ahead"], S["flat_all"], S["tall_ahead"], S["tall_all"], S["rail_ahead"], S["rail_all"]]
+        see = [S[k + a] for k in ("fine", "flat", "tall", "rail") for a in ("_ahead", "_all")]
     else:
         d = (np.arange(n)[None] - np.arange(n)[:, None] + n // 2) % n - n // 2
-        see = [(d >= -1) & (d <= SIGHT), np.abs(d) <= SIGHT] * 3
+        see = [(d >= -1) & (d <= SIGHT), np.abs(d) <= SIGHT] + [d > n, d > n] + [(d >= -1) & (d <= SIGHT), np.abs(d) <= SIGHT] * 2
     out, total = b"", 0
     for rows in see:
         runs = []
@@ -155,7 +175,7 @@ def cuts(L):
         flat = [x for r in runs for x in r]
         total += len(flat)
         out += struct.pack("<i", len(flat)) + chapters._planes([len(r) for r in runs], 1) + chapters._planes([a for a, _ in flat], 2) + chapters._planes([c for _, c in flat], 2)
-    return out, total / 6 / n
+    return out, total / 8 / n
 
 
 def lawns(path):

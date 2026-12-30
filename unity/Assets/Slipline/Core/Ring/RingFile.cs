@@ -53,8 +53,11 @@ namespace Slipline.Core
         public readonly Tree[] trees;
         /// <summary>The first tree of each piece, and the end.</summary>
         public readonly int[] firstTree;
-        /// <summary>The ground, trees and houses, rails and other things beside the track: what can be ahead of the camera, and all around it.</summary>
-        public readonly Runs groundAhead, groundAll, woodsAhead, woodsAll, thingsAhead, thingsAll;
+        /// <summary>
+        /// The ground close to the camera; all other ground, to be drawn in its coarse version; trees and houses; rails and other
+        /// things beside the track: what can be ahead of the camera, and all around it.
+        /// </summary>
+        public readonly Runs closeAhead, closeAll, groundAhead, groundAll, woodsAhead, woodsAll, thingsAhead, thingsAll;
 
         public RingFile(byte[] file) : base(file)
         {
@@ -84,7 +87,7 @@ namespace Slipline.Core
                     case RingBlock.Woods: Open(b); trees = ReadTrees(out firstTree); break;
                     case RingBlock.Cuts:
                         Open(b);
-                        groundAhead = ReadRuns(); groundAll = ReadRuns(); woodsAhead = ReadRuns(); woodsAll = ReadRuns(); thingsAhead = ReadRuns(); thingsAll = ReadRuns();
+                        closeAhead = ReadRuns(); closeAll = ReadRuns(); groundAhead = ReadRuns(); groundAll = ReadRuns(); woodsAhead = ReadRuns(); woodsAll = ReadRuns(); thingsAhead = ReadRuns(); thingsAll = ReadRuns();
                         break;
                 }
         }
@@ -215,7 +218,9 @@ namespace Slipline.Core
             return o;
         }
 
-        /// <summary>Unpacks a mesh. Its patches are pieces of the lap, one after another.</summary>
+        /// <summary>
+        /// Unpacks a mesh. Its patches are pieces of the lap, one after another; the ground's come with their coarse version.
+        /// </summary>
         /// <returns>The first of them. The ground and the houses have one more after the last: the country far around.</returns>
         public int Unpack(in Block b, TownMesh to)
         {
@@ -224,8 +229,30 @@ namespace Slipline.Core
             int first = Int(buffer);
             to.Patches(Int(buffer));
             Shorts(to.size, to.patches);
+            to.coarseIndices = 0;
+            if (b.kind == RingBlock.Ground) ReadCoarse(to);
             return first;
         }
+
+        void ReadCoarse(TownMesh to)
+        {
+            to.CoarsePatches();
+            Shorts(to.coarseSize, to.patches);
+            int n = 0;
+            for (int p = 0; p < to.patches; p++) n += to.coarseSize[p];
+            to.Coarse(3 * n);
+            if (few.Length < n) few = new ushort[n + n / 4];
+            Shorts(few, n);
+            for (int i = 0, b = at, c = at + 2 * n; i < n; i++)
+            {
+                int first = few[i];
+                to.coarse[3 * i] = (ushort)first;
+                to.coarse[3 * i + 1] = (ushort)(first + (buffer[b + i] | buffer[b + n + i] << 8));
+                to.coarse[3 * i + 2] = (ushort)(first + (buffer[c + i] | buffer[c + n + i] << 8));
+            }
+            at += 4 * n;
+        }
+        ushort[] few = new ushort[0];
 
         // ------------------------------------------------------------------------------------
         // Trees

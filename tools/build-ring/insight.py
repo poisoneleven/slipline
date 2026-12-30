@@ -25,6 +25,8 @@ AHEAD = 76.0          # degrees; TownWorld.cs draws everything around from 67 on
 RAILS, WOODS = 430.0, 1500.0  # m: up to there rails, and trees and houses are drawn
 RUNS = 3, 4           # draw calls for one kind of thing, at most: ahead, all around
 CLOSE = 2             # pieces: gaps in a run no longer than this are drawn as well
+FINE = 190.0          # m: ground whose part of the track is closer to the camera is drawn in its fine version, all other in the coarse one
+FINES = 2             # draw calls for it, at most
 
 
 def places(L, p):
@@ -79,8 +81,9 @@ def one(p):
     return p, out[..., :n], seen
 
 
-def runs(row, most):
-    """Joins runs of pieces over small gaps, and then the ones closest to each other until there are few enough."""
+def runs(row, most, never=None):
+    """Joins runs of pieces over small gaps, and then the ones closest to each other until there are few enough. never: pieces
+    that must not be joined in."""
     n = len(row)
     if row.all() or not row.any():
         return row
@@ -91,8 +94,11 @@ def runs(row, most):
         e = np.diff(np.r_[0, q.astype(int), 0])
         a, b = np.flatnonzero(e == 1), np.flatnonzero(e == -1)
         gaps = np.r_[a[1:], a[0] + n] - b
+        if never is not None:
+            t = np.concatenate([np.roll(never, -start)] * 2)
+            gaps = np.where([t[q : q + w].any() for q, w in zip(b, gaps)], 9 * n, gaps)
         g = int(np.argmin(gaps))
-        if len(a) < 2 or gaps[g] > CLOSE and len(a) <= most:
+        if len(a) < 2 or gaps[g] > CLOSE and len(a) <= most or gaps[g] > n:
             return row
         k = (np.arange(b[g], b[g] + gaps[g]) + start) % n
         row = row.copy()
@@ -148,16 +154,26 @@ def main():
     k = np.arange(n)
     see[0, :, k, k] = see[2, :, k, k] = True
     print("%5.0f s  in sight from a piece on average, ahead: %s" % (time.time() - t0, see[:, 0].sum(-1).mean(-1).round(1)), flush=True)
-    for w in range(3):
-        for a in range(2):
+    # the ground close to the camera, in its fine version
+    q = L.p[::4]
+    d = np.hypot(*(q[:, None] - q[None]).transpose(2, 0, 1))
+    own = np.arange(0, L.n, 4) // PIECE
+    first = np.unique(own, return_index=True)[1]
+    near = np.minimum.reduceat(np.minimum.reduceat(d, first, 0), first, 1) < FINE
+    fine = np.zeros((2, n, n), bool)
+    for a in range(2):
+        fine[a] = np.array([runs(r, FINES) for r in see[0, a] & near])
+        see[0, a] = np.array([runs(r, RUNS[a], t) for r, t in zip(see[0, a] & ~fine[a], fine[a])])
+        assert not (fine[a] & see[0, a]).any()
+        for w in (1, 2):
             see[w, a] = np.array([runs(r, RUNS[a]) for r in see[w, a]])
     # trees that nobody sees from anywhere are left out, but for the ones beside the road
     keep = tree_seen | (np.abs(W["off"]) < 30)
-    np.savez(WORK + "/sight.npz", flat_ahead=see[0, 0], flat_all=see[0, 1], tall_ahead=see[1, 0], tall_all=see[1, 1], rail_ahead=see[2, 0], rail_all=see[2, 1], trees=keep)
+    np.savez(WORK + "/sight.npz", fine_ahead=fine[0], fine_all=fine[1], flat_ahead=see[0, 0], flat_all=see[0, 1], tall_ahead=see[1, 0], tall_all=see[1, 1], rail_ahead=see[2, 0], rail_all=see[2, 1], trees=keep)
     count = lambda own, m=None: np.bincount(own[own < n], minlength=n)
-    each = {"ground": (0, sum(count(q) for _, q, k in parts[:3])), "pictures": (1, 2 * np.bincount(tree_piece[keep], minlength=n)), "houses": (1, count(parts[3][1])), "rails": (2, count(T["piece"]))}
+    each = {"coarse ground": (0, count(np.load(WORK + "/coarse.npz")["piece"])), "pictures": (1, 2 * np.bincount(tree_piece[keep], minlength=n)), "houses": (1, count(parts[3][1])), "rails": (2, count(T["piece"]))}
     for a, name in enumerate(("ahead", "all")):
-        t = {k: see[w, a] @ c for k, (w, c) in each.items()}
+        t = {k: see[w, a] @ c for k, (w, c) in each.items()} | {"fine ground": fine[a] @ sum(count(q) for _, q, k in parts[:3])}
         total = sum(t.values())
         print("%5s: triangles %s; %d on average, 95 %% under %d, most %d (metre %d)" % (name, ", ".join("%s %d" % (k, v.mean()) for k, v in t.items()), total.mean(), np.percentile(total, 95), total.max(), total.argmax() * PIECE))
     print("%5.0f s  %d of %d trees are never seen" % (time.time() - t0, (~keep).sum(), len(keep)))
