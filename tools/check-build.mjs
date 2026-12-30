@@ -9,7 +9,7 @@
 //   cars:2            the garage's third car (0 is the first): from all sides, in another paint, behind the menu, driven on both maps
 //   menu              every scene behind the main menu
 //   tour:<metre>:<n>  n places along the lap, 400 m apart, with the test driver at the wheel
-//   ring:<metre>:<n>  the Nürburgring: it has to be fetched and built while a bar shows how far it is; then n places, 700 m apart
+//   ring:<metre>:<n>  the Nordschleife: it has to be fetched and built while a bar shows how far it is; then n places, 700 m apart
 //   speed             no pictures: how long the game's own code takes per frame (the rest is the graphics card's work)
 //
 // Any error, missing file, pink (missing shader) or empty picture makes it fail. It prints how long loading took and how
@@ -45,7 +45,7 @@ const page = await context.newPage(), errors = [], notes = new Set();
 const harmless = /favicon|orientation\.lock/;
 page.on("pageerror", (e) => { if (!harmless.test(String(e))) errors.push(String(e).slice(0, 400)); });
 page.on("console", (m) => { const t = m.text(); if (m.type() === "error" && !harmless.test(t)) errors.push(t.slice(0, 400)); else if (/exception|slipline:|shader error/i.test(t)) notes.add(t.slice(0, 300)); });
-let ring = false; // the game says when the Nürburgring is there
+let ring = false; // the game says when the Nordschleife is there
 page.on("console", (m) => { if (/slipline: ring ready/i.test(m.text())) ring = true; });
 let song = false; // the menu's song comes as a file of its own, after the start
 page.on("response", (r) => { if (r.url().endsWith("/menu-theme.mp3")) song = r.ok(); if (r.status() >= 400) errors.push(`${r.status()} for ${new URL(r.url()).pathname}`); });
@@ -110,11 +110,11 @@ const open = (name, frames) => tap(220, button[name], frames);
 /** Play, and then a map. */
 const maps = { town: 147, ring: 287, test: 427 };
 const play = async (map, frames) => { await open("play", 5); await tap(220, maps[map], frames); };
-/** Play, the Nürburgring, and wait until it is there. */
+/** Play, the Nordschleife, and wait until it is there. */
 const playRing = async (frames, name) => {
   await play("ring", 2); if (name) await look(name);
-  const t = Date.now(); while (!ring) { if (Date.now() - t > 120000) throw new Error("the Nürburgring is not ready after two minutes"); await new Promise((ok) => setTimeout(ok, 200)); }
-  console.log(`the Nürburgring was there after ${((Date.now() - t) / 1000).toFixed(1)} s`); await drawn(frames);
+  const t = Date.now(); while (!ring) { if (Date.now() - t > 120000) throw new Error("the Nordschleife is not ready after two minutes"); await new Promise((ok) => setTimeout(ok, 200)); }
+  console.log(`the Nordschleife was there after ${((Date.now() - t) / 1000).toFixed(1)} s`); await drawn(frames);
 };
 /** A thumb on the steering bar, held at one place for a while. */
 const steer = async (x, frames, name) => {
@@ -197,7 +197,7 @@ try {
     await tap(40, 37, 5); await tap(220, 593, 14); await playRing(12); await measure("ring");
   } else if (what === "ring") {
     await playRing(6, "ring-loading"); const start = await look("ring-countdown"); await drawn(30);
-    if (!moved(start, await look("ring-run"))) errors.push("the car on the Nürburgring stands still");
+    if (!moved(start, await look("ring-run"))) errors.push("the car on the Nordschleife stands still");
     for (let i = 0; i < +count; i++) { const s = +from + 700 * i; await tell("Visit", s); await drawn(6); await look("ring-" + s); }
   } else if (what === "tour") {
     await play("town", 3);

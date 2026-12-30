@@ -182,19 +182,19 @@ namespace Slipline.EditorTools
         }
 
         /// <summary>
-        /// Stops the build if the Nürburgring's file cannot be read or is not the one that its text belongs to: the game asks for the
+        /// Stops the build if the Nordschleife's file cannot be read or is not the one that its text belongs to: the game asks for the
         /// file by the number in that text, which is part of the game.
         /// </summary>
         static void CheckRing()
         {
             var data = File.ReadAllBytes("Assets/StreamingAssets/" + RingWorld.File);
             var text = AssetDatabase.LoadAssetAtPath<TextAsset>(ResourcesDir + "/Ring/ring.txt");
-            if (text == null) throw new System.InvalidOperationException("Slipline: no text for the Nürburgring's file.");
+            if (text == null) throw new System.InvalidOperationException("Slipline: no text for the Nordschleife's file.");
             string sum = System.BitConverter.ToString(System.Security.Cryptography.MD5.Create().ComputeHash(data)).Replace("-", "").ToLowerInvariant().Substring(0, 12);
-            if (!text.text.StartsWith(sum)) throw new System.InvalidOperationException($"Slipline: the Nürburgring's file ({sum}) is not the one of its text ({text.text.Substring(0, 12)}): run tools/build-ring/write.py.");
+            if (!text.text.StartsWith(sum)) throw new System.InvalidOperationException($"Slipline: the Nordschleife's file ({sum}) is not the one of its text ({text.text.Substring(0, 12)}): run tools/build-ring/write.py.");
             var ring = new Slipline.Core.RingFile(data);
-            CheckShaders("Ring/RingGround", "Ring/RingTree");
-            Debug.Log($"Slipline: Nürburgring of {ring.trees.Length} trees in {ring.blocks.Length} blocks, lap of {ring.length} m, {data.Length / 1000000f:F1} MB, {sum}.");
+            CheckShaders("Ring/RingGround", "Ring/RingPaint", "Ring/RingTree");
+            Debug.Log($"Slipline: Nordschleife of {ring.trees.Length} trees in {ring.blocks.Length} blocks, lap of {ring.length} m, {data.Length / 1000000f:F1} MB, {sum}.");
             ring.Close();
         }
 

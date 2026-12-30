@@ -1,2 +1,2 @@
-0bf4c2737860
-Nürburgring: © GeoBasis-DE / LVermGeoRP 2025, dl-de/by-2-0, www.lvermgeo.rlp.de [data edited]; © OpenStreetMap contributors, Overture Maps Foundation; far hills: Mapzen, SRTM and others.
+ad9559104b3e
+Nordschleife: © GeoBasis-DE / LVermGeoRP 2025, dl-de/by-2-0, www.lvermgeo.rlp.de [data edited]; © OpenStreetMap contributors, Overture Maps Foundation; far hills: Mapzen, SRTM and others.

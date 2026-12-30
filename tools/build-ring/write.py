@@ -12,6 +12,7 @@ sorted by pieces, so that what is in sight is one run of triangles, or two.
 """
 import hashlib
 import os
+import pickle
 import struct
 import sys
 import time
@@ -19,6 +20,8 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+import shapely
+from scipy.ndimage import minimum_filter1d
 
 from lap import ACROSS, HEIGHT, INNER, INNER_TEXELS, LEVEL, MARGIN, ORIGIN, OUTER_TEXELS, PIECE, RAMP, ROWS, STRIP, WIDTH, lap
 from survey import WORK
@@ -41,7 +44,7 @@ TARGET = ASSETS + "/StreamingAssets/ring.bytes"
 TEXT = ASSETS + "/Slipline/Resources/Slipline/Ring/ring.txt"
 BEHIND, DEEP = 0.75, 0.62  # m: from a wall of tyres to the rail, and from its middle to its front (things.py)
 SIGHT = 11   # pieces ahead that are drawn if nobody has worked out yet what is in sight
-NOTES = """Nürburgring: © GeoBasis-DE / LVermGeoRP 2025, dl-de/by-2-0, www.lvermgeo.rlp.de [data edited]; © OpenStreetMap contributors, Overture Maps Foundation; far hills: Mapzen, SRTM and others."""
+NOTES = """Nordschleife: © GeoBasis-DE / LVermGeoRP 2025, dl-de/by-2-0, www.lvermgeo.rlp.de [data edited]; © OpenStreetMap contributors, Overture Maps Foundation; far hills: Mapzen, SRTM and others."""
 
 
 def smooth_columns(v, step):
@@ -72,6 +75,16 @@ def road(L):
     hard = np.full((2, L.n), 0.35)
     for side, a, b, *_ in kerbs:
         hard[int(side < 0), np.arange(int(np.ceil(a)), int(b) + 1) % L.n] = 0.95
+    if os.path.exists(WORK + "/paved.pkl"):  # where a road joins or a car park lies beside the track, it is as firm as the track
+        d = pickle.load(open(WORK + "/paved.pkl", "rb"))
+        area = shapely.union_all([d["ground"], d["apron"]])
+        shapely.prepare(area)
+        for j, side in enumerate((1, -1)):
+            out = np.arange(0.4, 8.1, 0.3)
+            u = side * (L.half[:, None] + out)
+            on = shapely.contains_xy(area, *np.moveaxis(L.place(np.broadcast_to(np.arange(L.n)[:, None], u.shape), u), -1, 0))
+            far = np.where(on.all(1), out[-1], out[np.argmin(on, 1)] - 0.3)
+            hard[j] = np.maximum(hard[j], minimum_filter1d(far, 3, mode="wrap"))
     room = rail - L.half - 0.05
     way_out = ~np.isfinite(room)
     room = np.clip(np.where(way_out, 8.0, room), 0.25, 12.0)

@@ -8,7 +8,7 @@ using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Slipline.Core;
 
-/// <summary>The Nürburgring: its file (ring.bytes), what is drawn from where, and whole laps driven by a robot.</summary>
+/// <summary>The Nordschleife: its file (ring.bytes), what is drawn from where, and whole laps driven by a robot.</summary>
 static class RingTests
 {
     const int Room = 1024; // trees of one shape near the camera, at most (RingWorld.cs: PerDraw * Draws)
@@ -28,7 +28,7 @@ static class RingTests
         RingFile Open() => new RingFile(data);
         var jobs = new Action<Action<string, bool, string>>[]
         {
-            c => Lap(file, c), c => Meshes(Open(), c), c => Trees(Open(), c), c => Sheets(Open(), c),
+            c => Lap(file, c), c => Meshes(Open(), c), c => Painted(Open(), c), c => Trees(Open(), c), c => Sheets(Open(), c),
             c => { var f = Open(); GrassTests.Run("ring's grass", f, f.Lawns(), 337, c); },
             c => { var f = Open(); AirTests.Run("ring's air", f, Light(f), f.Beams(), 3, c); },
             c => Drives(p, file, c),
@@ -68,12 +68,56 @@ static class RingTests
             $"up to {steep * 100f:F1} %, tightest bend {1f / bend:F0} m, {narrow * 2f:F1} to {wide * 2f:F1} m wide, {high - low:F0} m between its lowest and its highest place, at least {room:F2} m beside it");
     }
 
+    /// <summary>What is painted on the road lies on it: above it, but by no more than two centimetres, within its edges, and facing up.</summary>
+    static void Painted(RingFile f, Action<string, bool, string> check)
+    {
+        var m = new TownMesh(); var road = new List<(int first, TownMesh mesh)>();
+        foreach (var b in f.blocks) if (b.kind == RingBlock.Ground) { var g = new TownMesh(); road.Add((f.Unpack(b, g), g)); }
+        int triangles = 0, down = 0, lost = 0; float low = 9f, high = -9f, most = 0f; var metres = new HashSet<int>();
+        foreach (var b in f.blocks)
+        {
+            if (b.kind != RingBlock.Paint) continue;
+            int first = f.Unpack(b, m), at = 0;
+            for (int p = 0; p < m.patches; p++)
+            {
+                if (m.size[p] == 0) continue;
+                metres.Add(first + p);
+                // the road's own triangles of this piece
+                var (start, g) = road.Last(r => r.first <= first + p); int from = 0;
+                for (int k = start; k < first + p; k++) from += 3 * g.size[k - start];
+                int end = from + 3 * g.size[first + p - start];
+                for (int i = at; i < at + 3 * m.size[p]; i += 3, triangles++)
+                {
+                    int a = m.triangles[i], c = m.triangles[i + 1], d = m.triangles[i + 2];
+                    if (((double)m.x[c] - m.x[a]) * ((double)m.y[d] - m.y[a]) - ((double)m.y[c] - m.y[a]) * ((double)m.x[d] - m.x[a]) <= 0) down++;
+                    if (i / 3 % 5 != 0) continue; // every fifth is measured
+                    double x = (m.x[a] + m.x[c] + m.x[d]) / 3.0, y = (m.y[a] + m.y[c] + m.y[d]) / 3.0, z = (m.z[a] + m.z[c] + m.z[d]) / 3.0; bool found = false;
+                    for (int j = from; j < end && !found; j += 3)
+                    {
+                        int u = g.triangles[j], v = g.triangles[j + 1], w = g.triangles[j + 2];
+                        if (g.kind[u] != 0 && g.kind[u] != 3) continue; // neither asphalt nor concrete
+                        double e1 = g.x[v] - g.x[u], e2 = g.y[v] - g.y[u], e3 = g.x[w] - g.x[u], e4 = g.y[w] - g.y[u], det = e1 * e4 - e2 * e3, q = x - g.x[u], r = y - g.y[u];
+                        double s = (q * e4 - r * e3) / det, t = (e1 * r - e2 * q) / det;
+                        if (!(s >= -1e-4 && t >= -1e-4 && s + t <= 1.0001)) continue;
+                        found = true;
+                        float above = (float)(z - (g.z[u] + s * (g.z[v] - g.z[u]) + t * (g.z[w] - g.z[u]))) * TownFile.Step;
+                        low = MathF.Min(low, above); high = MathF.Max(high, above);
+                    }
+                    if (!found) lost++;
+                }
+                most = MathF.Max(most, m.size[p]); at += 3 * m.size[p];
+            }
+        }
+        check("ring: paint lies on the road", triangles > 5000 && down <= triangles / 500 && lost == 0 && low > 0.002f && high < 0.02f,
+            $"{triangles} triangles in {metres.Count} pieces, at most {most} in one; {low * 1000f:F0} to {high * 1000f:F0} mm above it; {down} face down, {lost} beside the road");
+    }
+
     /// <summary>Everything that is drawn: whole, the right way round, and what is in sight from a piece is drawn from it once.</summary>
     static void Meshes(RingFile f, Action<string, bool, string> check)
     {
         var m = new TownMesh(); string wrong = ""; long corners = 0, triangles = 0, coarse = 0; var turned = new long[2]; var faces = new long[2];
         var starts = new Dictionary<RingBlock, int[]>(); int[] coarseStart = null;
-        foreach (var kind in new[] { RingBlock.Ground, RingBlock.Houses, RingBlock.Things, RingBlock.Nets })
+        foreach (var kind in new[] { RingBlock.Ground, RingBlock.Houses, RingBlock.Things, RingBlock.Nets, RingBlock.Paint })
         {
             int pieces = f.pieces + (kind == RingBlock.Ground || kind == RingBlock.Houses ? 1 : 0), next = 0;
             var count = new int[pieces]; var fewer = new int[pieces];
@@ -110,6 +154,7 @@ static class RingTests
             (RingBlock.Ground, new[] { (f.closeAhead, starts[RingBlock.Ground]), (f.groundAhead, coarseStart) }), (RingBlock.Ground, new[] { (f.closeAll, starts[RingBlock.Ground]), (f.groundAll, coarseStart) }),
             (RingBlock.Houses, new[] { (f.woodsAhead, starts[RingBlock.Houses]) }), (RingBlock.Houses, new[] { (f.woodsAll, starts[RingBlock.Houses]) }),
             (RingBlock.Things, new[] { (f.thingsAhead, starts[RingBlock.Things]) }), (RingBlock.Things, new[] { (f.thingsAll, starts[RingBlock.Things]) }),
+            (RingBlock.Paint, new[] { (f.closeAhead, starts[RingBlock.Paint]) }), (RingBlock.Paint, new[] { (f.closeAll, starts[RingBlock.Paint]) }),
         })
         {
             var cut = new PieceParts(); var see = cut.Add(f.pieces, lists); parts += cut.parts.Count;
@@ -143,7 +188,7 @@ static class RingTests
     static void Sheets(RingFile f, Action<string, bool, string> check)
     {
         string said = ""; bool good = true;
-        foreach (var kind in new[] { RingBlock.LeafSheet, RingBlock.ThingsSheet, RingBlock.ThingsRelief, RingBlock.TreeSheet })
+        foreach (var kind in new[] { RingBlock.LeafSheet, RingBlock.ThingsSheet, RingBlock.ThingsRelief, RingBlock.TreeSheet, RingBlock.PaintSheet })
         {
             if (!f.Find(kind, out var b)) { good = false; said += $" no {kind};"; continue; }
             int n = kind == RingBlock.TreeSheet ? 5 : 6, bytes = 0;
@@ -201,7 +246,7 @@ static class RingTests
         for (int k = 0; k < runs.Length; k++)
         {
             var r = runs[k];
-            check("a lap of the Nürburgring in the " + Car.All[k].name, !r.Over && r.laps == 1 && r.scorer.total > 100000,
+            check("a lap of the Nordschleife in the " + Car.All[k].name, !r.Over && r.laps == 1 && r.scorer.total > 100000,
                 $"{r.Distance / 1000f:F1} km in {r.time / 60f:F1} min, top {r.topSpeed * 3.6f:F0} km/h, {r.scorer.total} points, best x{r.scorer.bestMult}" + (r.Over ? ", " + r.endReason : ""));
         }
     }

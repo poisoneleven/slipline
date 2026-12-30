@@ -19,7 +19,7 @@ namespace Slipline
         /// <summary>A town rebuilt from open map data by tools/build-town. The menu shows it, too.</summary>
         public static readonly Map Town = new Map(4, "Sulzbach", "Lap after lap until you crash");
         /// <summary>The Nürburgring's Nordschleife, rebuilt from open map data by tools/build-ring.</summary>
-        public static readonly Map Ring = new Map(6, "Nürburgring", "The Nordschleife: 20.8 km a lap", fetched: true);
+        public static readonly Map Ring = new Map(6, "Nordschleife", "The Nürburgring: 20.8 km a lap", fetched: true);
         /// <summary>A plain, flat surface for trying things out (<see cref="FlatGround"/>).</summary>
         public static readonly Map Test = new Map(5, "Test", "A plain, flat surface in every direction", plain: true);
         public static readonly Map[] All = { Town, Ring, Test };

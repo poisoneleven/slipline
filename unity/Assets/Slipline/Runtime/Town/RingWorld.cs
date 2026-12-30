@@ -176,13 +176,17 @@ namespace Slipline
             var leaf = Sheet(RingBlock.LeafSheet, TextureFormat.ASTC_6x6, true, 2);
             var nets = Paint(town + "TownLeaf", leaf, light, 1f);
             yield return null;
+            var letters = Sheet(RingBlock.PaintSheet, TextureFormat.ASTC_6x6, false, 8);
+            letters.wrapMode = TextureWrapMode.Clamp;
+            var paint = Paint(Folder + "RingPaint", letters, light, 1f);
+            foreach (string name in new[] { "_Surfaces", "_Reliefs", "_Water" }) paint.SetTexture(name, ground.GetTexture(name)); // the road shows through
             var pictures = Sheet(RingBlock.TreeSheet, TextureFormat.ASTC_5x5, false, 2);
             pictures.wrapMode = TextureWrapMode.Clamp;
             var far = Paint(town + "TownTree", pictures, null, 1f);
             yield return null;
 
             var m = new TownMesh();
-            foreach (var (kind, how) in new[] { (RingBlock.Things, things), (RingBlock.Houses, houses), (RingBlock.Ground, ground), (RingBlock.Nets, nets) })
+            foreach (var (kind, how) in new[] { (RingBlock.Things, things), (RingBlock.Houses, houses), (RingBlock.Ground, ground), (RingBlock.Paint, paint), (RingBlock.Nets, nets) })
             {
                 int corners = 0, triangles = 0, coarse = 0;
                 foreach (var b in file.blocks) if (b.kind == kind) { corners += b.a; triangles += b.b; coarse += b.c; }
@@ -197,6 +201,7 @@ namespace Slipline
                     yield return null;
                 }
                 if (kind == RingBlock.Ground) Finish(o, how, (file.closeAhead, file.groundAhead), (file.closeAll, file.groundAll));
+                else if (kind == RingBlock.Paint) Finish(o, how, (file.closeAhead, null), (file.closeAll, null));
                 else if (tall) Finish(o, how, (file.woodsAhead, null), (file.woodsAll, null));
                 else Finish(o, how, (file.thingsAhead, null), (file.thingsAll, null));
                 yield return null;

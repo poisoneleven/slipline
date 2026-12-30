@@ -21,7 +21,7 @@ namespace Slipline
     /// <summary>
     /// The game: builds the scene at startup (the scene file only holds this component), and runs the
     /// flow menu → choice of map → countdown → run → results. The maps are closed roads, through a town and round the
-    /// Nürburgring, where a run goes on lap after lap until a crash, and flat ground without a road, for driving about as long as
+    /// Nordschleife, where a run goes on lap after lap until a crash, and flat ground without a road, for driving about as long as
     /// one likes (<see cref="Map"/>).
     /// Behind the menu the car drifts through the town on its own, in a series of scenes.
     /// </summary>
@@ -160,7 +160,7 @@ namespace Slipline
             return ring.Ready;
         }
 
-        /// <summary>The Nürburgring; null until somebody has chosen it.</summary>
+        /// <summary>The Nordschleife; null until somebody has chosen it.</summary>
         public RingWorld Ring => ring;
 
         /// <summary>Puts the car on a map, at a metre of its road, as a fresh start: no smoke, marks or run left over.</summary>

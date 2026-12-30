@@ -176,7 +176,7 @@ def paint():
                 d.rectangle((left + a * q, b * q, left + a * q + q, b * q + q + 2), fill=(20, 20, 22) if (a + b) % 2 else (244, 244, 242))
     for y in (0, 121):
         d.rectangle((6 * q, y * SS, im.width - 6 * q, (y + 7) * SS), fill=(255, 176, 33))
-    text(d, "NÜRBURGRING", im.width // 2, 46 * SS, 62 * SS, (246, 246, 244))
+    text(d, "NORDSCHLEIFE", im.width // 2, 46 * SS, 62 * SS, (246, 246, 244))
     text(d, "START  ·  FINISH", im.width // 2, 98 * SS, 27 * SS, (255, 176, 33))
     s.put(BANNER, np.asarray(im, np.float32), OWN, 0.5)
     for r, t, c in zip(TYRES, TOPS, ((44, 44, 46), (222, 220, 212), (196, 28, 30), (34, 74, 158))):

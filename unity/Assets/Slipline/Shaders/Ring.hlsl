@@ -95,20 +95,18 @@ half3 RingStuff(RingVaryings i, half4 track, bool plain, out half3 relief, out h
     return t;
 }
 
-half4 RingFragment(RingVaryings i) : SV_Target
+// What the eye sees of a place on the ground that is made of this; hard: water stands on it if the picture says so.
+half4 RingLit(RingVaryings i, half4 track, half3 t, half3 relief, half bump, float2 at, bool wood, bool hard)
 {
-    half4 track = SAMPLE_TEXTURE2D(_Water, sampler_Water, float2(i.v.uv.z, i.v.uv.w * _WaterLies.y));
-    half3 relief; half bump; float2 at;
-    half3 t = RingStuff(i, track, false, relief, bump, at);
     half3 facet = normalize(i.v.normalWS), n = TownFacing(i.v.positionWS, facet, at, half3((relief.rg - 0.50196h) * bump + 0.50196h, relief.b));
-    UNITY_BRANCH if (i.kind > 3.5h && i.kind < 4.5h && i.v.uv.y > 0.5) // the roof of a wood: crowns catch the sun whichever way the slope faces, nothing shines
+    UNITY_BRANCH if (wood) // the roof of a wood: crowns catch the sun whichever way the slope faces, nothing shines
     {
         half3 sun = _MainLightColor.rgb * (TownSun(i.v.positionWS, i.v.uv.zw, i.v.light.a) * saturate(dot(n, half3(_MainLightPosition.xyz)) * 0.55h + 0.40h));
         return half4(TownFog(t * (sun + TownAround(i.v.light.rgb)), distance(_WorldSpaceCameraPos, i.v.positionWS), i.v.positionCS), 1.0h);
     }
     half rough = relief.b, level = track.r * _WaterLies.x;
     half4 mirrored = TOWN_UNKNOWN;
-    UNITY_BRANCH if (level > 0.0h && (i.kind < 0.5h || i.kind > 1.5h && i.kind < 3.5h)) // as in GroundFragment
+    UNITY_BRANCH if (level > 0.0h && hard) // as in GroundFragment
     {
         level += (rough - 0.72h) * 0.16h * saturate(level * 8.0h);
         half film = smoothstep(0.02h, 0.46h, level), pool = smoothstep(0.495h, 0.525h, level);
@@ -120,10 +118,42 @@ half4 RingFragment(RingVaryings i) : SV_Target
     return TownLight(i.v, t, n, rough, 0.0h, mirrored);
 }
 
+half4 RingTrack(RingVaryings i) { return SAMPLE_TEXTURE2D(_Water, sampler_Water, float2(i.v.uv.z, i.v.uv.w * _WaterLies.y)); }
+
+half4 RingFragment(RingVaryings i) : SV_Target
+{
+    half4 track = RingTrack(i);
+    half3 relief; half bump; float2 at;
+    half3 t = RingStuff(i, track, false, relief, bump, at);
+    return RingLit(i, track, t, relief, bump, at, i.kind > 3.5h && i.kind < 4.5h && i.v.uv.y > 0.5, i.kind < 0.5h || i.kind > 1.5h && i.kind < 3.5h);
+}
+
 half4 RingMirrorFragment(RingVaryings i) : SV_Target
 {
     half3 relief; half bump; float2 at;
     return MirrorTone(RingStuff(i, half4(0, 0.5, 0, 0), true, relief, bump, at) * MirrorLight(i.v), i.v.positionWS);
+}
+
+// ---- what fans have painted on the road (tools/build-ring/paint.py): it lies on the triangles of the road, a centimetre above them
+
+#define RING_PAINT float2(2048, 1024) // size of the sheet: its alpha says where paint is, softly at the edges
+
+half4 RingPaintFragment(RingVaryings i) : SV_Target // kind: how worn the paint is, 0 to 127
+{
+    float2 at = i.v.positionWS.xz, texel = i.v.uv.xy * RING_PAINT, across = ddx(texel), along = ddy(texel);
+    half shape = SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, i.v.uv.xy, across / RING_PAINT, along / RING_PAINT).a;
+    half steep = half(length(float2(ddx(shape), ddy(shape)))), size = half(sqrt(max(dot(across, across), dot(along, along))));
+    // near by, edges are as sharp as the screen shows them; far away the smaller copies of the sheet know how much paint there is
+    shape = lerp(saturate((shape - 0.5h) / max(steep, 0.02h) + 0.5h), shape, smoothstep(2.5h, 6.0h, size));
+    float2 q = at / 8.0, dx = ddx(q), dy = ddy(q);
+    half grain = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Surfaces, sampler_Surfaces, q, 0, dx, dy).g; // chippings stand out of the road: paint stays on them longest
+    half3 relief = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, q, 0, dx, dy).rgb;
+    half worn = i.kind / 127.0h;
+    half spots = half(0.5 + 0.28 * sin(at.x * 2.3 + 2.1 * sin(at.y * 1.7)) * sin(at.y * 2.9 + 1.9 * sin(at.x * 1.3)) + 0.22 * sin(at.x * 7.9 + 1.3 * sin(at.y * 6.1)) * sin(at.y * 8.3));
+    half left = saturate(1.12h - worn * 1.05h + (grain - 0.36h) * (0.9h + 1.6h * worn) + (spots - 0.5h) * worn * 1.1h) * 0.9h;
+    half gone = half(saturate((190.0 - distance(_WorldSpaceCameraPos.xz, at)) / 40.0)); // it is drawn only close by
+    half3 t = i.v.tint.rgb * (0.86h + 0.35h * grain);
+    return half4(RingLit(i, RingTrack(i), t, half3(relief.rg, relief.b * 0.88h), 0.65h, at, false, true).rgb, shape * left * gone);
 }
 
 // ---- trees near the camera

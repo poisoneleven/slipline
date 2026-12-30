@@ -17,7 +17,7 @@ from PIL import Image
 from survey import WORK
 
 # texels along a block (fewer: finer), whether it holds colours as screens show them, whether things are cut out in it, whether it repeats
-SHEETS = {"leaf": (6, True, True, True), "things": (6, True, False, True), "things-relief": (6, False, False, True), "trees": (5, False, True, False), "paint": (6, True, True, False)}
+SHEETS = {"leaf": (6, True, True, True), "things": (6, True, False, True), "things-relief": (6, False, False, True), "trees": (5, False, True, False), "paint": (6, False, False, False)}
 QUALITY = 95
 
 

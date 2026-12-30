@@ -7,7 +7,7 @@ using Slipline.Core;
 /// Physics, track, rules and sound checks for the engine-free Unity core. Run: dotnet run -c Release
 /// Prints measurements, then PASS/FAIL per check; exits 1 if any check fails.
 ///
-/// Options: --ring checks only the Nürburgring; --set:field=value tries a handling value (any VehicleParams field), --trace prints the replay
+/// Options: --ring checks only the Nordschleife; --set:field=value tries a handling value (any VehicleParams field), --trace prints the replay
 /// next to the recording, --wav file renders a listening preview.
 /// </summary>
 static class Program

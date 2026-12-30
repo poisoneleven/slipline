@@ -232,12 +232,12 @@ namespace Slipline
 
         protected void OnDestroy() => air?.Close();
 
-        /// <summary>Draws one of the parts of a mesh, and that a second time for the road to mirror if it does.</summary>
+        /// <summary>Draws one of the parts of a mesh, and that a second time for the road to mirror if it does. mirrorPass: below 0 if it never does.</summary>
         protected void Draw(ref RenderParams how, Mesh mesh, int part, in Bounds box, int mirrorPass, bool mirrored)
         {
             how.worldBounds = box;
             Graphics.RenderMesh(how, mesh, part, Matrix4x4.identity);
-            if (mirrored) mirror.Draw(mesh, part, how.material, mirrorPass, Matrix4x4.identity);
+            if (mirrored && mirrorPass >= 0) mirror.Draw(mesh, part, how.material, mirrorPass, Matrix4x4.identity);
         }
 
         /// <summary>Draws what is in sight from a metre of the lap.</summary>
