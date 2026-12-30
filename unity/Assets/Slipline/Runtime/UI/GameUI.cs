@@ -7,8 +7,8 @@ using UnityEngine.UI;
 namespace Slipline
 {
     /// <summary>
-    /// All screens: main menu, choice of map, garage (car, paint, stats), settings, records
-    /// (top 10), pause and results, plus the in-run HUD (HudView). Screens are built once
+    /// All screens: main menu, choice of map, loading a map, garage (car, paint, stats), settings, records
+    /// (top 10 of each map), pause and results, plus the in-run HUD (HudView). Screens are built once
     /// at startup and shown or hidden as the GameManager changes state.
     /// </summary>
     public class GameUI : MonoBehaviour
@@ -16,7 +16,7 @@ namespace Slipline
         GameManager gm;
         Canvas canvas;
         RectTransform safe, backFull, backVignette;
-        RectTransform menu, maps, garage, settings, records, pause, results;
+        RectTransform menu, maps, loading, garage, settings, records, pause, results;
         Image fade;
         HudView hud;
         RectTransform returnTo; // screen to go back to from settings
@@ -37,6 +37,7 @@ namespace Slipline
             hud.Init(gm, canvas, safe);
             BuildMenu();
             BuildMaps();
+            BuildLoading();
             BuildGarage();
             BuildSettings();
             BuildRecords();
@@ -60,9 +61,10 @@ namespace Slipline
 
         void ShowOnly(RectTransform screen, bool dim)
         {
-            foreach (var s in new[] { menu, maps, garage, settings, records, pause, results })
+            foreach (var s in new[] { menu, maps, loading, garage, settings, records, pause, results })
                 if (s != null) s.gameObject.SetActive(s == screen);
-            bool full = dim || (screen != null && (screen == maps || screen == settings || screen == records));
+            if (gm.Ring != null) gm.Ring.wanted = screen == loading;
+            bool full = dim || (screen != null && (screen == maps || screen == loading || screen == settings || screen == records));
             backFull.gameObject.SetActive(full);
             backVignette.gameObject.SetActive(!full && screen == menu);
         }
@@ -138,8 +140,6 @@ namespace Slipline
             Add("Play", 23, 60f, ShowMaps);
         }
 
-        static string MapName => Map.Town.name.ToUpperInvariant(); // the only one with records
-
         void ShowMenu()
         {
             ShowOnly(menu, false);
@@ -149,7 +149,7 @@ namespace Slipline
         // ------------------------------------------------------------------------------------
         // Choice of map (after Play)
 
-        Text mapBest;
+        readonly Text[] mapBest = new Text[Map.All.Length];
 
         void BuildMaps()
         {
@@ -159,7 +159,7 @@ namespace Slipline
             {
                 var map = Map.All[i];
                 var tint = map.plain ? new Color(0.62f, 0.55f, 1f) : UIKit.Accent;
-                var card = UIKit.Button(maps, "", new Color(0.1f, 0.06f, 0.18f, 0.72f), UIKit.Text, 14, () => gm.StartRun(map), UIKit.Rounded);
+                var card = UIKit.Button(maps, "", new Color(0.1f, 0.06f, 0.18f, 0.72f), UIKit.Text, 14, () => Choose(map), UIKit.Rounded);
                 card.bg.pixelsPerUnitMultiplier = 0.8f;
                 UIKit.Row(card.rt, true, 74f + i * 124f, 112f, 22f);
                 var stripe = UIKit.Image(card.rt, "Stripe", tint, UIKit.PillSprite);
@@ -167,11 +167,11 @@ namespace Slipline
                 UIKit.Place(stripe.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(5f, 80f));
                 var name = UIKit.Label(card.rt, map.name, 24, UIKit.Text, TextAnchor.UpperLeft);
                 UIKit.Row(name.rectTransform, true, 16f, 30f, 30f);
-                var about = UIKit.Label(card.rt, map.plain ? "A plain, flat surface in every direction" : "Lap after lap until you crash", 13, UIKit.Muted, TextAnchor.UpperLeft, FontStyle.Normal);
+                var about = UIKit.Label(card.rt, map.about, 13, UIKit.Muted, TextAnchor.UpperLeft, FontStyle.Normal);
                 UIKit.Row(about.rectTransform, true, 50f, 20f, 30f);
                 var best = UIKit.Label(card.rt, "Drive about as long as you like", 13, tint, TextAnchor.LowerLeft, FontStyle.Normal);
                 UIKit.Row(best.rectTransform, false, 16f, 20f, 30f);
-                if (!map.plain) mapBest = best;
+                if (!map.plain) mapBest[i] = best;
                 var go = UIKit.Label(card.rt, "\u203a", 34, tint, TextAnchor.MiddleRight, FontStyle.Normal);
                 UIKit.Stretch(go.rectTransform, 0f, 0f, 20f, 6f);
             }
@@ -180,8 +180,67 @@ namespace Slipline
         void ShowMaps()
         {
             ShowOnly(maps, false);
-            long best = SaveSystem.Records.Best;
-            mapBest.text = best <= 0 ? "No runs yet" : "Best  " + UIKit.Score(best);
+            for (int i = 0; i < mapBest.Length; i++)
+            {
+                if (mapBest[i] == null) continue;
+                long best = SaveSystem.RecordsOf(Map.All[i]).Best;
+                mapBest[i].text = best <= 0 ? "No runs yet" : "Best  " + UIKit.Score(best);
+            }
+        }
+
+        // ------------------------------------------------------------------------------------
+        // Loading a map that is not part of the game's start
+
+        Text loadingName, loadingText;
+        RectTransform loadingBar, loadingFill;
+        UIKit.Btn loadingAgain;
+        Map chosen;
+        int saidPercent;
+
+        void BuildLoading()
+        {
+            loading = MakeScreen("Loading");
+            Title(loading, "", ShowMaps);
+            var middle = new Vector2(0.5f, 0.5f);
+            loadingName = UIKit.Label(loading, "", 32, UIKit.Text);
+            UIKit.Place(loadingName.rectTransform, middle, middle, new Vector2(0f, 46f), new Vector2(350f, 44f));
+            loadingBar = UIKit.Image(loading, "Bar", new Color(1f, 1f, 1f, 0.16f), UIKit.PillSprite).rectTransform;
+            loadingBar.gameObject.AddComponent<Pill>();
+            UIKit.Place(loadingBar, middle, middle, Vector2.zero, new Vector2(240f, 6f));
+            loadingFill = UIKit.Image(loadingBar, "Fill", UIKit.Accent, UIKit.PillSprite).rectTransform;
+            loadingFill.gameObject.AddComponent<Pill>();
+            loadingFill.anchorMin = Vector2.zero;
+            loadingText = UIKit.Label(loading, "", 14, UIKit.Muted, TextAnchor.UpperCenter, FontStyle.Normal);
+            UIKit.Place(loadingText.rectTransform, middle, new Vector2(0.5f, 1f), new Vector2(0f, -22f), new Vector2(320f, 40f));
+            loadingAgain = UIKit.Primary(loading, "Try again", 19, () => Choose(chosen));
+            UIKit.Place(loadingAgain.rt, middle, middle, new Vector2(0f, -100f), new Vector2(220f, 52f));
+        }
+
+        /// <summary>Starts a run, or loads what the map needs first.</summary>
+        void Choose(Map map)
+        {
+            chosen = map;
+            if (gm.Fetch(map)) { gm.StartRun(map); return; }
+            loadingName.text = map.name;
+            saidPercent = -1;
+            ShowOnly(loading, false);
+            ShowLoading();
+        }
+
+        /// <summary>How far it is; and once everything is there, off it goes.</summary>
+        void ShowLoading()
+        {
+            var ring = gm.Ring;
+            if (ring.Ready) { gm.StartRun(chosen); return; }
+            loadingBar.gameObject.SetActive(!ring.Failed);
+            loadingAgain.rt.gameObject.SetActive(ring.Failed);
+            if (ring.Failed) { loadingText.text = "This map could not be loaded.\nIt needs the internet the first time."; saidPercent = -1; return; }
+            int percent = Mathf.RoundToInt(ring.Progress * 100f);
+            if (percent == saidPercent) return;
+            saidPercent = percent;
+            loadingText.text = percent + " %";
+            loadingFill.anchorMax = new Vector2(Mathf.Max(ring.Progress, 0.03f), 1f); // no narrower than its round ends
+            loadingFill.offsetMin = loadingFill.offsetMax = Vector2.zero;
         }
 
         // ------------------------------------------------------------------------------------
@@ -264,10 +323,11 @@ namespace Slipline
             RefreshGarage();
         }
 
-        /// <summary>How the car is turned is only explained until somebody has done it.</summary>
         void Update()
         {
+            if (loading.gameObject.activeSelf) ShowLoading();
             if (!garage.gameObject.activeSelf) return;
+            // how the car is turned is only explained until somebody has done it
             var c = turnHint.color;
             c.a = Mathf.MoveTowards(c.a, gm.GarageKnown ? 0f : 1f, Time.unscaledDeltaTime * 2.5f);
             turnHint.color = c;
@@ -323,7 +383,7 @@ namespace Slipline
             bool unlocked = SaveSystem.IsUnlocked(e);
             selectBtn.button.interactable = unlocked;
             selectBtn.label.text = unlocked ? "Done" : "Locked";
-            lockLabel.text = unlocked ? "" : "Score " + UIKit.Score(e.unlockScore) + " in one run to unlock  ·  your best " + UIKit.Score(SaveSystem.Records.Best);
+            lockLabel.text = unlocked ? "" : "Score " + UIKit.Score(e.unlockScore) + " in one run to unlock  ·  your best " + UIKit.Score(SaveSystem.Best);
         }
 
         void ShowStats(CarEntry e)
@@ -439,20 +499,33 @@ namespace Slipline
         // Records
 
         Text recordsHeader;
+        readonly List<(Map map, UIKit.Btn tab)> recordTabs = new List<(Map, UIKit.Btn)>();
+        Map recordsOf = Map.Town;
         readonly List<Text[]> recordRows = new List<Text[]>();
 
         void BuildRecords()
         {
             records = MakeScreen("Records");
             Title(records, "RECORDS", ShowMenu);
+            var tabs = Array.FindAll(Map.All, m => !m.plain);
+            var bar = UIKit.Node(records, "Tabs");
+            UIKit.Row(bar, true, 66f, 38f, 16f);
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                var map = tabs[i];
+                var tab = UIKit.Button(bar, map.name, UIKit.Accent, UIKit.Text, 15, () => ShowRecords(map));
+                tab.rt.anchorMin = new Vector2((float)i / tabs.Length, 0f); tab.rt.anchorMax = new Vector2((i + 1f) / tabs.Length, 1f);
+                tab.rt.offsetMin = new Vector2(i == 0 ? 0f : 4f, 0f); tab.rt.offsetMax = new Vector2(i == tabs.Length - 1 ? 0f : -4f, 0f);
+                recordTabs.Add((map, tab));
+            }
             recordsHeader = UIKit.Label(records, "", 13, UIKit.Muted, TextAnchor.MiddleCenter);
-            UIKit.Row(recordsHeader.rectTransform, true, 68f, 22f);
+            UIKit.Row(recordsHeader.rectTransform, true, 112f, 22f);
 
             for (int i = 0; i < SaveSystem.MaxEntries; i++)
             {
                 var bg = UIKit.Image(records, "Row", new Color(1f, 1f, 1f, i % 2 == 0 ? 0.07f : 0.04f), UIKit.PillSprite);
                 bg.gameObject.AddComponent<Pill>();
-                UIKit.Row(bg.rectTransform, true, 102f + i * 46f, 42f, 16f);
+                UIKit.Row(bg.rectTransform, true, 142f + i * 46f, 42f, 16f);
                 var r = bg.rectTransform;
                 var rank = UIKit.Label(r, "", 16, UIKit.Accent, TextAnchor.MiddleLeft);
                 UIKit.Stretch(rank.rectTransform, 20f, 0f, 0f, 0f);
@@ -466,11 +539,19 @@ namespace Slipline
             }
         }
 
-        void ShowRecords()
+        void ShowRecords() => ShowRecords(recordsOf);
+
+        void ShowRecords(Map map)
         {
+            recordsOf = map;
             ShowOnly(records, false);
-            var rec = SaveSystem.Records;
-            recordsHeader.text = MapName + "  ·  " + (rec.entries.Count == 0 ? "No runs yet. Go drift!" : rec.runs == 1 ? "1 run" : rec.runs + " runs");
+            foreach (var (of, tab) in recordTabs)
+            {
+                tab.bg.color = of == map ? UIKit.Accent : new Color(1f, 1f, 1f, 0.1f);
+                tab.label.color = of == map ? UIKit.Text : UIKit.Muted;
+            }
+            var rec = SaveSystem.RecordsOf(map);
+            recordsHeader.text = rec.entries.Count == 0 ? "No runs yet. Go drift!" : rec.runs == 1 ? "1 run" : rec.runs + " runs";
             for (int i = 0; i < recordRows.Count; i++)
             {
                 var row = recordRows[i];
@@ -552,7 +633,8 @@ namespace Slipline
         {
             ShowOnly(results, true);
             if (r == null) return;
-            resReason.text = MapName + "  \u00b7  " + r.reason;
+            resReason.text = r.map.ToUpperInvariant() + "  \u00b7  " + r.reason;
+            if (!gm.map.plain) recordsOf = gm.map; // the records open with the map that was driven last
             resScore.text = UIKit.Score(r.score);
             bool newBest = r.rank == 1 && r.score > r.previousBest;
             resBest.text = newBest ? "NEW BEST!" : r.score == 0 && r.previousBest == 0 ? "Drift through corners to score" : "BEST " + UIKit.Score(Math.Max(r.previousBest, r.score));

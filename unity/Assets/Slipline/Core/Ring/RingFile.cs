@@ -4,7 +4,7 @@ using System.Text;
 namespace Slipline.Core
 {
     /// <summary>What a block of the ring's file holds, in the order in which the file numbers them.</summary>
-    public enum RingBlock { Lap, Profile, Light, Crowns, Shape, Floor, Woods, Cuts, Grass, Ground, Things, Nets, Paint, Houses, Air }
+    public enum RingBlock { Lap, Profile, Light, Crowns, Shape, Floor, Woods, Cuts, Grass, Ground, Things, Nets, Paint, Houses, Air, LeafSheet, ThingsSheet, ThingsRelief, TreeSheet, PaintSheet }
 
     /// <summary>
     /// The Nordschleife, written by tools/build-ring (write.py describes the format): the lap to drive, metre by metre, and
@@ -288,8 +288,9 @@ namespace Slipline.Core
         /// The trees near a camera that are to be drawn with trunk and leaves, by their shape.
         /// </summary>
         /// <param name="metre">Metre of the lap next to the camera.</param>
+        /// <param name="around">Also what the camera does not see.</param>
         /// <param name="lists">For each shape the numbers of its trees, as many as there is room for.</param>
-        public void Near(int metre, in GrassView view, float[][] lists, int[] count)
+        public void Near(int metre, in GrassView view, bool around, float[][] lists, int[] count)
         {
             Array.Clear(count, 0, count.Length);
             const float farthest = 2f * 255f;
@@ -304,10 +305,13 @@ namespace Slipline.Core
                     if (t.model >= Groups) continue;
                     float dx = t.x - view.x, dy = t.y - view.y, dz = t.z + 0.5f * t.height - view.z, far = 2f * t.turns + fade;
                     if (dx * dx + dy * dy > far * far) continue;
-                    float round = 0.6f * t.height, ahead = dx * view.forwardX + dy * view.forwardY + dz * view.forwardZ;
-                    if (ahead < -round) continue;
-                    float right = MathF.Abs(dx * view.rightX + dy * view.rightY + dz * view.rightZ);
-                    if (right > MathF.Max(ahead, 0f) * view.wide + round * side) continue;
+                    if (!around)
+                    {
+                        float round = 0.6f * t.height, ahead = dx * view.forwardX + dy * view.forwardY + dz * view.forwardZ;
+                        if (ahead < -round) continue;
+                        float right = MathF.Abs(dx * view.rightX + dy * view.rightY + dz * view.rightZ);
+                        if (right > MathF.Max(ahead, 0f) * view.wide + round * side) continue;
+                    }
                     var list = lists[t.model]; int n = count[t.model];
                     if (n < list.Length) { list[n] = i; count[t.model] = n + 1; }
                 }

@@ -67,6 +67,14 @@ namespace Slipline
             Calls++;
         }
 
+        /// <summary>The same mesh many times over, each time somewhere else: the shader knows where.</summary>
+        public void DrawMany(Mesh mesh, int count, Material look, int pass, MaterialPropertyBlock with)
+        {
+            if (pass < 0 || count <= 0) return;
+            todo.DrawMeshInstancedProcedural(mesh, 0, look, pass, count, with);
+            Calls++;
+        }
+
         public void End(Camera view)
         {
             todo.SetInvertCulling(false);

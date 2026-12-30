@@ -2,11 +2,15 @@
 
     write.py [target]    from everything in work/; what does not exist yet is left out or replaced by something plain
 
+Beside the game's own file it also writes a small text that comes with the game's start: which version of the file belongs to it,
+and who made the map data.
+
 Little-endian: "RING", version, metres per lap, metres per piece, rows of the light map, number of blocks; a text; where the
 road lies in the light map; a table of the blocks; the blocks, each compressed on its own (raw deflate). Inside, numbers are
 stored as differences, meshes as in tools/build-town/pack.py. The lap is cut into pieces of 64 m; everything that is drawn is
 sorted by pieces, so that what is in sight is one run of triangles, or two.
 """
+import hashlib
 import os
 import struct
 import sys
@@ -27,13 +31,17 @@ from plants import KINDS  # noqa: E402
 
 VERSION = 1
 LAP, PROFILE, LIGHT, CROWNS, SHAPES, FLOOR, WOODS, CUTS, GRASS, GROUND, THINGS, NETS, PAINT, HOUSES, AIR = range(15)
+SHEETS = {"leaf": 15, "things": 16, "things-relief": 17, "trees": 18, "paint": 19}  # pictures as graphics cards read them (squeeze.py)
 CORNERS = 62000
 STEP = 1 / 200
 FADE = 6.0
 RANGE = 1.6
-TARGET = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../unity/Assets/StreamingAssets/ring.bytes")
+ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../unity/Assets")
+TARGET = ASSETS + "/StreamingAssets/ring.bytes"
+TEXT = ASSETS + "/Slipline/Resources/Slipline/Ring/ring.txt"
+BEHIND, DEEP = 0.75, 0.62  # m: from a wall of tyres to the rail, and from its middle to its front (things.py)
 SIGHT = 11   # pieces ahead that are drawn if nobody has worked out yet what is in sight
-NOTES = """The Nordschleife from open data. Heights, houses and aerial photos: © GeoBasis-DE / LVermGeoRP 2025, dl-de/by-2-0, www.lvermgeo.rlp.de [data edited]. Roads, buildings and barriers: © OpenStreetMap contributors, Overture Maps Foundation (ODbL). Far hills: Terrain Tiles (Mapzen, SRTM and others)."""
+NOTES = """Nürburgring: © GeoBasis-DE / LVermGeoRP 2025, dl-de/by-2-0, www.lvermgeo.rlp.de [data edited]; © OpenStreetMap contributors, Overture Maps Foundation; far hills: Mapzen, SRTM and others."""
 
 
 def smooth_columns(v, step):
@@ -53,14 +61,20 @@ def plants():
 
 def road(L):
     """The lap, metre by metre."""
-    rail = np.load(WORK + "/rails.npz")["off"]
+    Z = np.load(WORK + "/rails.npz")
+    rail = np.abs(Z["off"])
+    for side, m, u in Z["tyres"]:  # the car touches their front, not the rail behind them
+        k = int(m) % L.n
+        front = np.fmin(u, abs(Z["off"][int(side), k]) - BEHIND) - DEEP
+        k = np.arange(k - 1, k + 2) % L.n
+        rail[int(side), k] = np.fmin(rail[int(side), k], front)
     kerbs = np.load(WORK + "/kerbs.npz")["kerbs"]
     hard = np.full((2, L.n), 0.35)
     for side, a, b, *_ in kerbs:
         hard[int(side < 0), np.arange(int(np.ceil(a)), int(b) + 1) % L.n] = 0.95
-    room = np.abs(rail) - L.half - 0.05
+    room = rail - L.half - 0.05
     way_out = ~np.isfinite(room)
-    room = np.clip(np.where(way_out, 8.0, room), 0.75, 12.0)
+    room = np.clip(np.where(way_out, 8.0, room), 0.25, 12.0)
     tall = np.load(WORK + "/woods.npz")["room"]
     more = WORK + "/things_room.npy"
     if os.path.exists(more):
@@ -73,7 +87,7 @@ def road(L):
 
 def coarse(corners, first, pieces):
     """The ground once more with fewer triangles (coarse.py), for the pieces of one block: triangles per piece, and which of the
-    block's corners they use. The first of the three is the lowest, and they are sorted by it."""
+    block's corners they use. The first of the three is the lowest, and they are sorted by it. And how many there are."""
     Z = np.load(WORK + "/coarse.npz")
     k = (Z["piece"] >= first) & (Z["piece"] < first + pieces)
     tri, own = Z["tri"][k], Z["piece"][k] - first
@@ -85,7 +99,7 @@ def coarse(corners, first, pieces):
     turn = np.argmin(t, 1)
     t = np.stack([t[np.arange(len(t)), (turn + i) % 3] for i in range(3)], 1)
     t = t[np.lexsort((t[:, 0], own))]
-    return chapters._planes(np.bincount(own, minlength=pieces), 2) + chapters._planes(t[:, 0], 2) + pack._planes(t[:, 1] - t[:, 0], 2) + pack._planes(t[:, 2] - t[:, 0], 2)
+    return chapters._planes(np.bincount(own, minlength=pieces), 2) + chapters._planes(t[:, 0], 2) + pack._planes(t[:, 1] - t[:, 0], 2) + pack._planes(t[:, 2] - t[:, 0], 2), len(t)
 
 
 def split(tri, piece):
@@ -120,9 +134,11 @@ def mesh_blocks(kind, tri, piece, pieces):
         keys, t, first, counts = j
         raw, corners, _ = pack.mesh(keys, t)
         raw += struct.pack("<ii", first, len(counts)) + chapters._planes(counts, 2)
+        fewer = 0
         if kind == GROUND:
-            raw += coarse(corners, first, len(counts))
-        return kind, raw, (len(keys), len(t), 0)
+            more, fewer = coarse(corners, first, len(counts))
+            raw += more
+        return kind, raw, (len(keys), len(t), fewer)
 
     with ThreadPoolExecutor(4) as pool:
         return list(pool.map(one, jobs))
@@ -222,6 +238,10 @@ def main(target=TARGET):
     log("%d trees, %.2f runs in sight per piece" % (n, runs))
     if os.path.exists(WORK + "/grass.bytes"):
         blocks.append((GRASS, lawns(WORK + "/grass.bytes"), (0, 0, 0)))
+    Z = np.load(WORK + "/sheets.npz")
+    for name in Z.files:
+        if not name.endswith("_size"):
+            blocks.append((SHEETS[name], Z[name].tobytes(), Z[name + "_size"]))
     if os.path.exists(WORK + "/air.bytes"):
         blocks.append((AIR, open(WORK + "/air.bytes", "rb").read(), (0, 0, 0)))
     G = np.load(WORK + "/ground.npz")
@@ -257,19 +277,22 @@ def main(target=TARGET):
             log("%s: %d triangles in %d blocks" % (name, len(tri), len(made)))
             blocks += made
     text = NOTES.encode()
-    out = [b"RING", struct.pack("<5i", VERSION, L.n, PIECE, ROWS, len(blocks)), struct.pack("<i", len(text)), text]
-    out.append(struct.pack("<9f", WIDTH, HEIGHT, MARGIN, (WIDTH - 2 * MARGIN) * ROWS / L.n, INNER, INNER_TEXELS, OUTER_TEXELS, FADE, RANGE) + L.rows.astype("<f4").tobytes())
+    whole = [b"RING", struct.pack("<5i", VERSION, L.n, PIECE, ROWS, len(blocks)), struct.pack("<i", len(text)), text]
+    whole.append(struct.pack("<9f", WIDTH, HEIGHT, MARGIN, (WIDTH - 2 * MARGIN) * ROWS / L.n, INNER, INNER_TEXELS, OUTER_TEXELS, FADE, RANGE) + L.rows.astype("<f4").tobytes())
     with ThreadPoolExecutor(4) as pool:
         packed = list(pool.map(lambda b: chapters._pack(b[1]), blocks))
-    out += [struct.pack("<iii3I", kind, len(z), len(raw), *(int(v) for v in extra)) for (kind, raw, extra), z in zip(blocks, packed)]
-    out += packed
+    whole += [struct.pack("<iii3I", kind, len(z), len(raw), *(int(v) for v in extra)) for (kind, raw, extra), z in zip(blocks, packed)]
+    whole = b"".join(whole + packed)
     os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
     with open(target, "wb") as f:
-        f.write(b"".join(out))
+        f.write(whole)
+    if target == TARGET:
+        with open(TEXT, "w", encoding="utf-8") as f:
+            f.write(hashlib.md5(whole).hexdigest()[:12] + "\n" + NOTES + "\n")
     by = {}
     for (kind, *_), z in zip(blocks, packed):
         by[kind] = by.get(kind, 0) + len(z)
-    names = ("lap", "profile", "light map", "crowns", "tree shapes", "floor", "trees", "sight", "grass", "ground", "things", "nets", "paint", "houses", "sunbeams")
+    names = ("lap", "profile", "light map", "crowns", "tree shapes", "floor", "trees", "sight", "grass", "ground", "things", "nets", "paint", "houses", "sunbeams", "leaves", "sheet of things", "its relief", "pictures of trees", "sheet of paint")
     log("%.2f MB: %s" % (os.path.getsize(target) / 1e6, ", ".join("%s %.2f" % (names[k], v / 1e6) for k, v in sorted(by.items()))))
 
 

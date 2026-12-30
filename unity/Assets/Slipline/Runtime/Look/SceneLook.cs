@@ -16,7 +16,7 @@ namespace Slipline
     /// white, except at the lowest quality, and the setting of the colours (FinalPicture.cs). Whoever changes the colours of sun
     /// or sky here has to bake the town again.
     /// </summary>
-    [DefaultExecutionOrder(1100)] // after TownWorld: the probe has to see what is drawn in this frame
+    [DefaultExecutionOrder(1100)] // after RoadWorld: the probe has to see what is drawn in this frame
     public class SceneLook : MonoBehaviour
     {
         public const string SkyMaterialPath = "Slipline/Sky";
@@ -127,6 +127,16 @@ namespace Slipline
             RenderSettings.fogStartDistance = fogStart;
             RenderSettings.fogEndDistance = fogEnd;
             TownShadows();
+        }
+
+        /// <summary>How far one can see: where the haze begins, where it hides everything, and how far cameras look (m).</summary>
+        public void Haze(float from, float to, float farthest)
+        {
+            fogStart = from; fogEnd = to;
+            RenderSettings.fogStartDistance = from;
+            RenderSettings.fogEndDistance = to;
+            if (cam != null) cam.farClipPlane = farthest;
+            if (probe != null) probe.farClipPlane = farthest + 100f;
         }
 
         /// <summary>One picture, just large enough for the car and its shadow in front of the camera.</summary>

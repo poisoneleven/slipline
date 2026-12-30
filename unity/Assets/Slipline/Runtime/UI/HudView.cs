@@ -28,7 +28,7 @@ namespace Slipline
         const int MostPopups = 3;
         readonly List<Popup> popups = new List<Popup>(MostPopups), spare = new List<Popup>(MostPopups); // the latest first
         static readonly string[] Speeds = new string[400], Multipliers = new string[12];
-        long saidTotal, saidBest; int saidPending, saidCount; // what the texts say now; -1: something else
+        long saidTotal, saidBest, bestOf; int saidPending, saidCount; // what the texts say now; -1: something else
         bool saidNew;
         RectTransform popupRoot;
         // Drifto style: speed on the car's left, score and multiplier on its right, moving with the car
@@ -128,7 +128,8 @@ namespace Slipline
             if (!on) SetSlider(false);
             if (!on) return;
             while (popups.Count > 0) Retire(popups.Count - 1);
-            pendingShown = 0f; laps = 0;
+            pendingShown = 0f; laps = gm.Run != null ? gm.Run.laps : 0;
+            bestOf = gm.map.plain ? 0 : SaveSystem.RecordsOf(gm.map).Best;
             saidTotal = saidBest = saidPending = saidCount = -1;
         }
 
@@ -164,7 +165,7 @@ namespace Slipline
             var sc = run.scorer;
 
             if (saidTotal != sc.total) tagScore.text = UIKit.Score(saidTotal = sc.total);
-            long b = SaveSystem.Records.Best;
+            long b = bestOf;
             bool beaten = sc.total > b && b > 0;
             if (saidBest != b || saidNew != beaten)
             {
@@ -215,7 +216,7 @@ namespace Slipline
                 countdown.text = Speeds[Mathf.Clamp(Mathf.CeilToInt(run.countdown), 0, Speeds.Length - 1)];
                 countdown.color = UIKit.Text;
                 countdown.rectTransform.localScale = Vector3.one * (1f + 0.35f * (run.countdown - Mathf.Floor(run.countdown)));
-                if (saidCount != 0) hint.text = SaveSystem.Records.runs < 3
+                if (saidCount != 0) hint.text = SaveSystem.Runs < 3
                     ? (gm.Steering.mode == SliderSteering.SliderMode.Fixed ? "Slide on the bar to steer: further = faster."
                                                                            : "Slide a thumb sideways to steer: further = faster.")
                       + "\nNo brakes: a deep drift slows the car."

@@ -14,15 +14,15 @@ namespace Slipline
         public long score, previousBest;
         public int rank, drifts, bestMult;
         public float distance, time, longestDrift, topSpeed;
-        public string carName;
+        public string map, carName;
         public string unlocked; // display names of cars unlocked by this run, or null
     }
 
     /// <summary>
     /// The game: builds the scene at startup (the scene file only holds this component), and runs the
-    /// flow menu → choice of map → countdown → run → results. The main map is a closed road through a town, where a run goes
-    /// on lap after lap until a crash. The other one is flat ground without a road, for driving about as long as one likes
-    /// (<see cref="Map"/>).
+    /// flow menu → choice of map → countdown → run → results. The maps are closed roads, through a town and round the
+    /// Nürburgring, where a run goes on lap after lap until a crash, and flat ground without a road, for driving about as long as
+    /// one likes (<see cref="Map"/>).
     /// Behind the menu the car drifts through the town on its own, in a series of scenes.
     /// </summary>
     public class GameManager : MonoBehaviour
@@ -55,6 +55,9 @@ namespace Slipline
         ChaseCamera chase;
         SceneLook look;
         TownWorld town;
+        RingWorld ring;     // from the first time that somebody chooses it
+        RoadWorld world;    // the one on the screen; null: flat ground
+        RoadMirror mirror;
         FlatGround plain;
         Showroom garage;
         TyreEffects fx;
@@ -65,9 +68,8 @@ namespace Slipline
         float dark = 1f; // how far the picture is faded out (1 = black)
         bool cutting;    // fading out, for the next scene behind the menu
 
-        public float LapLength => town.Road.Lap;
         /// <summary>Who made the map data; has to be shown in the game.</summary>
-        public string MapNotes => town.Notes;
+        public string MapNotes => town.Notes + "\n" + RingWorld.Notes;
 
         void Awake()
         {
@@ -89,7 +91,8 @@ namespace Slipline
 
             if (tuning == null) tuning = VehicleTuning.CreateDefault();
             var save = SaveSystem.Data;
-            town = TownWorld.Create();
+            mirror = new RoadMirror();
+            town = TownWorld.Create(mirror);
 
             // car
             var carGo = new GameObject("Car");
@@ -110,9 +113,8 @@ namespace Slipline
                 cam = new GameObject("Main Camera").AddComponent<Camera>();
                 cam.tag = "MainCamera";
             }
-            cam.nearClipPlane = 0.5f; cam.farClipPlane = 700f;
-            town.view = cam;
-            town.alsoMirrored = mirror => { if (car.visual != null) car.visual.Mirror(mirror); };
+            cam.nearClipPlane = 0.5f; cam.farClipPlane = town.Farthest;
+            Furnish(town, cam);
             look = new GameObject("SceneLook").AddComponent<SceneLook>();
             look.Apply(cam);
             // (no ?? here: Unity objects override == null, which ?? ignores)
@@ -135,19 +137,51 @@ namespace Slipline
         // ------------------------------------------------------------------------------------
         // World
 
+        void Furnish(RoadWorld w, Camera cam)
+        {
+            w.view = cam;
+            w.alsoMirrored = to => { if (car.visual != null) car.visual.Mirror(to); };
+        }
+
+        /// <summary>
+        /// Makes sure that everything a map needs is there or on its way: true if it is there. For how far it is and whether
+        /// that failed, see <see cref="Ring"/>; to try again, call this again.
+        /// </summary>
+        public bool Fetch(Map on)
+        {
+            if (!on.fetched) return true;
+            if (ring == null)
+            {
+                ring = RingWorld.Create(mirror);
+                Furnish(ring, town.view);
+                SetDetail(ring);
+            }
+            if (!ring.Ready) StartCoroutine(ring.Load());
+            return ring.Ready;
+        }
+
+        /// <summary>The Nürburgring; null until somebody has chosen it.</summary>
+        public RingWorld Ring => ring;
+
         /// <summary>Puts the car on a map, at a metre of its road, as a fresh start: no smoke, marks or run left over.</summary>
         void Place(Map on, float s, float speed)
         {
             Run = null;
-            car.Init(on.plain ? TrackPath.Plane() : town.Road.Drive(), s, speed);
+            var next = on.plain ? null : on.fetched ? (RoadWorld)ring : town;
+            car.Init(next == null ? TrackPath.Plane() : next.Road.Drive(), s, speed);
             var entry = CarCatalog.Get(CarIndex);
             car.Session.bodyLength = entry.length; car.Session.bodyWidth = entry.width;
             bool other = map != on;
             map = on;
-            town.gameObject.SetActive(!on.plain);
-            if (!on.plain) town.LookFrom(s);
-            else if (plain == null) plain = FlatGround.Create();
+            // first the one before goes, then the other comes: both tell the shaders things
+            if (world != null && world != next) world.gameObject.SetActive(false);
+            if (on.plain && plain == null) plain = FlatGround.Create();
             if (plain != null) plain.gameObject.SetActive(on.plain);
+            world = next;
+            if (world != null) { world.gameObject.SetActive(true); world.LookFrom(s); }
+            var haze = world != null ? world : town; // flat ground looks as the town does
+            look.Haze(haze.HazeFrom, haze.HazeTo, haze.Farthest);
+            chase.hills = world == ring && ring != null ? ring.Road : null;
             if (other) Reflect();
             if (fx == null) fx = TyreEffects.Create(car);
             fx.gameObject.SetActive(true);
@@ -162,7 +196,7 @@ namespace Slipline
             const float behind = 14f, high = 1.6f;
             var track = car.Session.track; float s = car.Session.q.s - behind;
             var p = track.PointAt(s);
-            town.allAround = 6; // frames: the picture is taken soon
+            if (world != null) world.allAround = 6; // frames: the picture is taken soon
             look.Reflect(map.plain ? car.RenderPosition - car.transform.forward * behind + Vector3.up * high
                                    : new Vector3(p.x, track.Z(s) + high, p.y));
         }
@@ -170,15 +204,17 @@ namespace Slipline
         void LateUpdate()
         {
             if (car == null || car.Session == null) return;
-            if (map.plain) plain.Follow(car.RenderPosition);
+            if (world == null) plain.Follow(car.RenderPosition);
             else
             {
                 var q = car.Session.q; // where the car was at the last step of the physics, on the road and in the world
-                town.LookFrom(q.s);
-                town.ShadeCar(q.s, q.lateral, q.heading, q.k, new Vector3(car.Sim.x, car.RenderPosition.y, car.Sim.y));
+                world.LookFrom(q.s);
+                world.ShadeCar(q.s, q.lateral, q.heading, q.k, new Vector3(car.Sim.x, car.RenderPosition.y, car.Sim.y));
             }
             Shader.SetGlobalVector("_TownCar", car.RenderPosition); // nothing may stand between it and the camera
         }
+
+        void OnDestroy() => mirror?.Close();
 
         void OpenScene(int k)
         {
@@ -226,13 +262,14 @@ namespace Slipline
             SetState(State.Menu);
         }
 
-        /// <summary>Starts a run on a map: in the town until a crash, on flat ground without an end.</summary>
+        /// <summary>Starts a run on a map: until a crash, on flat ground without an end. Everything it needs has to be there (<see cref="Fetch"/>).</summary>
         public void StartRun(Map on)
         {
+            if (!Fetch(on)) return;
             Time.timeScale = 1f;
             sfx.ResetCountdown();
             Place(on, on.plain ? 0f : StartS, 0f);
-            Run = on.plain ? new DriftRun(car.Session, 0f) : new DriftRun(car.Session, StartS) { lapLength = LapLength, lineS = TownRoad.Line };
+            Run = world == null ? new DriftRun(car.Session, 0f) : new DriftRun(car.Session, StartS) { lapLength = world.Road.Lap, lineS = TownRoad.Line };
             var entry = CarCatalog.Get(CarIndex);
             Run.SetBody(entry.length, entry.width);
             car.Session.AfterStep = () => Run.Step(DriveSession.Dt);
@@ -296,11 +333,13 @@ namespace Slipline
             Time.timeScale = 1f;
             var r = Run;
             var entry = CarCatalog.Get(CarIndex);
+            long bestBefore = SaveSystem.Best;
             var res = new RunResult
             {
+                map = map.name,
                 reason = r.endReason,
                 score = r.scorer.total,
-                previousBest = SaveSystem.Records.Best,
+                previousBest = SaveSystem.RecordsOf(map).Best,
                 drifts = r.scorer.driftCount,
                 bestMult = r.scorer.bestMult,
                 distance = r.Distance,
@@ -309,7 +348,7 @@ namespace Slipline
                 topSpeed = r.topSpeed,
                 carName = entry.displayName,
             };
-            res.rank = SaveSystem.AddRun(new ScoreEntry
+            res.rank = SaveSystem.AddRun(map, new ScoreEntry
             {
                 score = res.score, car = entry.displayName, distance = res.distance, time = res.time,
                 bestMult = res.bestMult, date = DateTime.Now.ToString("d MMM yyyy"),
@@ -318,7 +357,7 @@ namespace Slipline
             // cars unlocked by this run
             string unlocked = null;
             foreach (var c in CarCatalog.All)
-                if (c.unlockScore > res.previousBest && c.unlockScore <= SaveSystem.Records.Best)
+                if (c.unlockScore > bestBefore && c.unlockScore <= SaveSystem.Best)
                     unlocked = unlocked == null ? c.displayName : unlocked + ", " + c.displayName;
             res.unlocked = unlocked;
 
@@ -331,7 +370,7 @@ namespace Slipline
         // ------------------------------------------------------------------------------------
         // Garage and settings
 
-        /// <summary>Whether the car stands in the garage's studio instead of driving through the town.</summary>
+        /// <summary>Whether the car stands in the garage's studio instead of driving through the town, as behind all menus.</summary>
         public bool InGarage => garage != null && garage.gameObject.activeSelf;
         /// <summary>Whether the player has found out that a finger turns the car there.</summary>
         public bool GarageKnown => garage != null && garage.Touched;
@@ -392,9 +431,9 @@ namespace Slipline
         public void NextPaint() { if (car.visual != null) SetPaint(car.visual.PaintIndex + 1); }
 
         /// <summary>Puts the car further along the road.</summary>
-        public void Skip(float metres) { if (!map.plain) Jump(car.Session.q.s + metres); }
+        public void Skip(float metres) { if (world != null) Jump(car.Session.q.s + metres); }
 
-        /// <summary>A run in which the test driver goes on from a metre of the town's lap.</summary>
+        /// <summary>A run in which the test driver goes on from a metre of the lap: of the map that is driven, or else the town's.</summary>
         [Preserve]
         public void Visit(float s)
         {
@@ -410,7 +449,7 @@ namespace Slipline
 
         void Jump(float s)
         {
-            town.LookFrom(s);
+            world.LookFrom(s);
             car.Session.Respawn(s, Mathf.Max(car.Sim.speed, 15f));
             chase.Snap();
             dark = 0f;
@@ -430,6 +469,14 @@ namespace Slipline
             if (music != null) music.on = state == State.Menu && st.music > 0;
         }
 
+        void SetDetail(RoadWorld w)
+        {
+            int q = look.Quality;
+            w.GrassDensity = q == 2 ? 1f : q == 1 ? 0.6f : 0.3f;
+            w.MirrorScale = look.Scale * (q == 2 ? 0.5f : q == 1 ? 0.4f : 0f);
+            w.Beams = q > 0;
+        }
+
         public void ApplySettings()
         {
             var s = SaveSystem.Data.settings;
@@ -438,9 +485,8 @@ namespace Slipline
             steering.invert = s.invertSteering;
             chase.preset = (ChaseCamera.Preset)Mathf.Clamp(s.camera, 0, 2);
             look.SetQuality(s.quality);
-            town.GrassDensity = s.quality == 2 ? 1f : s.quality == 1 ? 0.6f : 0.3f;
-            town.MirrorScale = look.Scale * (s.quality == 2 ? 0.5f : s.quality == 1 ? 0.4f : 0f);
-            town.Beams = s.quality > 0;
+            SetDetail(town);
+            if (ring != null) SetDetail(ring);
             ApplyVolumes();
             if (ui != null) ui.ApplySettings();
 

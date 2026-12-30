@@ -53,24 +53,29 @@ namespace Slipline
             tuft.UploadMeshData(true);
         }
 
+        /// <summary>What a camera sees, in the files' axes: z up.</summary>
+        public static GrassView Sees(Camera view)
+        {
+            var t = view.transform; Vector3 p = t.position, f = t.forward, r = t.right, u = t.up;
+            float high = Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            return new GrassView
+            {
+                x = p.x, y = p.z, z = p.y, forwardX = f.x, forwardY = f.z, forwardZ = f.y, rightX = r.x, rightY = r.z, rightZ = r.y, upX = u.x, upY = u.z, upZ = u.y,
+                wide = high * view.aspect, high = high,
+            };
+        }
+
         /// <param name="metre">Metre of the lap next to the camera.</param>
         public void Draw(Camera view, int metre)
         {
             Shown = 0;
             if (density <= 0f) return;
-            var t = view.transform; Vector3 p = t.position, f = t.forward, r = t.right, u = t.up;
-            float high = Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad);
-            var v = new GrassView
-            {
-                x = p.x, y = p.z, z = p.y, forwardX = f.x, forwardY = f.z, forwardZ = f.y, rightX = r.x, rightY = r.z, rightZ = r.y, upX = u.x, upY = u.z, upZ = u.y,
-                wide = high * view.aspect, high = high,
-            };
             float dense = density;
-            int n = Shown = file.List(metre, v, ref dense, list);
+            int n = Shown = file.List(metre, Sees(view), ref dense, list);
             if (n == 0) return;
             how.material.SetVector(SeeId, new Vector4(dense, 0f, 0f, 0f));
             how.camera = view; // the picture that the car's paint mirrors does without
-            how.worldBounds = new Bounds(p, Vector3.one * (2f * GrassFile.Reach + 4f));
+            how.worldBounds = new Bounds(view.transform.position, Vector3.one * (2f * GrassFile.Reach + 4f));
             for (int d = 0; d * PerDraw < n; d++)
             {
                 int from = d * PerDraw, some = Mathf.Min(PerDraw, n - from);

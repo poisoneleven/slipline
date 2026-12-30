@@ -1,6 +1,6 @@
 """Paints the sheet for what stands beside the ring: guard rails, concrete, tyres, stands, boards with the names of the sections.
 
-    sheet.py             writes things.png and things-relief.png into the game's folder for the ring
+    sheet.py             writes work/sheets/things.png and things-relief.png
 
 The alpha channel is read as in the town's atlas (tools/build-town/atlas.py): 255 takes the colour of the corners, 128 keeps its
 own. The relief: red, green: which way a place faces, blue: how rough it is. Everything here is made up; the boards are of our
@@ -14,6 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import gaussian_filter
 
 sys.path.insert(1, os.path.dirname(os.path.abspath(__file__)) + "/../build-town")
+from survey import WORK  # noqa: E402
 from textures import facing  # noqa: E402
 
 GAME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../unity/Assets/Slipline/Resources/Slipline/")
@@ -215,13 +216,13 @@ def paint():
         s.put(r, np.asarray(im, np.float32), OWN, 0.5)
     small = lambda a: a.reshape(H, SS, W, SS, -1).mean((1, 3))
     out = np.concatenate([small(s.rgb), small(s.alpha)], -1)
-    Image.fromarray(np.round(np.clip(out, 0, 255)).astype(np.uint8)).save(GAME + "Ring/things.png", optimize=True)
+    Image.fromarray(np.round(np.clip(out, 0, 255)).astype(np.uint8)).save(WORK + "/sheets/things.png", optimize=True)
     e = np.pad(s.z, 1, mode="edge")
     right, up = (e[1:-1, 2:] - e[1:-1, :-2]) * s.scale / 2, (e[:-2, 1:-1] - e[2:, 1:-1]) * s.scale / 2
     limit = lambda a: np.clip(small(a)[..., 0], -1.3, 1.3)
     f = np.asarray(facing(limit(right), limit(up), small(s.rough)[..., 0]))
-    Image.fromarray(f).resize((W // 2, H // 2), Image.BOX).save(GAME + "Ring/things-relief.png", optimize=True)
-    print("things.png %d KB, relief %d KB" % tuple(os.path.getsize(GAME + "Ring/" + n) // 1024 for n in ("things.png", "things-relief.png")))
+    Image.fromarray(f).resize((W // 2, H // 2), Image.BOX).save(WORK + "/sheets/things-relief.png", optimize=True)
+    print("things.png %d KB, relief %d KB" % tuple(os.path.getsize(WORK + "/sheets/" + n) // 1024 for n in ("things.png", "things-relief.png")))
 
 
 if __name__ == "__main__":

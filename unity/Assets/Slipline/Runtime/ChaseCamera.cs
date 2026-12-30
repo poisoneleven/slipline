@@ -9,7 +9,8 @@ namespace Slipline
     /// nose almost at once (0.085 s behind) and the camera swings round behind it a moment later (0.13 s), so
     /// in a drift the road slides across the screen while the car itself hardly turns on it. The view widens
     /// with speed. No roll. The presets (Close / Regular / Far) scale the distance; Regular is Drifto's.
-    /// Where a house or tree is in the way it swings round less (<see cref="CameraArm"/>).
+    /// Where a house or tree is in the way it swings round less (<see cref="CameraArm"/>). On a hilly road (<see cref="hills"/>)
+    /// it goes up and down with it, so that one sees as much of the road ahead as on level ground.
     ///
     /// Menus use their own framing: turning gently with the direction of travel.
     /// </summary>
@@ -39,6 +40,10 @@ namespace Slipline
         public float closeScale = 0.8f, farScale = 1.3f;
         [Tooltip("Slight shake in very deep slides (m).")]
         public float shakeAmount = 0.04f;
+        [Tooltip("How far the camera's tilt trails the slope of a hilly road (s).")]
+        public float slopeLag = 0.22f;
+        /// <summary>The road whose slopes the camera follows; null: it keeps its tilt, as everywhere in the flat town.</summary>
+        public TownRoad hills;
 
         /// <summary>Menu framing: the car at a chosen height on the screen.</summary>
         [System.Serializable]
@@ -57,7 +62,7 @@ namespace Slipline
         public VehicleController target;
         Camera cam;
         float viewYaw, orbitYaw; // Unity yaw (degrees)
-        float shownFov;
+        float shownFov, climb; // climb: slope of the road along the view, as an angle (degrees)
         readonly CameraArm arm = new CameraArm();
         bool init;
 
@@ -116,16 +121,21 @@ namespace Slipline
             // the simulation counts angles to the left, from east; Unity to the right, from north
             var at = target.RenderPosition; var drive = target.Session;
             if (!init) arm.Reset();
-            arm.Update(drive.track, drive.track.Query(at.x, at.z, drive.q.index), at.x, at.z, sim.vx, sim.vy,
+            var here = drive.track.Query(at.x, at.z, drive.q.index);
+            float steep = 0f;
+            if (hills != null && !menuFraming)
+                steep = Mathf.Atan(hills.Slope(here.s) * Mathf.Cos((90f - viewYaw) * Mathf.Deg2Rad - here.heading)) * Mathf.Rad2Deg;
+            climb = init ? Mathf.Lerp(climb, steep, Ease(dt, slopeLag)) : steep;
+            arm.Update(drive.track, here, at.x, at.z, sim.vx, sim.vy,
                 (90f - orbitYaw) * Mathf.Deg2Rad, (90f - next) * Mathf.Deg2Rad, d, dt);
             float turn = -arm.Turn * Mathf.Rad2Deg;
             init = true;
 
-            var p = at - Quaternion.Euler(0f, orbitYaw + turn, 0f) * Vector3.forward * (d * arm.Share) + Vector3.up * (h * arm.Share);
+            var p = at + Quaternion.Euler(-climb, orbitYaw + turn, 0f) * new Vector3(0f, h, -d) * arm.Share;
             float deep = menuFraming ? 0f : Mathf.Clamp01((sim.DriftDeg - 38f) / 20f) * Mathf.Clamp01(sim.speed / 20f);
             if (deep > 0f)
                 p += new Vector3(Mathf.PerlinNoise(Time.time * 23f, 0f) - 0.5f, Mathf.PerlinNoise(0f, Time.time * 21f) - 0.5f, 0f) * (shakeAmount * deep);
-            transform.SetPositionAndRotation(p, Quaternion.Euler(menuFraming ? PitchFor(menu, shownFov) : pitch, viewYaw + turn, 0f));
+            transform.SetPositionAndRotation(p, Quaternion.Euler(menuFraming ? PitchFor(menu, shownFov) : pitch - climb, viewYaw + turn, 0f));
         }
     }
 }

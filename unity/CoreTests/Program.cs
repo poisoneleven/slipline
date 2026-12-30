@@ -7,7 +7,7 @@ using Slipline.Core;
 /// Physics, track, rules and sound checks for the engine-free Unity core. Run: dotnet run -c Release
 /// Prints measurements, then PASS/FAIL per check; exits 1 if any check fails.
 ///
-/// Options: --set:field=value tries a handling value (any VehicleParams field), --trace prints the replay
+/// Options: --ring checks only the Nürburgring; --set:field=value tries a handling value (any VehicleParams field), --trace prints the replay
 /// next to the recording, --wav file renders a listening preview.
 /// </summary>
 static class Program
@@ -32,6 +32,7 @@ static class Program
             var parts = kv.Substring(6).Split('=');
             typeof(VehicleParams).GetField(parts[0]).SetValue(p, float.Parse(parts[1]));
         }
+        if (args.Contains("--ring")) { RingTests.Run(p, Check, args.Contains("--laps")); foreach (var line in report) Console.WriteLine(line); return failures == 0 ? 0 : 1; }
         if (args.Contains("--town")) { TownTests.Explore(p, args); return 0; }
         if (args.Contains("--show")) { TownTests.Show(p, args.SkipWhile(a => a != "--show").Skip(1).FirstOrDefault()); return 0; }
         var drifto = p.Clone(); drifto.acceleration = 1f; // the game's cars gain speed slower than Drifto's, on purpose
@@ -52,6 +53,7 @@ static class Program
         AirTests.Run(Check);
         TurntableTests.Run(Check);
         TownTests.Run(p, Check);
+        RingTests.Run(p, Check);
         SoundTests.Run(p, Check);
         if (args.Contains("--wav")) SoundTests.Preview(args.SkipWhile(a => a != "--wav").Skip(1).First());
 

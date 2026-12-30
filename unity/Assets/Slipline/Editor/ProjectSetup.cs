@@ -47,6 +47,7 @@ namespace Slipline.EditorTools
             AssetDatabase.SaveAssets();
             CheckCars();
             CheckTown();
+            CheckRing();
             Debug.Log("Slipline: project set up (portrait, URP mobile, physics test scene).");
         }
 
@@ -174,7 +175,33 @@ namespace Slipline.EditorTools
             GameTextures.Check(dir + "water.png");
             GameTextures.Check(dir + "leaf.png");
             GameTextures.Check(dir + "trees.png");
-            foreach (var name in new[] { "Town/Town", "Town/TownGround", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Grass", "Town/Horizon", "Town/Air", "Look/Picture", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car", "Car/CarDrive" })
+            CheckShaders("Town/Town", "Town/TownGround", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Grass", "Town/Horizon", "Town/Air", "Look/Picture", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car", "Car/CarDrive");
+            var air = new Slipline.Core.AirFile(AssetDatabase.LoadAssetAtPath<TextAsset>(dir + "air.bytes").bytes);
+            Debug.Log($"Slipline: town of {town.trees.Length} trees in {town.blocks.Length} blocks, lap of {town.length} m in {town.chapters} chapters, {air.kept} tiles of air.");
+            town.Close();
+        }
+
+        /// <summary>
+        /// Stops the build if the Nürburgring's file cannot be read or is not the one that its text belongs to: the game asks for the
+        /// file by the number in that text, which is part of the game.
+        /// </summary>
+        static void CheckRing()
+        {
+            var data = File.ReadAllBytes("Assets/StreamingAssets/" + RingWorld.File);
+            var text = AssetDatabase.LoadAssetAtPath<TextAsset>(ResourcesDir + "/Ring/ring.txt");
+            if (text == null) throw new System.InvalidOperationException("Slipline: no text for the Nürburgring's file.");
+            string sum = System.BitConverter.ToString(System.Security.Cryptography.MD5.Create().ComputeHash(data)).Replace("-", "").ToLowerInvariant().Substring(0, 12);
+            if (!text.text.StartsWith(sum)) throw new System.InvalidOperationException($"Slipline: the Nürburgring's file ({sum}) is not the one of its text ({text.text.Substring(0, 12)}): run tools/build-ring/write.py.");
+            var ring = new Slipline.Core.RingFile(data);
+            CheckShaders("Ring/RingGround", "Ring/RingTree");
+            Debug.Log($"Slipline: Nürburgring of {ring.trees.Length} trees in {ring.blocks.Length} blocks, lap of {ring.length} m, {data.Length / 1000000f:F1} MB, {sum}.");
+            ring.Close();
+        }
+
+        /// <summary>Stops the build if one of these shaders is missing or has an error.</summary>
+        static void CheckShaders(params string[] names)
+        {
+            foreach (var name in names)
             {
                 var shader = AssetDatabase.LoadAssetAtPath<Shader>(ResourcesDir + "/" + name + ".shader");
                 if (shader == null) throw new System.InvalidOperationException("Slipline: no shader " + name);
@@ -186,9 +213,6 @@ namespace Slipline.EditorTools
                 }
                 if (broken) throw new System.InvalidOperationException("Slipline: the shader " + name + " does not work.");
             }
-            var air = new Slipline.Core.AirFile(AssetDatabase.LoadAssetAtPath<TextAsset>(dir + "air.bytes").bytes);
-            Debug.Log($"Slipline: town of {town.trees.Length} trees in {town.blocks.Length} blocks, lap of {town.length} m in {town.chapters} chapters, {air.kept} tiles of air.");
-            town.Close();
         }
 
         static bool LacksMipmaps(string modelPath)

@@ -42,7 +42,7 @@ namespace Slipline
         public long Best => entries.Count > 0 ? entries[0].score : 0;
     }
 
-    /// <summary>Records of one map. Players' saved games call them "endless": there once was a second mode.</summary>
+    /// <summary>Records of one map (<see cref="Map.id"/>). Players' saved games call them "endless": there once was a second mode.</summary>
     [Serializable]
     public class LevelRecords
     {
@@ -65,7 +65,7 @@ namespace Slipline
 
     /// <summary>
     /// Settings, records and garage choices, saved as JSON in PlayerPrefs (the device's local storage;
-    /// on the web build, the browser's). The top 10 runs are kept.
+    /// on the web build, the browser's). The top 10 runs of each map are kept.
     /// </summary>
     public static class SaveSystem
     {
@@ -111,21 +111,41 @@ namespace Slipline
             PlayerPrefs.Save();
         }
 
-        /// <summary>The records of the town, the only map that has any.</summary>
-        public static RunRecords Records
+        /// <summary>The records of a map. Flat ground has none.</summary>
+        public static RunRecords RecordsOf(Map map)
+        {
+            LevelRecords of = null;
+            foreach (var l in Data.levels) if (l.level == map.id) { of = l; break; }
+            if (of == null) Data.levels.Add(of = new LevelRecords { level = map.id });
+            return of.endless ??= new RunRecords();
+        }
+
+        /// <summary>The best score on any map: it unlocks cars.</summary>
+        public static long Best
         {
             get
             {
-                var lr = Data.levels.Find(l => l.level == Map.Town.id);
-                if (lr == null) { lr = new LevelRecords { level = Map.Town.id }; Data.levels.Add(lr); }
-                return lr.endless ??= new RunRecords();
+                long best = 0;
+                foreach (var map in Map.All) if (!map.plain) best = Math.Max(best, RecordsOf(map).Best);
+                return best;
+            }
+        }
+
+        /// <summary>Runs on all maps so far.</summary>
+        public static int Runs
+        {
+            get
+            {
+                int n = 0;
+                foreach (var map in Map.All) if (!map.plain) n += RecordsOf(map).runs;
+                return n;
             }
         }
 
         /// <summary>Adds a run; returns its rank (1 = new best) or 0 if it is outside the top 10.</summary>
-        public static int AddRun(ScoreEntry e)
+        public static int AddRun(Map map, ScoreEntry e)
         {
-            var r = Records;
+            var r = RecordsOf(map);
             r.runs++;
             int rank = 0;
             if (e.score > 0)
@@ -143,7 +163,7 @@ namespace Slipline
             return rank;
         }
 
-        public static bool IsUnlocked(CarEntry car) => car.unlockScore <= 0 || Records.Best >= car.unlockScore;
+        public static bool IsUnlocked(CarEntry car) => car.unlockScore <= 0 || Best >= car.unlockScore;
 
         public static int PaintFor(string carId)
         {

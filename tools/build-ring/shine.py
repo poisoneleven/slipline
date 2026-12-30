@@ -76,7 +76,7 @@ class Scene:
         self.trees = {k: v for k, v in np.load(WORK + "/woods.npz").items() if k != "room"}
         self.shapes = [Tree(model(k, d)) for d in (True, False) for k in KINDS]
         self.wide = np.array([np.linalg.norm(s.at[..., :2], axis=2).max() for s in self.shapes] + [0.43, 0.43])
-        self.cover = np.asarray(Image.open(GAME + "Ring/leaf.png").convert("RGBA"))[..., 3] > 127
+        self.cover = np.asarray(Image.open(WORK + "/sheets/leaf.png").convert("RGBA"))[..., 3] > 127
 
     def plant(self, which):
         """The cards of trees as triangles: wood, leaves with their places in the picture, and whose they are."""

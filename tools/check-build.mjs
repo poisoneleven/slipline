@@ -9,6 +9,7 @@
 //   cars:2            the garage's third car (0 is the first): from all sides, in another paint, behind the menu, driven on both maps
 //   menu              every scene behind the main menu
 //   tour:<metre>:<n>  n places along the lap, 400 m apart, with the test driver at the wheel
+//   ring:<metre>:<n>  the Nürburgring: it has to be fetched and built while a bar shows how far it is; then n places, 700 m apart
 //   speed             no pictures: how long the game's own code takes per frame (the rest is the graphics card's work)
 //
 // Any error, missing file, pink (missing shader) or empty picture makes it fail. It prints how long loading took and how
@@ -44,6 +45,8 @@ const page = await context.newPage(), errors = [], notes = new Set();
 const harmless = /favicon|orientation\.lock/;
 page.on("pageerror", (e) => { if (!harmless.test(String(e))) errors.push(String(e).slice(0, 400)); });
 page.on("console", (m) => { const t = m.text(); if (m.type() === "error" && !harmless.test(t)) errors.push(t.slice(0, 400)); else if (/exception|slipline:|shader error/i.test(t)) notes.add(t.slice(0, 300)); });
+let ring = false; // the game says when the Nürburgring is there
+page.on("console", (m) => { if (/slipline: ring ready/i.test(m.text())) ring = true; });
 let song = false; // the menu's song comes as a file of its own, after the start
 page.on("response", (r) => { if (r.url().endsWith("/menu-theme.mp3")) song = r.ok(); if (r.status() >= 400) errors.push(`${r.status()} for ${new URL(r.url()).pathname}`); });
 await page.addInitScript(() => { // what the game asks the graphics card to draw, frame by frame
@@ -104,8 +107,15 @@ const swipe = async (fingers, steps = 8) => {
 /** The main menu's buttons, from top to bottom. */
 const button = { play: 656, garage: 732, records: 801, settings: 871 };
 const open = (name, frames) => tap(220, button[name], frames);
-/** Play, and then the map (0 = the town, 1 = the flat one). */
-const play = async (map, frames) => { await open("play", 5); await tap(220, 147 + 140 * map, frames); };
+/** Play, and then a map. */
+const maps = { town: 147, ring: 287, test: 427 };
+const play = async (map, frames) => { await open("play", 5); await tap(220, maps[map], frames); };
+/** Play, the Nürburgring, and wait until it is there. */
+const playRing = async (frames, name) => {
+  await play("ring", 2); if (name) await look(name);
+  const t = Date.now(); while (!ring) { if (Date.now() - t > 120000) throw new Error("the Nürburgring is not ready after two minutes"); await new Promise((ok) => setTimeout(ok, 200)); }
+  console.log(`the Nürburgring was there after ${((Date.now() - t) / 1000).toFixed(1)} s`); await drawn(frames);
+};
 /** A thumb on the steering bar, held at one place for a while. */
 const steer = async (x, frames, name) => {
   const cdp = await context.newCDPSession(page), at = (px) => [{ id: 0, x: px, y: 765 }];
@@ -128,14 +138,14 @@ try {
   if (what === "play") {
     const menu = await look("menu"); await drawn(8);
     if (!moved(menu, await look("menu-later"))) errors.push("the menu's picture stands still");
-    await play(0, 16);
+    await play("town", 16);
     const start = await look("run"); await drawn(14);
     if (!moved(start, await look("run-later"))) errors.push("the run's picture stands still");
     if (!song) errors.push("the menu's song was not loaded");
     const sound = await page.evaluate(() => window.slipAudio && window.slipAudio.state);
     if (sound !== "running") errors.push("the sound is " + sound);
   } else if (what === "test") {
-    await play(1, 8); const start = await look("test"); await drawn(40); // 3, 2, 1
+    await play("test", 8); const start = await look("test"); await drawn(40); // 3, 2, 1
     if (!moved(start, await steer(340, 30, "test-right"))) errors.push("the car on the flat map stands still");
     await steer(120, 40, "test-left"); await steer(222, 60, "test-later");
     await tap(40, 37, 5); await look("test-pause"); await tap(220, 593, 14); await look("test-menu");
@@ -152,8 +162,8 @@ try {
     await tap(346, 825, 6); await look("garage-black"); await tap(220, 894, 8);
     await look("menu-after-garage");
     await open("settings", 6); await look("settings"); await tap(65, 37, 5);
-    await open("records", 6); await look("records"); await tap(65, 37, 5);
-    await open("play", 5); await look("maps"); await tap(65, 37, 5); await play(0, 9); await look("countdown");
+    await open("records", 6); await look("records"); await tap(325, 96, 5); await look("records-ring"); await tap(65, 37, 5);
+    await open("play", 5); await look("maps"); await tap(65, 37, 5); await play("town", 9); await look("countdown");
     await drawn(20); await tap(40, 37, 5); await look("pause"); await tap(220, 470, 3);
     for (let i = 0; i < 9; i++) { await drawn(8); await look("unsteered-" + i); } // nobody steers: into the first wall
   } else if (what === "cars") {
@@ -167,8 +177,8 @@ try {
     await swipe([[220, 300, 220, 470]]); await look(`car-${n}-above`); await swipe([[220, 470, 220, 300]]);
     await swipe([[190, 380, 90, 380], [250, 380, 350, 380]]); await look(`car-${n}-near`);
     await tap(142, 822, 6); await look(`car-${n}-paint`); await tap(220, 894, 14); await look(`car-${n}-menu`);
-    await play(0, 30); await look(`car-${n}-run`); await tap(40, 37, 5); await tap(220, 593, 14); // the town, and back through the pause menu
-    await play(1, 48); // the flat map after 3, 2, 1: room to slide
+    await play("town", 30); await look(`car-${n}-run`); await tap(40, 37, 5); await tap(220, 593, 14); // the town, and back through the pause menu
+    await play("test", 48); // the flat map after 3, 2, 1: room to slide
     await steer(340, 24, `car-${n}-right`); await steer(120, 30, `car-${n}-left`); await steer(300, 24, `car-${n}-right-again`);
   } else if (what === "menu") {
     for (let i = 0; i < 7; i++) { await tell("ShowScene", i); await drawn(12); await look("scene-" + i); await drawn(9); await look("scene-" + i + "b"); }
@@ -183,9 +193,14 @@ try {
       const ms = profile.samples.reduce((sum, id, i) => sum + (code.has(id) ? profile.timeDeltas[i] / 1000 : 0), 0);
       console.log(`${name}: the game's own code takes ${(ms / frames).toFixed(1)} ms a frame`);
     };
-    await measure("menu"); await play(0, 12); await measure("run");
+    await measure("menu"); await play("town", 12); await measure("run");
+    await tap(40, 37, 5); await tap(220, 593, 14); await playRing(12); await measure("ring");
+  } else if (what === "ring") {
+    await playRing(6, "ring-loading"); const start = await look("ring-countdown"); await drawn(30);
+    if (!moved(start, await look("ring-run"))) errors.push("the car on the Nürburgring stands still");
+    for (let i = 0; i < +count; i++) { const s = +from + 700 * i; await tell("Visit", s); await drawn(6); await look("ring-" + s); }
   } else if (what === "tour") {
-    await play(0, 3);
+    await play("town", 3);
     for (let i = 0; i < +count; i++) { const s = +from + 400 * i; await tell("Visit", s); await drawn(6); await look("metre-" + s); }
   }
 } catch (e) { errors.push(String(e).slice(0, 400)); await look("stuck").catch(() => {}); }

@@ -6,7 +6,7 @@ using System.Linq;
 using System.Reflection;
 using Slipline.Core;
 
-/// <summary>The lawns along the lap (grass.bytes) and the list of tufts that is made of them in each frame.</summary>
+/// <summary>The lawns along a lap (grass.bytes) and the list of tufts that is made of them in each frame.</summary>
 static class GrassTests
 {
     const int Most = 1536; // Grass.cs: PerDraw * Draws
@@ -15,13 +15,18 @@ static class GrassTests
     {
         string project = typeof(GrassTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().First(a => a.Key == "Project").Value;
         string folder = Path.Combine(project, "..", "Assets", "Slipline", "Resources", "Slipline", "Town");
-        var town = new TownFile(File.ReadAllBytes(Path.Combine(folder, "town.bytes")));
-        var file = new GrassFile(File.ReadAllBytes(Path.Combine(folder, "grass.bytes")));
-        check("grass: the lawns belong to this lap", file.slices == (town.length + file.slice - 1) / file.slice, $"{file.count} squares ({file.near} small ones), {file.slices} slices of {file.slice} m, lap {town.length} m");
+        Run("grass", new TownFile(File.ReadAllBytes(Path.Combine(folder, "town.bytes"))), File.ReadAllBytes(Path.Combine(folder, "grass.bytes")), 31, check);
+    }
+
+    /// <param name="step">Metres from one place that is looked at to the next.</param>
+    public static void Run(string name, LapFile town, byte[] lawns, int step, Action<string, bool, string> check)
+    {
+        var file = new GrassFile(lawns);
+        check(name + ": the lawns belong to this lap", file.slices == (town.length + file.slice - 1) / file.slice, $"{file.count} squares ({file.near} small ones), {file.slices} slices of {file.slice} m, lap {town.length} m");
 
         var list = new float[Most]; var seen = new HashSet<long>(); var listed = new HashSet<long>();
         int most = 0, places = 0, without = 0, thinned = 0; float thinnest = 1f; long blades = 0; int missed = 0, visible = 0, wrong = 0;
-        for (int metre = 0; metre < town.length; metre += 31)
+        for (int metre = 0; metre < town.length; metre += step)
         {
             var v = View(town, metre, metre % 2 == 0 ? 0f : 0.5f);
             float dense = 1f;
@@ -45,20 +50,20 @@ static class GrassTests
                 if (!found && !Twin(file, s, place, listed)) missed++;
             }
         }
-        check("grass: the list always has room", most <= Most && thinnest > 0.45f, $"at most {most} tufts of {Most}, on average {blades / places} blades; thinner in {thinned} of {places} places, down to {thinnest * 100:0} %; {without} places without any");
-        check("grass: every square in view is listed", missed <= visible / 1000, $"{missed} of {visible} missing");
-        check("grass: nothing is listed that is out of view, and nothing twice", wrong == 0, $"{wrong} wrong");
+        check(name + ": the list always has room", most <= Most && thinnest > 0.45f, $"at most {most} tufts of {Most}, on average {blades / places} blades; thinner in {thinned} of {places} places, down to {thinnest * 100:0} %; {without} places without any");
+        check(name + ": every square in view is listed", missed <= visible / 1000, $"{missed} of {visible} missing");
+        check(name + ": nothing is listed that is out of view, and nothing twice", wrong == 0, $"{wrong} wrong");
 
         // speed, and nothing thrown away
         var one = View(town, 1500, 0.2f);
         var clock = Stopwatch.StartNew(); long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 400; i++) { float dense = 1f; file.List(1500 + i, one, ref dense, list); }
         long made = GC.GetAllocatedBytesForCurrentThread() - before; double each = clock.Elapsed.TotalMilliseconds / 400;
-        check("grass: the list takes no memory and hardly any time", made == 0 && each < 1.0, $"{each:0.000} ms, {made} bytes");
+        check(name + ": the list takes no memory and hardly any time", made == 0 && each < 1.0, $"{each:0.000} ms, {made} bytes");
     }
 
     /// <summary>The camera behind the car, as while driving; aside: turned by this much (radians).</summary>
-    static GrassView View(TownFile town, int metre, float aside)
+    public static GrassView View(LapFile town, int metre, float aside)
     {
         var at = town.lap[metre % town.length];
         float yaw = at.heading + aside, pitch = 20.15f * MathF.PI / 180f, c = MathF.Cos(yaw), s = MathF.Sin(yaw), cp = MathF.Cos(pitch), sp = MathF.Sin(pitch), high = MathF.Tan(40f * MathF.PI / 180f);

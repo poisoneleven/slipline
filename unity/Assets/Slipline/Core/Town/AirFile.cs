@@ -94,7 +94,7 @@ namespace Slipline.Core
         }
 
         /// <summary>From which step on heights are needed where the road is this high (m).</summary>
-        public int Begin(float road) => begins == null ? 0 : (int)MathF.Floor((road - 30f - low) / Step);
+        public int Begin(float road) => begins == null ? 0 : Math.Max(0, (int)MathF.Floor((road - 30f - low) / Step));
 
         /// <summary>
         /// Up to which height (m) nothing of the sun arrives on the ray that goes through this place; the lowest there is where

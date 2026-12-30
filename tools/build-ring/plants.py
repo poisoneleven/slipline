@@ -1,7 +1,7 @@
 """The trees of the forest around the ring: seven kinds, each close up and with fewer leaves for behind the first row, with the
 light in their crowns and their pictures for the distance (as tools/build-town/foliage.py does it for the town).
 
-    plants.py            writes leaf.png and trees.png for the game, work/plants.npz and work/looks/*.png to check them
+    plants.py            writes work/sheets/leaf.png and trees.png, work/plants.npz, and work/looks/*.png to check them
 
 A wood looks different from its edge than from within: spruces at the edge have branches down to the ground, those inside are
 bare poles with a crown on top. The same with beeches. So there are both, and woods.py says which one stands where.
@@ -25,7 +25,7 @@ from foliage import AIR, Shape, _linear, bright  # noqa: E402
 from mesh import Bag  # noqa: E402
 from props import tube  # noqa: E402
 
-GAME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../unity/Assets/Slipline/Resources/Slipline/Ring/")
+SHEETS = WORK + "/sheets/"
 SHEET = 1024
 CELLS = {"broad": (0, 0, 512, 512), "spruce": (512, 0, 512, 512), "loose": (0, 512, 512, 512), "mesh": (512, 512, 256, 256),
          "chain": (768, 512, 256, 256), "fern": (512, 768, 512, 192), "plain": (512, 960, 512, 64)}  # x, y, wide, high; from the top left
@@ -509,7 +509,7 @@ def main():
 
     t0 = time.time()
     log = lambda *a: print("%5.1f s" % (time.time() - t0), *a, flush=True)
-    t = sheet(GAME + "leaf.png")
+    t = sheet(SHEETS + "leaf.png")
     log("leaf.png")
     shapes = [Tree(model(k, d)) for d in (True, False) for k in KINDS]
     log("cards:", " ".join("%s %d" % (k, len(s.at)) for k, s in zip(KINDS * 2, shapes)))
@@ -522,8 +522,8 @@ def main():
     groups = [[group(name, k) for k in range(foliage.WAYS)] for name in GROUPS]
     pics, place = pictures(shapes[: len(KINDS)], groups, grey, cover, TALL, 16 * TALL)
     pics[..., :2] = np.sqrt(np.clip(pics[..., :2], 0, 1))
-    Image.fromarray(np.round(np.clip(pics[::-1], 0, 1) * 255).astype(np.uint8)).save(GAME + "trees.png", optimize=True)
-    log("trees.png %s, %d KB" % (pics.shape, os.path.getsize(GAME + "trees.png") // 1024))
+    Image.fromarray(np.round(np.clip(pics[::-1], 0, 1) * 255).astype(np.uint8)).save(SHEETS + "trees.png", optimize=True)
+    log("trees.png %s, %d KB" % (pics.shape, os.path.getsize(SHEETS + "trees.png") // 1024))
     size = [im.shape[1], im.shape[0]]
     looks = np.array([[x, y, w, *np.round(np.array(BARK.get(k, (0.4, 0.34, 0.28))) * 255), *np.round(np.clip(leaf_colour(s, t), 0, 1.27) * 200)] for k, s, (x, y, w) in zip(KINDS + list(GROUPS), shapes[: len(KINDS)] + [g[0] for g in groups], place)])
     blobs = [np.frombuffer(raw(s, p, size), np.uint8) for s, p in zip(shapes, places)]
