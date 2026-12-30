@@ -229,6 +229,23 @@ Updated with every milestone. Newest first within each section.
   A native iPhone app, which would run without Safari, was offered and left for now (28 Dec 2026).
 - Not measured: memory, and how the walls feel in the hand.
 
+## The Nordschleife (30 Dec 2026)
+
+- The whole lap of 20.8 km, built from the official survey of the state and the free map by `tools/build-ring`. Its README says what
+  is measured, what is made up, and what was put right by hand.
+- **It is fetched when it is chosen** (`StreamingAssets/ring.bytes`, 25 MB; `RingWorld.Load`), so the game starts as quickly as
+  before. The first time that needs the internet; the loading screen says so if it fails, and offers to try again. The game asks for the
+  file by the number in `ring.txt`, and the build stops if the two do not belong together (`ProjectSetup.CheckRing`).
+- A lap takes 12 to 14 minutes. Three cars and eight more drivers get round in `CoreTests` (`-- --ring --laps` lists where drivers crash:
+  the slower half of them scrapes along a rail about twenty times a lap and crashes about once in two laps).
+- Same handling as everywhere. Slopes push and hold the car (`slopeGravity`), but the car does not jump, and its grip does not depend on
+  the banking.
+- The camera follows the slope of the road, not its banking.
+- Records are kept per map.
+- **Unmeasured on a phone:** frame rate and memory. In each view about as many triangles are drawn as in the town.
+- Unfinished: no cones, marshals' boxes, gates or cars beside the track; the pit lane and the Grand Prix track are only seen from the
+  Nordschleife, not driven on. The gravel trap at 15.3 km is grass.
+
 ## Graphics, step by step (28 Dec 2026)
 
 Asked for by the owner, one after the other: procedural instancing, PBR textures, planar reflections, emissive bloom, volumetric

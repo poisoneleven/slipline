@@ -23,6 +23,7 @@ unity/
       Physics/     VehicleParams, DriftVehicleSim (handling law measured from Drifto recordings)
       Track/       TrackPath (centreline, room beside the road, projection queries; or flat ground without a road), TestCourse
       Town/        TownFile (reads the map), TownRoad (the closed lap as an endless road), ShowReel (the menu's scenes)
+      Ring/        RingFile (reads the Nordschleife), PieceParts (what is drawn from each piece of the lap)
       Driving/     DriveSession (fixed 120 Hz stepping, surface, walls), SteerBot (planning driver for tests and the run-out), ShowDriver (clean drifts behind the menu), CameraArm (keeps the camera out of houses), Turntable (turning the car in the garage)
       Game/        DriftRun (rules of a run), DriftScorer
       Audio/       the engine's recordings (SoundBank, CarVoices), generated sounds, CarSoundModel
@@ -31,7 +32,7 @@ unity/
       SliderSteering     one-thumb analog slider (dynamic/fixed), keyboard, gamepad
       VehicleController  runs DriveSession, interpolates, animates suspension and wheels
       Cars/              CarCatalog, CarVisual (the model: paint, wheels, lights)
-      Town/              TownWorld (builds the town's meshes, draws what is in view), Grass (blades on the lawns), RoadMirror (what the wet road mirrors), SunAir (beams of light in the air)
+      Town/              RoadWorld (what both have in common), TownWorld and RingWorld (build the meshes of the town and of the Nordschleife, draw what is in view), Grass (blades on the lawns), RoadMirror (what the wet road mirrors), SunAir (beams of light in the air)
       Game/              GameManager (menu, choice of map, countdown, run, results), SaveSystem, Map
       UI/                GameUI (screens), HudView, UIKit
       Look/              SceneLook (light, air), FinalPicture (the glow, the colours, and the last step to the screen), FlatGround (the map "Test"), TyreEffects, ExhaustFlames
@@ -40,7 +41,7 @@ unity/
       ChaseCamera        portrait framing presets, follows the car's nose
       DevHud             telemetry, slider visual, toggles, live tuning sliders (safe-area aware)
       MaterialLibrary    the car's materials, all with its own shader (Shaders/Car.hlsl)
-    Shaders/             Town.hlsl, Grass.hlsl, Car.hlsl, Studio.hlsl, Shine.hlsl, Picture.hlsl (shared by the shaders in Resources)
+    Shaders/             Town.hlsl, Ring.hlsl, Grass.hlsl, Car.hlsl, Studio.hlsl, Shine.hlsl, Picture.hlsl (shared by the shaders in Resources)
     Resources/Slipline/  car model, town map and textures, flat ground, studio, sound, fonts, material templates
     Editor/        ProjectSetup (portrait, iOS, URP, icon, scene, checks), GameTextures (import settings), BuildScript (CI builds)
     Branding/      AppIcon.png
@@ -72,7 +73,8 @@ Rules the design follows:
   "Copy JSON" exports a tune from the phone.
 
 The table above is the original plan. Since then every row has been built; see the folders above. The road is no longer
-generated: the game's main map is a real town built by `tools/build-town`. The other one, "Test", is flat ground without a road.
+generated: the game's main map is a real town built by `tools/build-town`. The second is the
+Nordschleife, built by `tools/build-ring` and fetched when it is chosen. The third, "Test", is flat ground without a road.
 
 ## What was reused from the Three.js game
 

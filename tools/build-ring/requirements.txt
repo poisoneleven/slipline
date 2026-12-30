@@ -1,0 +1,4 @@
+-r ../build-town/requirements.txt
+archspec==0.2.9
+astc-encoder-py==0.1.12
+scikit-image==0.26.0
