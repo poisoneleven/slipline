@@ -98,15 +98,13 @@ namespace Slipline.Core
                 float lat = (py - r.y) * hc - (px - r.x) * hs, room = lat > 0f ? r.roomLeft : r.roomRight;
                 float gap = r.half + room - MathF.Abs(lat);
                 if (gap >= best) continue;
-                best = gap; open = room >= OpenRoom;
+                best = gap; open = lat > 0f ? r.openLeft : r.openRight;
                 nx = lat > 0f ? hs : -hs; ny = lat > 0f ? -hc : hc;
                 lever = (px - car.x) * ny - (py - car.y) * nx;
             }
             return best;
         }
 
-        /// <summary>As much room as this means that nothing stands there: the road just ends (m).</summary>
-        const float OpenRoom = 5.95f;
         /// <summary>A hit crashes the car when it goes into the wall faster than this (m/s) ...</summary>
         public const float CrashSpeed = 8f;
         /// <summary>... or when the wall is suddenly this deep in the car: it drove against the end of one (m).</summary>

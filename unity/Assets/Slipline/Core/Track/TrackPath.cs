@@ -19,6 +19,8 @@ namespace Slipline.Core
         public float hardLeft, hardRight;
         /// <summary>Room beyond the road edge before the first wall, hedge or post (m); 0 = open country.</summary>
         public float roomLeft, roomRight;
+        /// <summary>Nothing stands where that room ends: the road just ends there.</summary>
+        public bool openLeft, openRight;
         /// <summary>Room for the camera beyond the road edge, before the first house or tree (m).</summary>
         public float sightLeft, sightRight;
     }

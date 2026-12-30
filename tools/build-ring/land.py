@@ -15,6 +15,7 @@ CELL = 4
 
 
 def height_tile(e, n):
+    """Terrain and surface, rows from south to north as survey.py keeps them."""
     a = os.path.join(WORK, "geo", "%s", "%s_32_%d_%d_1_rp_2025.npy")
     f, g = a % ("dgm1", "dgm1", e, n), a % ("dom1", "dom1", e, n)
     if not (os.path.exists(f) and os.path.exists(g)):
@@ -30,7 +31,7 @@ def tile(job):
         t = height_tile(e, n)
         if t is None:
             return None
-        low, top = (np.nan_to_num(v[::-1].astype(np.float32), nan=0.0) for v in t)  # rows from south to north
+        low, top = (np.nan_to_num(v.astype(np.float32), nan=0.0) for v in t)
         s = (250, 4, 250, 4)
         h = np.clip(top - low, 0, 45)
         wood = (h > 3.0).reshape(s)
@@ -47,7 +48,7 @@ def tile(job):
         for j in (0, 1):
             t = height_tile(e + i, n + j)
             if t is not None:
-                H[j * 1000 : (j + 1) * 1000, i * 1000 : (i + 1) * 1000] = np.nan_to_num(np.clip(t[1] - t[0], 0, 45)[::-1])
+                H[j * 1000 : (j + 1) * 1000, i * 1000 : (i + 1) * 1000] = np.nan_to_num(np.clip(t[1] - t[0], 0, 45))
     for r in range(0, 500, 50):  # rows from south to north
         a = np.asarray(photo[k - (r + 50) * 20 : k - r * 20])[::-1][:, :, :3].astype(np.float32)[::2, ::2]  # every other pixel is enough
         L = a.mean(-1)

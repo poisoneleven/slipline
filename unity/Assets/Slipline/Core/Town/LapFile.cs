@@ -28,6 +28,9 @@ namespace Slipline.Core
 
         protected LapFile(byte[] file) : base(file) { }
 
+        /// <summary>As much room as this means that nothing stands there: the road just ends (m).</summary>
+        const float OpenRoom = 5.95f;
+
         protected static void Set(ref TrackSample s, ref float height, string name, float v)
         {
             switch (name)
@@ -40,8 +43,8 @@ namespace Slipline.Core
                 case "half": s.half = v; break;
                 case "hardL": s.hardLeft = v; break;
                 case "hardR": s.hardRight = v; break;
-                case "roomL": s.roomLeft = v; break;
-                case "roomR": s.roomRight = v; break;
+                case "roomL": s.roomLeft = v; s.openLeft = v >= OpenRoom; break;
+                case "roomR": s.roomRight = v; s.openRight = v >= OpenRoom; break;
                 case "tallL": s.sightLeft = v; break;
                 case "tallR": s.sightRight = v; break;
                 default: throw new FormatException("unknown array " + name);

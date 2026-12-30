@@ -24,6 +24,7 @@ from read import TREES, Town
 
 WIDTH, SIDE = 1024, (24, 12, 6)  # of the picture; of a card of a detailed tree, of a simple one, of wood (texels)
 VIEWS, WAYS, TALL = 8, 4, 128
+_over = 4  # rays per texel, each way
 MARGIN = 0.04  # room around a tree in its picture, in tree heights
 WALLSIDE, BELOW = _linear((0.66, 0.69, 0.72)), _linear((0.46, 0.44, 0.40))  # light from the sides and from below (SceneLook.cs)
 AIR = 0.6 * SKY + 0.4 * WALLSIDE  # colour of the light from the sky as leaves get it
@@ -169,7 +170,7 @@ def bleed(m, rounds=24):
 
 def _one(job):
     i, way, view = job
-    return look(_shapes[i], _rays[i], _texture, way, view, _half[i])
+    return look(_shapes[i], _rays[i], _texture, way, view, _half[i], _over)
 
 
 def pictures(shapes, texture, cover):

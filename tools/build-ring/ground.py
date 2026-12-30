@@ -248,7 +248,11 @@ class Country:
                 have += g
             fill[name] = np.where(have[..., None] > 0.02, total / np.maximum(have, 1e-3)[..., None], v[part[..., k] > 0.5].mean(0))
         self.ground, self.leaf = fill["ground"], fill["leaf"]
-        self.wood = np.nan_to_num(z["wood"], nan=0.6)
+        # the photo is newer than the heights: where it shows bright bare ground, the wood has been felled
+        c = blur(z["leaf"] * part[..., 1:], (1, 1, 0)) / np.maximum(blur(part[..., 1:], (1, 1, 0)), 1e-3)
+        green = (2 * c[..., 1] - c[..., 0] - c[..., 2]) / (c.sum(-1) + 6)
+        self.cut = smooth((c.mean(-1) - 100) / 20) * smooth((0.045 - green) / 0.02) * (blur(part[..., 1], 1) > 0.02)
+        self.wood = np.nan_to_num(z["wood"], nan=0.6) * (1 - self.cut)
         self.tall = np.nan_to_num(z["tall"], nan=14.0)
         self.known = np.isfinite(z["wood"])
 
@@ -323,7 +327,7 @@ def land(L, C):
     bad = ~np.isfinite(z)
     z[bad] = 0
     lifted = smooth((d - 39) / 13) * smooth((C.at(C.wood, v) - 0.35) / 0.4)
-    top = lifted * C.at(C.tall, v) * 0.84
+    top = lifted * C.at(C.tall, v) * 0.55  # the tops of the trees stand out of it, see woods.py
     P = np.c_[v, z + top - 0.75 * under]
     N = slopes(lambda q: np.nan_to_num(ground(q)), v, 2.0)
     # the canopy bulges
@@ -332,8 +336,9 @@ def land(L, C):
     N /= np.linalg.norm(N, axis=1, keepdims=True)
     tint, bare, crown = C.colours(v)
     wood = smooth((C.at(C.wood, v) - 0.3) / 0.4)
-    colour = tint * (1 - wood[:, None]) + FLOOR * wood[:, None]
-    colour = colour * (1 - lifted[:, None]) + crown * lifted[:, None]
+    below = (wood * smooth((C.at(C.tall, v) - 4) / 6))[:, None]
+    colour = tint * (1 - below) + FLOOR * below
+    colour = colour * (1 - lifted[:, None]) + 0.72 * crown * lifted[:, None]
     bare = bare * (1 - wood)
     k = key(P, N, LAND, np.c_[bare, lifted], colour, np.broadcast_to(FREE_LIT, (len(v), 2)))
     ok = ~bad[tri].any(1)
@@ -362,7 +367,8 @@ def far(L, C):
     unknown = C.at(C.known.astype(float), v) <= 0.9
     wood = np.where(unknown, np.clip(0.55 + map_coordinates(noise, q, order=1), 0, 1), wood)
     w = smooth((wood - 0.4) / 0.25)
-    z = z + w * np.where(unknown, 14, C.at(gaussian_filter(C.tall, 4), v)) * 0.8 * smooth((d - 60) / 60) - 9 * (1 - smooth((d - 60) / 90))
+    # well below the land near the track as far as that reaches, so that the two never get mixed up
+    z = z + w * np.where(unknown, 14, C.at(gaussian_filter(C.tall, 4), v)) * 0.8 * smooth((d - 330) / 90) - 9 * (1 - smooth((d - 380) / 130))
     tint, bare, crown = C.colours(v)
     tint = np.where(unknown[:, None], LAWN * 0.92, tint)
     crown = np.where(unknown[:, None], CROWN, crown)

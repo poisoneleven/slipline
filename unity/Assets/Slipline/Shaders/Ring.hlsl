@@ -1,0 +1,165 @@
+// The Nordschleife: what is not drawn as in the town (Town.hlsl).
+//
+// All ground is one mesh, drawn at once: the track with its kerbs and white lines, the concrete of the Karussell, the verges, and
+// the land with its woods up to the horizon. What a triangle is made of stands at its corners (tools/build-ring/ground.py), and
+// next to the track a picture, laid out like the light map, says per metre how wet the track is, how worn and where grass grows.
+// The trees near the camera are drawn many at a time from one picture that holds all fifty thousand of them.
+#ifndef SLIPLINE_RING_INCLUDED
+#define SLIPLINE_RING_INCLUDED
+
+#include "Assets/Slipline/Shaders/Town.hlsl"
+
+#define RING_ASPHALT 0
+#define RING_VERGE 1
+#define RING_KERB 2
+#define RING_CONCRETE 3
+#define RING_LAND 4
+
+struct RingVaryings
+{
+    Varyings v;             // uv.xy: see ground.py
+    half kind : TEXCOORD5;  // the same at all three corners
+};
+
+RingVaryings RingVertex(Attributes v)
+{
+    RingVaryings o;
+    o.v = TownVertex(v);
+    o.kind = half(round(v.normal.w * 127.0));
+    return o;
+}
+
+// How much of a pixel lies between a and b, if it is w wide and its middle at x.
+half RingBetween(float x, float w, float a, float b) { return half(saturate((min(x + w * 0.5, b) - max(x - w * 0.5, a)) / w)); }
+
+// How much of a pixel falls on the first half of each whole number.
+half RingBlocks(float x, float w)
+{
+    float2 e = float2(x - w * 0.5, x + w * 0.5), s = floor(e) * 0.5 + min(frac(e), 0.5);
+    return half((s.y - s.x) / w);
+}
+
+// What a place on the ground is made of: its colour, its relief, and how much of the relief counts. track: from the picture
+half3 RingStuff(RingVaryings i, half4 track, bool plain, out half3 relief, out half bump)
+{
+    int kind = int(i.kind + 0.5h);
+    float2 at = i.v.positionWS.xz, dx = ddx(at), dy = ddy(at);
+    bool green = kind == RING_VERGE || kind == RING_LAND, wood = kind == RING_LAND && i.v.uv.y > 0.5;
+    if (kind == RING_VERGE) // grass and gravel meet in a ragged line
+    {
+        half lump = half(0.5 + 0.5 * sin(at.x * 1.9 + 1.7 * sin(at.y * 1.3)) * sin(at.y * 2.3 + 1.9 * sin(at.x * 1.1)));
+        green = track.b + (lump - 0.5h) * 0.55h < 0.5h;
+    }
+    half layer = green ? 2.0h : 0.0h;
+    float scale = wood ? 1.0 / 13.0 : green ? 1.0 / 3.0 : kind == RING_VERGE ? 1.0 / 2.6 : 1.0 / 8.0;
+    half3 t = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Surfaces, sampler_Surfaces, at * scale, layer, dx * scale, dy * scale).rgb;
+    relief = plain ? half3(0.5h, 0.5h, 0.8h) : SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, at * scale, layer, dx * scale, dy * scale).rgb;
+    bump = wood ? 2.4h : green ? 1.0h : 1.0h;
+    half grain = t.g; // before it is tinted: chippings are brighter than what holds them
+    t *= i.v.tint.rgb;
+    if (green) t *= lerp(half3(TOWN_LAWN), half3(1.0h, 0.94h, 0.80h), kind == RING_LAND ? half(i.v.uv.x) : 0.0h); // the land: fields, paths
+    if (kind == RING_ASPHALT)
+    {
+        t *= track.g * 2.0h;
+        float e = i.v.uv.x * 16.0, w = max(fwidth(e), 1e-4); // metres from the edge
+        half paint = RingBetween(e, w, 0.09, 0.21) * half(i.v.uv.y) * saturate(0.55h + 1.1h * grain);
+        t = lerp(t, half3(0.60, 0.60, 0.575), paint * 0.86h);
+    }
+    else if (kind == RING_KERB)
+    {
+        float q = i.v.uv.x * 64.0;
+        half red = RingBlocks(q, max(fwidth(q), 1e-4));
+        half worn = saturate(0.40h + 1.25h * grain) * lerp(0.70h, 1.0h, smoothstep(0.0h, 0.4h, half(i.v.uv.y)));
+        t = lerp(half3(0.62, 0.61, 0.57), half3(0.42, 0.035, 0.025), red) * worn;
+        bump = 0.7h;
+    }
+    else if (kind == RING_CONCRETE)
+    {
+        float q = i.v.uv.x * (1024.0 / 3.1), w = max(fwidth(q), 1e-4);
+        half slab = half(frac(sin(floor(q) * 12.9898) * 43758.5453));
+        half joint = RingBetween(frac(q + 0.5) - 0.5, w, -0.006, 0.006);
+        t *= (0.86h + 0.24h * slab) * (1.0h - 0.6h * joint) * (track.g * 1.2h + 0.4h);
+        bump = 0.5h;
+    }
+    return t;
+}
+
+half4 RingFragment(RingVaryings i) : SV_Target
+{
+    half4 track = SAMPLE_TEXTURE2D(_Water, sampler_Water, float2(i.v.uv.z, i.v.uv.w * _WaterLies.y));
+    half3 relief; half bump;
+    half3 t = RingStuff(i, track, false, relief, bump);
+    half3 facet = normalize(i.v.normalWS), n = TownFacing(i.v.positionWS, facet, i.v.positionWS.xz, half3((relief.rg - 0.50196h) * bump + 0.50196h, relief.b));
+    half rough = relief.b, level = track.r * _WaterLies.x;
+    half4 mirrored = TOWN_UNKNOWN;
+    UNITY_BRANCH if (level > 0.0h && (i.kind < 0.5h || i.kind > 1.5h && i.kind < 3.5h)) // as in GroundFragment
+    {
+        level += (rough - 0.72h) * 0.16h * saturate(level * 8.0h);
+        half film = smoothstep(0.02h, 0.46h, level), pool = smoothstep(0.495h, 0.525h, level);
+        t *= 1.0h - 0.34h * film - 0.20h * pool;
+        rough = lerp(lerp(rough, 0.38h, film), 0.05h, pool);
+        n = normalize(lerp(n, facet, max(film * 0.55h, pool * 0.97h)));
+        UNITY_BRANCH if (film > 0.02h && distance(_MirrorEye.xyz, _WorldSpaceCameraPos) < 0.05) mirrored = TownMirrored(i.v.positionWS, n, rough);
+    }
+    return TownLight(i.v, t, n, rough, 0.0h, mirrored);
+}
+
+half4 RingMirrorFragment(RingVaryings i) : SV_Target
+{
+    half3 relief; half bump;
+    return MirrorTone(RingStuff(i, half4(0, 0.5, 0, 0), true, relief, bump) * MirrorLight(i.v), i.v.positionWS);
+}
+
+// ---- trees near the camera
+
+TEXTURE2D(_RingTrees);     // two texels for each tree (RingFile.TreeTexels)
+float4 _RingList[128];     // the numbers of the trees to draw
+float _RingCrown;          // the light in a crown stands in the picture once for each way a tree can stand; from one to the next
+
+struct RingTreeAttributes
+{
+    float3 at : POSITION;     // of a tree 64 m high
+    half4 normal : NORMAL;    // w: more than 0 for leaves
+    half4 color : COLOR;
+    float4 uv : TEXCOORD0;
+    half4 light : TEXCOORD1;
+    uint number : SV_InstanceID;
+};
+
+float3 RingThree(float v) // three small numbers in one
+{
+    float b = floor(v / 65536.0), g = floor((v - b * 65536.0) / 256.0);
+    return float3(v - b * 65536.0 - g * 256.0, g, b);
+}
+
+Varyings RingTreeVertex(RingTreeAttributes a)
+{
+    int n = int(_RingList[a.number >> 2][a.number & 3] + 0.5);
+    int3 place = int3((n & 255) * 2, n >> 8, 0);
+    float4 p = LOAD_TEXTURE2D_LOD(_RingTrees, place.xy, 0), q = LOAD_TEXTURE2D_LOD(_RingTrees, place.xy + int2(1, 0), 0);
+    float3 tint = RingThree(q.x) / 255.0, lit = RingThree(q.y) / 255.0, stands = RingThree(q.z);
+    float2 turn = stands.y < 0.5 ? float2(1, 0) : stands.y < 1.5 ? float2(0, 1) : stands.y < 2.5 ? float2(-1, 0) : float2(0, -1); // cosine, sine
+    float size = p.w / 64.0, up = saturate(a.at.y / 64.0);
+
+    Attributes v;
+    v.at = p.xyz + float3((turn.x * a.at.x - turn.y * a.at.z) * size * q.w, a.at.y * size, (turn.y * a.at.x + turn.x * a.at.z) * size * q.w);
+    v.normal = half4(turn.x * a.normal.x - turn.y * a.normal.z, a.normal.y, turn.y * a.normal.x + turn.x * a.normal.z, up * up * min(1.0, p.w / 12.0));
+    v.color = half4(a.normal.w > 0.004h ? a.color.rgb * half3(tint) : a.color.rgb, stands.x / 255.0);
+    v.uv = float4(a.uv.xyz, a.uv.w + stands.y * _RingCrown);
+    v.light = half4(a.light.rgb * half(lit.z), lerp(lit.x, lit.y, saturate(up * 2.0 - 0.5)));
+    return LeafVertex(v);
+}
+
+// Cards of leaves are not seen from their edge: they would look like boards.
+half RingSeen(float3 p)
+{
+    float3 n = cross(ddx(p), ddy(p)), way = _WorldSpaceCameraPos - p;
+    return half(saturate(abs(dot(n, way)) / max(length(n) * length(way), 1e-9) * 5.0 - 0.6));
+}
+
+half4 RingTreeFragment(Varyings i) : SV_Target
+{
+    UNITY_BRANCH if (i.normalWS.y > -9.0) i.tint.a *= RingSeen(i.positionWS);
+    return LeafFragment(i);
+}
+#endif

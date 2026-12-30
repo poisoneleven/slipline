@@ -47,8 +47,9 @@ float4x4 _MirrorView; // from a place in the world to its place in the mirror's 
 float4 _MirrorEye;    // the camera the picture was made for (other cameras can't use it); w: how blurred it can be had
 half4 _MirrorAir;     // colour of the haze in that picture; it is drawn before the game's haze is known
 float4 _MirrorHaze;   // clearness of the air: x times the distance plus y
-// set by TownWorld
+// set by TownWorld and RingWorld
 float4 _WaterLies;    // y: from the light map to the picture of the water; x: how wet it is all in all (0: not at all)
+float _TownThin;      // 0: the haze thickens evenly with the distance, 1: ever more slowly, as over open country
 
 #define TOWN_SHADE 0.15h         // this share of the sunlight gets into the shade as well (Sun.shadowStrength in SceneLook.cs)
 #define TOWN_RANGE 1.6h          // the brightest light from around that a corner can hold (light.py)
@@ -97,10 +98,17 @@ Varyings TownVertex(Attributes v)
     return o;
 }
 
+// How much of a place's light gets through the haze.
+half TownClear(float distance)
+{
+    float clear = saturate(distance * unity_FogParams.z + unity_FogParams.w);
+    return half(lerp(clear, clear * clear, _TownThin));
+}
+
 // What the eye gets of a place's light: the haze swallows some, and the light in the air in front of it comes on top.
 half3 TownFog(half3 color, float distance, float4 pixel)
 {
-    half clear = half(saturate(distance * unity_FogParams.z + unity_FogParams.w));
+    half clear = TownClear(distance);
     return Shine(max(lerp(half3(unity_FogColor.rgb), color, clear) + AirLight(pixel, distance) * lerp(_AirColour.a, 1.0h, clear), 0.0h));
 }
 
@@ -337,7 +345,7 @@ TreeVaryings TreeVertex(Attributes v)
     float3 p = v.at;
     p.y += ((1.0 + 2.0 * TOWN_FOOT) * up - TOWN_FOOT) * height;
     p = TownPosition(p, v.normal.w * half(up));
-    p.xz += float2(way.y, -way.x) * (sign(v.normal.x) * 0.5 * v.uv.x * TOWN_TALL * height);
+    p.xz += float2(way.y, -way.x) * (v.normal.x * 0.5 * v.uv.x * TOWN_TALL * height); // normal.x: -1 to 1, less for slim trees
     o.positionCS = shown > 0.0h ? TransformWorldToHClip(p) : float4(0, 0, 0, 1); // nearer trees need no picture: all corners in one spot
 
     float2 views = float2(first, first + 1.0);

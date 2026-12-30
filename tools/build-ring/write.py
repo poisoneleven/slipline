@@ -1,0 +1,235 @@
+"""Writes the ring as one file for the game (Core/Ring/RingFile.cs reads it).
+
+    write.py [target]    from everything in work/; what does not exist yet is left out or replaced by something plain
+
+Little-endian: "RING", version, metres per lap, metres per piece, rows of the light map, number of blocks; a text; where the
+road lies in the light map; a table of the blocks; the blocks, each compressed on its own (raw deflate). Inside, numbers are
+stored as differences, meshes as in tools/build-town/pack.py. The lap is cut into pieces of 64 m; everything that is drawn is
+sorted by pieces, so that what is in sight is one run of triangles, or two.
+"""
+import os
+import struct
+import sys
+import time
+import zlib
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+
+from lap import ACROSS, HEIGHT, INNER, INNER_TEXELS, LEVEL, MARGIN, ORIGIN, OUTER_TEXELS, PIECE, RAMP, ROWS, STRIP, WIDTH, lap
+from survey import WORK
+
+sys.path.insert(1, sys.path[0] + "/../build-town")
+import chapters  # noqa: E402
+import eac  # noqa: E402
+import pack  # noqa: E402
+from plants import KINDS  # noqa: E402
+
+VERSION = 1
+LAP, PROFILE, LIGHT, CROWNS, SHAPES, FLOOR, WOODS, CUTS, GRASS, GROUND, THINGS, NETS, PAINT = range(13)
+CORNERS = 62000
+STEP = 1 / 200
+FADE = 6.0
+RANGE = 1.6
+TARGET = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../unity/Assets/StreamingAssets/ring.bytes")
+SIGHT = 11   # pieces ahead that are drawn if nobody has worked out yet what is in sight
+NOTES = """The Nordschleife from open data. Heights, houses and aerial photos: © GeoBasis-DE / LVermGeoRP 2025, dl-de/by-2-0, www.lvermgeo.rlp.de [data edited]. Roads, buildings and barriers: © OpenStreetMap contributors, Overture Maps Foundation (ODbL). Far hills: Terrain Tiles (Mapzen, SRTM and others)."""
+
+
+def smooth_columns(v, step):
+    """Numbers that change evenly: differences of the differences."""
+    q = np.round(np.asarray(v, float) / step).astype(np.int64)
+    d = np.diff(q, prepend=0)
+    return pack._planes(pack._zigzag(np.diff(d, prepend=0), 3), 3)
+
+
+def plants():
+    """The tree shapes, the light in them and the looks of their kinds."""
+    F = np.load(WORK + "/plants.npz")
+    looks = b"".join(struct.pack("<3H6B", *(int(v) for v in q)) for q in F["looks"])
+    im = F["crowns"]
+    return [(CROWNS, eac.encode(im / 255.0).tobytes(), (im.shape[1], im.shape[0], int(F["rows"])))] + [(SHAPES, F["shape%d" % i].tobytes(), (0, 0, 0)) for i in range(2 * len(KINDS))], looks
+
+
+def road(L):
+    """The lap, metre by metre."""
+    rail = np.load(WORK + "/rails.npz")["off"]
+    kerbs = np.load(WORK + "/kerbs.npz")["kerbs"]
+    hard = np.full((2, L.n), 0.35)
+    for side, a, b, *_ in kerbs:
+        hard[int(side < 0), np.arange(int(np.ceil(a)), int(b) + 1) % L.n] = 0.95
+    room = np.abs(rail) - L.half - 0.05
+    way_out = ~np.isfinite(room)
+    room = np.clip(np.where(way_out, 8.0, room), 0.75, 12.0)
+    tall = np.load(WORK + "/woods.npz")["room"]
+    more = WORK + "/things_room.npy"
+    if os.path.exists(more):
+        tall = np.minimum(tall, np.load(more))
+    raw = b"".join(smooth_columns(v, s) for v, s in (
+        (L.p[:, 0], 1e-3), (L.p[:, 1], 1e-3), (L.z, 1e-3), (L.heading, 1e-5), (L.k, 1e-6), (L.half, 1e-3),
+        (hard[0], 1e-2), (hard[1], 1e-2), (room[0], 1e-2), (room[1], 1e-2), (way_out[0], 1), (way_out[1], 1), (tall[0], 1e-2), (tall[1], 1e-2)))
+    return raw
+
+
+def split(tri, piece):
+    """The triangles of a mesh in blocks of whole pieces that 16 bits can count."""
+    order = np.argsort(piece, kind="stable")
+    tri, piece = tri[order], piece[order]
+    keys, idx = chapters._index(tri.reshape(-1, 19))
+    idx = idx.reshape(-1, 3)
+    ends = np.searchsorted(piece, np.arange(piece[-1] + 2) if len(piece) else [0])
+    blocks, first = [], 0
+    pieces = len(ends) - 1
+    while first < pieces:
+        last, have = first, np.zeros(0, int)
+        while last < pieces:
+            have = np.union1d(have, idx[ends[last] : ends[last + 1]])
+            if len(have) > CORNERS and last > first:
+                break
+            last += 1
+        blocks.append((first, last, ends[first], ends[last]))
+        first = last
+    out = []
+    for first, last, a, b in blocks:
+        used, own = np.unique(idx[a:b], return_inverse=True)
+        out.append((keys[used], own.reshape(-1, 3), first, np.diff(ends[first : last + 1])))
+    return out
+
+
+def mesh_blocks(kind, tri, piece, pieces):
+    jobs = split(tri, piece)
+
+    def one(j):
+        keys, t, first, counts = j
+        raw, _, _ = pack.mesh(keys, t)
+        counts = np.r_[counts, np.zeros(0, int)]
+        return kind, raw + struct.pack("<ii", first, len(counts)) + chapters._planes(counts, 2), (len(keys), len(t), 0)
+
+    with ThreadPoolExecutor(4) as pool:
+        return list(pool.map(one, jobs))
+
+
+def woods(L, looks):
+    W = np.load(WORK + "/woods.npz")
+    lit = WORK + "/light_trees.npz"
+    n = len(W["x"])
+    see = np.ones(n, bool)
+    if os.path.exists(WORK + "/sight.npz") and "trees" in np.load(WORK + "/sight.npz").files:
+        see = np.load(WORK + "/sight.npz")["trees"]
+    if os.path.exists(lit):
+        a = np.load(lit)
+        low, high, sky = a["low"], a["high"], a["sky"]
+    else:
+        low, high, sky = np.full(n, 0.5), np.full(n, 0.9), np.full(n, 0.45)
+    k = np.flatnonzero(see)
+    piece = (W["metre"][k] // PIECE).astype(int)
+    cols = [(np.round(W[c][k] / STEP), 3) for c in "xyz"] + [(np.round(W["height"][k] / STEP), 2), (W["way"][k], 1), (W["model"][k], 1), (np.round(W["turns"][k] / 2), 1), (np.round(W["wide"][k] * 127), 1)]
+    cols += [(np.round(W["tint"][k, j] * 255), 1) for j in range(3)]
+    cols += [(np.round(np.clip(v, 0, 1) * 255), 1) for v in (low[k], high[k], np.sqrt(np.clip(sky[k], 0, 1)))]
+    count = np.bincount(piece, minlength=L.pieces)
+    return looks + struct.pack("<i", len(k)) + b"".join(chapters._planes(v, c) for v, c in cols) + chapters._planes(count, 2), len(k)
+
+
+def cuts(L):
+    """What is in sight from each piece of the lap, as runs of pieces: of what lies on the ground, then of what stands on it; first
+    what can be ahead of the camera, then all around."""
+    n = L.pieces
+    path = WORK + "/sight.npz"
+    if os.path.exists(path):
+        S = np.load(path)
+        see = [S["flat_ahead"], S["flat_all"], S["tall_ahead"], S["tall_all"]]
+    else:
+        d = (np.arange(n)[None] - np.arange(n)[:, None] + n // 2) % n - n // 2
+        see = [(d >= -1) & (d <= SIGHT), np.abs(d) <= SIGHT] * 2
+    out, total = b"", 0
+    for rows in see:
+        runs = []
+        for r in rows:
+            if r.all():
+                runs.append([(0, n)])
+                continue
+            start = int(np.flatnonzero(~r)[0])
+            q = np.roll(r, -start).astype(np.int8)
+            e = np.diff(np.r_[0, q, 0])
+            runs.append([((a + start) % n, b - a) for a, b in zip(np.flatnonzero(e == 1), np.flatnonzero(e == -1))])
+        flat = [x for r in runs for x in r]
+        total += len(flat)
+        out += struct.pack("<i", len(flat)) + chapters._planes([len(r) for r in runs], 1) + chapters._planes([a for a, _ in flat], 2) + chapters._planes([c for _, c in flat], 2)
+    return out, total / 4 / n
+
+
+def picture(L):
+    """The light map, all sunny if the light has not been worked out yet."""
+    path = WORK + "/light_map.npy"
+    if os.path.exists(path):
+        return np.load(path)
+    p = np.full((HEIGHT, WIDTH), 255, np.uint8)
+    p[-RAMP:, :256] = np.round(np.clip((np.arange(256) + 0.5 - 8) / 240, 0, 1) * 255)
+    return p
+
+
+def main(target=TARGET):
+    t0 = time.time()
+    log = lambda *a: print("%5.1f s" % (time.time() - t0), *a, flush=True)
+    L = lap()
+    blocks = [(LAP, road(L), (0, 0, 0))]
+    cm = np.round(L.profile * 100).astype(int)
+    blocks.append((PROFILE, b"".join(chapters._planes(cm[:, j], 2) for j in range(len(ACROSS))), (len(ACROSS), 500, 0)))
+    p = picture(L)
+    data = eac.encode(p / 255.0).tobytes()
+    for a in range(0, len(data), chapters.PIECE):
+        blocks.append((LIGHT, data[a : a + chapters.PIECE], (a, 0, 0)))
+    shapes, looks = plants()
+    blocks += shapes
+    floor = WORK + "/floor.npy"
+    if os.path.exists(floor):
+        f = np.load(floor)
+        blocks.append((FLOOR, b"".join(f[..., j].tobytes() for j in range(f.shape[2])), (f.shape[1], f.shape[0], f.shape[2])))
+    raw, n = woods(L, looks)
+    blocks.append((WOODS, raw, (n, 0, 0)))
+    raw, runs = cuts(L)
+    blocks.append((CUTS, raw, (0, 0, 0)))
+    log("%d trees, %.2f runs in sight per piece" % (n, runs))
+    if os.path.exists(WORK + "/grass.bytes"):
+        blocks.append((GRASS, open(WORK + "/grass.bytes", "rb").read(), (0, 0, 0)))
+    G = np.load(WORK + "/ground.npz")
+    lit = WORK + "/light_ground.npz"
+    parts = {k: G[k] for k in G.files}
+    if os.path.exists(lit):
+        Q = np.load(lit)
+        for k in ("ribbon", "land", "far"):
+            parts[k][..., 12:19] = Q[k]
+    else:
+        for k in ("ribbon", "land", "far"):
+            parts[k][..., 13:16] = 150, 160, 178
+    # the far country is one more piece after all others
+    tri = np.concatenate([parts["ribbon"], parts["land"], parts["far"]])
+    piece = np.concatenate([parts["ribbon_piece"], parts["land_piece"], np.full(len(parts["far"]), L.pieces)])
+    made = mesh_blocks(GROUND, tri, piece, L.pieces + 1)
+    log("ground: %d triangles in %d blocks" % (len(tri), len(made)))
+    blocks += made
+    for kind, name in ((THINGS, "things"), (NETS, "nets"), (PAINT, "paint")):
+        if os.path.exists(WORK + "/%s.npz" % name):
+            Z = np.load(WORK + "/%s.npz" % name)
+            made = mesh_blocks(kind, Z["tri"], Z["piece"], L.pieces)
+            log("%s: %d triangles in %d blocks" % (name, len(Z["tri"]), len(made)))
+            blocks += made
+    text = NOTES.encode()
+    out = [b"RING", struct.pack("<5i", VERSION, L.n, PIECE, ROWS, len(blocks)), struct.pack("<i", len(text)), text]
+    out.append(struct.pack("<9f", WIDTH, HEIGHT, MARGIN, (WIDTH - 2 * MARGIN) * ROWS / L.n, INNER, INNER_TEXELS, OUTER_TEXELS, FADE, RANGE) + L.rows.astype("<f4").tobytes())
+    with ThreadPoolExecutor(4) as pool:
+        packed = list(pool.map(lambda b: chapters._pack(b[1]), blocks))
+    out += [struct.pack("<iii3I", kind, len(z), len(raw), *(int(v) for v in extra)) for (kind, raw, extra), z in zip(blocks, packed)]
+    out += packed
+    os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
+    with open(target, "wb") as f:
+        f.write(b"".join(out))
+    by = {}
+    for (kind, *_), z in zip(blocks, packed):
+        by[kind] = by.get(kind, 0) + len(z)
+    names = ("lap", "profile", "light map", "crowns", "tree shapes", "floor", "trees", "sight", "grass", "ground", "things", "nets", "paint")
+    log("%.2f MB: %s" % (os.path.getsize(target) / 1e6, ", ".join("%s %.2f" % (names[k], v / 1e6) for k, v in sorted(by.items()))))
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
