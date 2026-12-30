@@ -102,7 +102,8 @@ Varyings TownVertex(Attributes v)
 half TownClear(float distance)
 {
     float clear = saturate(distance * unity_FogParams.z + unity_FogParams.w);
-    return half(lerp(clear, clear * clear, _TownThin));
+    UNITY_BRANCH if (_TownThin > 0.5) clear = 1.0 - 0.8 * pow(max(1.0 - clear, 1e-5), 1.15); // a clear day on the ring: 2 % at 300 m, half at 5 km
+    return half(clear);
 }
 
 // What the eye gets of a place's light: the haze swallows some, and the light in the air in front of it comes on top.

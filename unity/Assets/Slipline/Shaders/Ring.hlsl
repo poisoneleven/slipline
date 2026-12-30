@@ -1,7 +1,7 @@
 // The Nordschleife: what is not drawn as in the town (Town.hlsl).
 //
 // All ground is one mesh, drawn at once: the track with its kerbs and white lines, the concrete of the Karussell, the verges, and
-// the land with its woods up to the horizon. What a triangle is made of stands at its corners (tools/build-ring/ground.py), and
+// the land with its woods up to the horizon, and the roofs. What a triangle is made of stands at its corners (tools/build-ring/ground.py), and
 // next to the track a picture, laid out like the light map, says per metre how wet the track is, how worn and where grass grows.
 // The trees near the camera are drawn many at a time from one picture that holds all fifty thousand of them.
 #ifndef SLIPLINE_RING_INCLUDED
@@ -14,6 +14,8 @@
 #define RING_KERB 2
 #define RING_CONCRETE 3
 #define RING_LAND 4
+#define RING_TILES 5
+#define RING_FLAT 6
 
 struct RingVaryings
 {
@@ -39,19 +41,27 @@ half RingBlocks(float x, float w)
     return half((s.y - s.x) / w);
 }
 
-// What a place on the ground is made of: its colour, its relief, and how much of the relief counts. track: from the picture
-half3 RingStuff(RingVaryings i, half4 track, bool plain, out half3 relief, out half bump)
+// What a place on the ground is made of: its colour, its relief, and how much of the relief counts. track: from the picture;
+// at: where the place lies in its texture (m).
+half3 RingStuff(RingVaryings i, half4 track, bool plain, out half3 relief, out half bump, out float2 at)
 {
     int kind = int(i.kind + 0.5h);
-    float2 at = i.v.positionWS.xz, dx = ddx(at), dy = ddy(at);
+    at = i.v.positionWS.xz;
+    if (kind == RING_TILES) // rows of tiles run along the eaves
+    {
+        float3 n = normalize(i.v.normalWS);
+        float slope = max(length(n.xz), 0.05);
+        at = float2(dot(at, float2(-n.z, n.x)), i.v.positionWS.y) / slope;
+    }
+    float2 dx = ddx(at), dy = ddy(at);
     bool green = kind == RING_VERGE || kind == RING_LAND, wood = kind == RING_LAND && i.v.uv.y > 0.5;
     if (kind == RING_VERGE) // grass and gravel meet in a ragged line
     {
         half lump = half(0.5 + 0.5 * sin(at.x * 1.9 + 1.7 * sin(at.y * 1.3)) * sin(at.y * 2.3 + 1.9 * sin(at.x * 1.1)));
         green = track.b + (lump - 0.5h) * 0.55h < 0.5h;
     }
-    half layer = green ? 2.0h : 0.0h;
-    float scale = wood ? 1.0 / 13.0 : green ? 1.0 / 3.0 : kind == RING_VERGE ? 1.0 / 2.6 : 1.0 / 8.0;
+    half layer = kind == RING_TILES ? 3.0h : kind == RING_FLAT ? 1.0h : green ? 2.0h : 0.0h;
+    float scale = kind == RING_TILES ? 1.0 / 4.0 : kind == RING_FLAT ? 1.0 / 2.4 : wood ? 1.0 / 13.0 : green ? 1.0 / 3.0 : kind == RING_VERGE ? 1.0 / 2.6 : 1.0 / 8.0;
     half3 t = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Surfaces, sampler_Surfaces, at * scale, layer, dx * scale, dy * scale).rgb;
     relief = plain ? half3(0.5h, 0.5h, 0.8h) : SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, at * scale, layer, dx * scale, dy * scale).rgb;
     bump = wood ? 2.4h : green ? 1.0h : 1.0h;
@@ -87,9 +97,14 @@ half3 RingStuff(RingVaryings i, half4 track, bool plain, out half3 relief, out h
 half4 RingFragment(RingVaryings i) : SV_Target
 {
     half4 track = SAMPLE_TEXTURE2D(_Water, sampler_Water, float2(i.v.uv.z, i.v.uv.w * _WaterLies.y));
-    half3 relief; half bump;
-    half3 t = RingStuff(i, track, false, relief, bump);
-    half3 facet = normalize(i.v.normalWS), n = TownFacing(i.v.positionWS, facet, i.v.positionWS.xz, half3((relief.rg - 0.50196h) * bump + 0.50196h, relief.b));
+    half3 relief; half bump; float2 at;
+    half3 t = RingStuff(i, track, false, relief, bump, at);
+    half3 facet = normalize(i.v.normalWS), n = TownFacing(i.v.positionWS, facet, at, half3((relief.rg - 0.50196h) * bump + 0.50196h, relief.b));
+    UNITY_BRANCH if (i.kind > 3.5h && i.kind < 4.5h && i.v.uv.y > 0.5) // the roof of a wood: leaves scatter the light, nothing shines
+    {
+        half3 sun = _MainLightColor.rgb * (TownSun(i.v.positionWS, i.v.uv.zw, i.v.light.a) * saturate(dot(n, half3(_MainLightPosition.xyz))));
+        return half4(TownFog(t * (sun + TownAround(i.v.light.rgb)), distance(_WorldSpaceCameraPos, i.v.positionWS), i.v.positionCS), 1.0h);
+    }
     half rough = relief.b, level = track.r * _WaterLies.x;
     half4 mirrored = TOWN_UNKNOWN;
     UNITY_BRANCH if (level > 0.0h && (i.kind < 0.5h || i.kind > 1.5h && i.kind < 3.5h)) // as in GroundFragment
@@ -106,8 +121,8 @@ half4 RingFragment(RingVaryings i) : SV_Target
 
 half4 RingMirrorFragment(RingVaryings i) : SV_Target
 {
-    half3 relief; half bump;
-    return MirrorTone(RingStuff(i, half4(0, 0.5, 0, 0), true, relief, bump) * MirrorLight(i.v), i.v.positionWS);
+    half3 relief; half bump; float2 at;
+    return MirrorTone(RingStuff(i, half4(0, 0.5, 0, 0), true, relief, bump, at) * MirrorLight(i.v), i.v.positionWS);
 }
 
 // ---- trees near the camera

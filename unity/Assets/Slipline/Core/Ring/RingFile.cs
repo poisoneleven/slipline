@@ -4,7 +4,7 @@ using System.Text;
 namespace Slipline.Core
 {
     /// <summary>What a block of the ring's file holds, in the order in which the file numbers them.</summary>
-    public enum RingBlock { Lap, Profile, Light, Crowns, Shape, Floor, Woods, Cuts, Grass, Ground, Things, Nets, Paint }
+    public enum RingBlock { Lap, Profile, Light, Crowns, Shape, Floor, Woods, Cuts, Grass, Ground, Things, Nets, Paint, Houses }
 
     /// <summary>
     /// The Nordschleife, written by tools/build-ring (write.py describes the format): the lap to drive, metre by metre, and
@@ -181,7 +181,7 @@ namespace Slipline.Core
         }
 
         /// <summary>Unpacks a mesh. Its patches are pieces of the lap, one after another.</summary>
-        /// <returns>The first of them. The ground has one more after the last: the country far around.</returns>
+        /// <returns>The first of them. The ground and the houses have one more after the last: the country far around.</returns>
         public int Unpack(in Block b, TownMesh to)
         {
             Open(b);

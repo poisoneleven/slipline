@@ -26,7 +26,7 @@ import pack  # noqa: E402
 from plants import KINDS  # noqa: E402
 
 VERSION = 1
-LAP, PROFILE, LIGHT, CROWNS, SHAPES, FLOOR, WOODS, CUTS, GRASS, GROUND, THINGS, NETS, PAINT = range(13)
+LAP, PROFILE, LIGHT, CROWNS, SHAPES, FLOOR, WOODS, CUTS, GRASS, GROUND, THINGS, NETS, PAINT, HOUSES = range(14)
 CORNERS = 62000
 STEP = 1 / 200
 FADE = 6.0
@@ -193,21 +193,28 @@ def main(target=TARGET):
     if os.path.exists(WORK + "/grass.bytes"):
         blocks.append((GRASS, open(WORK + "/grass.bytes", "rb").read(), (0, 0, 0)))
     G = np.load(WORK + "/ground.npz")
-    lit = WORK + "/light_ground.npz"
     parts = {k: G[k] for k in G.files}
-    if os.path.exists(lit):
-        Q = np.load(lit)
-        for k in ("ribbon", "land", "far"):
-            parts[k][..., 12:19] = Q[k]
-    else:
-        for k in ("ribbon", "land", "far"):
+    if os.path.exists(WORK + "/houses.npz"):
+        Z = np.load(WORK + "/houses.npz")
+        parts |= {k: Z[k] for k in Z.files}
+    lit = WORK + "/light_ground.npz"
+    baked = dict(np.load(lit)) if os.path.exists(lit) else {}
+    for k in ("ribbon", "land", "far", "roof", "tri"):
+        if k in parts and k in baked:
+            parts[k][..., 12:19] = baked[k]
+        elif k in parts:
             parts[k][..., 13:16] = 150, 160, 178
-    # the far country is one more piece after all others
-    tri = np.concatenate([parts["ribbon"], parts["land"], parts["far"]])
-    piece = np.concatenate([parts["ribbon_piece"], parts["land_piece"], np.full(len(parts["far"]), L.pieces)])
+    # the far country is one more piece after all others; roofs are drawn with the ground
+    ground = [k for k in ("ribbon", "land", "roof", "far") if k in parts]
+    tri = np.concatenate([parts[k] for k in ground])
+    piece = np.concatenate([parts[k + "_piece"] if k != "far" else np.full(len(parts["far"]), L.pieces) for k in ground])
     made = mesh_blocks(GROUND, tri, piece, L.pieces + 1)
     log("ground: %d triangles in %d blocks" % (len(tri), len(made)))
     blocks += made
+    if "tri" in parts:
+        made = mesh_blocks(HOUSES, parts["tri"], parts["piece"], L.pieces + 1)
+        log("houses: %d triangles in %d blocks" % (len(parts["tri"]), len(made)))
+        blocks += made
     for kind, name in ((THINGS, "things"), (NETS, "nets"), (PAINT, "paint")):
         if os.path.exists(WORK + "/%s.npz" % name):
             Z = np.load(WORK + "/%s.npz" % name)
@@ -227,7 +234,7 @@ def main(target=TARGET):
     by = {}
     for (kind, *_), z in zip(blocks, packed):
         by[kind] = by.get(kind, 0) + len(z)
-    names = ("lap", "profile", "light map", "crowns", "tree shapes", "floor", "trees", "sight", "grass", "ground", "things", "nets", "paint")
+    names = ("lap", "profile", "light map", "crowns", "tree shapes", "floor", "trees", "sight", "grass", "ground", "things", "nets", "paint", "houses")
     log("%.2f MB: %s" % (os.path.getsize(target) / 1e6, ", ".join("%s %.2f" % (names[k], v / 1e6) for k, v in sorted(by.items()))))
 
 

@@ -10,18 +10,26 @@ light.py adds. What the corners' numbers mean here (Shaders/Ring.hlsl):
     kind 2 kerb          uv: pairs of a red and a white block / 64, 0 … 1 from the asphalt outwards
     kind 3 concrete      uv: metres along / 1024, 0 … 1 across the slab
     kind 4 land          uv: how bare it is, how much of it is the canopy of a wood
+    kind 5 roof tiles, kind 6 paving and flat roofs
+Roads and car parks beside the track (paved.py) are asphalt far from any edge.
 """
+import multiprocessing
+import pickle
 import sys
 
 import numpy as np
+import shapely
 from scipy.ndimage import gaussian_filter, map_coordinates, maximum_filter1d
 from scipy.spatial import cKDTree
 
 from lap import ACROSS, HEIGHT, LEVEL, ORIGIN, PIECE, RAMP, WIDTH, ground, lap
 from survey import WORK, utm
 
+sys.path.insert(1, sys.path[0] + "/../build-town")
+from mesh import triangulate  # noqa: E402
+
 STEP = 1 / 200
-ASPHALT, VERGE, KERB, CONCRETE, LAND = range(5)
+ASPHALT, VERGE, KERB, CONCRETE, LAND, TILES, FLAT = range(7)
 SLABS = ((11960.0, 12112.0, 3.6), (16920.0, 16985.0, 3.2))  # concrete on the inside: from, to (m), how wide (m)
 LAWN = np.array([0.615, 0.690, 0.440])                       # the tint that stands for the average lawn in the photo
 MEAN = np.array([98.0, 111.0, 94.0])                         # which has this colour there
@@ -277,7 +285,6 @@ class Country:
 
 def free_heights(xy):
     """Heights from the free tiles of the whole world, for the hills far away."""
-    sys.path.insert(0, sys.path[0] + "/../build-town")
     import importlib
 
     from pyproj import Transformer
@@ -291,6 +298,55 @@ def free_heights(xy):
 def smooth(t):
     t = np.clip(t, 0, 1)
     return t * t * (3 - 2 * t)
+
+
+def lay(tri, piece, area, kind, colour, only):
+    """Cuts an area into the triangles of the ground: what lies inside becomes this kind of ground. only: the kinds it may replace."""
+    x0, y0, x1, y1 = area.bounds
+    boxes = shapely.box(*(np.stack(np.meshgrid(np.arange(x0, x1, 48.0), np.arange(y0, y1, 48.0)), -1).reshape(-1, 2)[:, [0, 1, 0, 1]] + (0, 0, 48, 48)).T)
+    parts = shapely.intersection(area, boxes)
+    parts = parts[~shapely.is_empty(parts)]
+    may = np.isin(tri[:, 0, 6], only) & ((tri[..., 6] != LAND) | (tri[..., 8] < 0.05 * 65535)).all(1)  # not on the roof of the woods
+    which = np.flatnonzero(may)
+    shape = shapely.polygons(tri[which][..., :2] * STEP)
+    t, p = shapely.STRtree(parts).query(shape, predicate="intersects")
+    order = np.argsort(t, kind="stable")
+    own, first = np.unique(t[order], return_index=True)
+    new, new_piece, gone = [], [], []
+
+    def fill(i, g, inside):
+        q = triangulate(g)
+        if not len(q):
+            return
+        k = tri[which[i]].astype(float)
+        A = np.c_[k[:, :2] * STEP, np.ones(3)]
+        w = np.concatenate([q.reshape(-1, 2), np.ones((q.size // 2, 1))], 1) @ np.linalg.inv(A)
+        v = (w @ k).reshape(-1, 3, 19)
+        if inside:
+            v[..., 6], v[..., 7], v[..., 8] = kind, 65535, 0
+            v[..., 9:12] = colour(q) * 255
+        else:
+            v[..., 6] = k[0, 6]
+        new.append(np.round(v))
+        new_piece.append(np.full(len(q), piece[which[i]]))
+
+    for i, js in zip(own, np.split(p[order], first[1:])):
+        i = int(i)
+        inner = shapely.union_all(shapely.intersection(shape[i], parts[js])) if len(js) > 1 else shapely.intersection(shape[i], parts[js[0]])
+        if inner.area < 1e-3:
+            continue
+        gone.append(which[i])
+        if inner.area > shape[i].area * 0.9995:
+            inner = shape[i]
+        else:
+            fill(i, shapely.difference(shape[i], inner), False)
+        fill(i, inner, True)
+    keep = np.ones(len(tri), bool)
+    keep[gone] = False
+    new, new_piece = np.concatenate(new).astype(tri.dtype), np.concatenate(new_piece)
+    up = above(new) > 0
+    print("  laid %.1f ha: %d triangles became %d" % (area.area / 1e4, len(gone), up.sum()))
+    return np.concatenate([tri[keep], new[up]]), np.concatenate([piece[keep], new_piece[up]])
 
 
 def slopes(f, xy, e):
@@ -383,14 +439,24 @@ def far(L, C):
     return k[tri]
 
 
+def make(name):
+    """One of the three parts of the ground, with the pieces it belongs to."""
+    L, C = lap(), Country()
+    if name == "far":
+        return far(L, C), None
+    tri, piece = (ribbon if name == "ribbon" else land)(L, *([C] if name == "land" else []))
+    P = pickle.load(open(WORK + "/paved.pkl", "rb"))
+    grey = lambda q: np.clip(np.clip(C.at(C.ground, q), 40, 230) / 128 * np.array([0.455, 0.455, 0.465]) * [1.0, 0.985, 0.96], 0.28, 0.78)
+    for area, kind in ((P["ground"], ASPHALT), (P["apron"], FLAT)):
+        tri, piece = lay(tri, piece, area, kind, grey, [VERGE if name == "ribbon" else LAND])
+    return tri, piece
+
+
 def main():
-    L = lap()
-    C = Country()
-    a, pa = ribbon(L)
+    with multiprocessing.Pool(3) as pool:
+        (a, pa), (b, pb), (c, _) = pool.map(make, ("ribbon", "land", "far"), chunksize=1)
     print("ribbon: %d triangles" % len(a))
-    b, pb = land(L, C)
     print("land: %d triangles; heights %.0f to %.0f" % (len(b), b[..., 2].min() * STEP, b[..., 2].max() * STEP))
-    c = far(L, C)
     print("far country: %d triangles" % len(c))
     assert min((above(t) > 0).all() for t in (a, b, c)), "a triangle faces down"
     np.savez(WORK + "/ground.npz", ribbon=a, ribbon_piece=pa, land=b, land_piece=pb, far=c)
