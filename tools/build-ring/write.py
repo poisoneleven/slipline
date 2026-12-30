@@ -218,8 +218,11 @@ def main(target=TARGET):
     for kind, name in ((THINGS, "things"), (NETS, "nets"), (PAINT, "paint")):
         if os.path.exists(WORK + "/%s.npz" % name):
             Z = np.load(WORK + "/%s.npz" % name)
-            made = mesh_blocks(kind, Z["tri"], Z["piece"], L.pieces)
-            log("%s: %d triangles in %d blocks" % (name, len(Z["tri"]), len(made)))
+            tri = Z["tri"]
+            if name in baked:
+                tri[..., 12:19] = baked[name]
+            made = mesh_blocks(kind, tri, Z["piece"], L.pieces)
+            log("%s: %d triangles in %d blocks" % (name, len(tri), len(made)))
             blocks += made
     text = NOTES.encode()
     out = [b"RING", struct.pack("<5i", VERSION, L.n, PIECE, ROWS, len(blocks)), struct.pack("<i", len(text)), text]

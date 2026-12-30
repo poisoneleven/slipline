@@ -100,9 +100,9 @@ half4 RingFragment(RingVaryings i) : SV_Target
     half3 relief; half bump; float2 at;
     half3 t = RingStuff(i, track, false, relief, bump, at);
     half3 facet = normalize(i.v.normalWS), n = TownFacing(i.v.positionWS, facet, at, half3((relief.rg - 0.50196h) * bump + 0.50196h, relief.b));
-    UNITY_BRANCH if (i.kind > 3.5h && i.kind < 4.5h && i.v.uv.y > 0.5) // the roof of a wood: leaves scatter the light, nothing shines
+    UNITY_BRANCH if (i.kind > 3.5h && i.kind < 4.5h && i.v.uv.y > 0.5) // the roof of a wood: crowns catch the sun whichever way the slope faces, nothing shines
     {
-        half3 sun = _MainLightColor.rgb * (TownSun(i.v.positionWS, i.v.uv.zw, i.v.light.a) * saturate(dot(n, half3(_MainLightPosition.xyz))));
+        half3 sun = _MainLightColor.rgb * (TownSun(i.v.positionWS, i.v.uv.zw, i.v.light.a) * saturate(dot(n, half3(_MainLightPosition.xyz)) * 0.55h + 0.40h));
         return half4(TownFog(t * (sun + TownAround(i.v.light.rgb)), distance(_WorldSpaceCameraPos, i.v.positionWS), i.v.positionCS), 1.0h);
     }
     half rough = relief.b, level = track.r * _WaterLies.x;
