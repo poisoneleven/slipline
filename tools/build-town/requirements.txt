@@ -1,3 +1,5 @@
+archspec==0.2.9
+astc-encoder-py==0.1.12
 embreex==4.4.0.post1
 numba==0.68.1
 numpy==2.5.5

@@ -8,12 +8,13 @@ casts a shadow on it. Trees, hedges and fences have holes, so they hide nothing:
     sight.py work/town.bytes work/sight.npz [seed]
 
 A second run with another seed looks from other places in other directions; what it finds is added (about 6 minutes each on
-four cores). chapters.py puts together from this what the game draws where.
+four cores). What was found in another town.bytes is thrown away. chapters.py puts together from this what the game draws where.
 """
 import multiprocessing
 import os
 import sys
 import time
+import zlib
 
 import numpy as np
 
@@ -198,8 +199,14 @@ def load(path):
     return {k: np.split(d[k], d[k + "_at"][1:-1]) for k in NAMES}
 
 
-def save(path, sight):
-    out = {}
+def stamp(source):
+    """Tells one town from another: the numbers of the triangles are only good for the one they were found in."""
+    with open(source, "rb") as f:
+        return zlib.crc32(f.read())
+
+
+def save(path, sight, town):
+    out = {"town": town}
     for k in NAMES:
         out[k] = np.concatenate(sight[k]).astype(np.int32)
         out[k + "_at"] = np.r_[0, np.cumsum([len(a) for a in sight[k]])]
@@ -220,7 +227,7 @@ def main(source, target, seed=1):
                 found[k][i] = a
             if j % 100 == 99:
                 print("%d slices, %.0f s" % (j + 1, time.time() - t), flush=True)
-    if os.path.exists(target):
+    if os.path.exists(target) and np.load(target).get("town") == stamp(source):
         old, new = load(target), 0
         for k in NAMES:
             for i in range(n):
@@ -228,7 +235,7 @@ def main(source, target, seed=1):
                 new += (len(both) - len(old[k][i])) if k == "seen" else 0
                 found[k][i] = both
         print("%.2f %% more in sight than was known" % (100 * new / sum(len(a) for a in old["seen"])))
-    save(target, found)
+    save(target, found, stamp(source))
     print("%.0f s; per slice in sight: %d solid triangles, %d things with holes; casting shadows: %d and %d (medians)" % (time.time() - t, *(np.median([len(a) for a in found[k]]) for k in ("seen", "soft", "cast", "softcast"))))
 
 

@@ -3,7 +3,7 @@ namespace Slipline
     /// <summary>A map to drive on.</summary>
     public sealed class Map
     {
-        /// <summary>Its number in the saved records. 0 to 3 were the generated roads the game had before.</summary>
+        /// <summary>Its number in the saved records. 0 to 3 were the generated roads the game had before, 4 the town with another lap.</summary>
         public readonly int id;
         public readonly string name, about;
         /// <summary>
@@ -17,7 +17,7 @@ namespace Slipline
         Map(int id, string name, string about, bool plain = false, bool fetched = false) { this.id = id; this.name = name; this.about = about; this.plain = plain; this.fetched = fetched; }
 
         /// <summary>A town rebuilt from open map data by tools/build-town. The menu shows it, too.</summary>
-        public static readonly Map Town = new Map(4, "Sulzbach", "Lap after lap until you crash");
+        public static readonly Map Town = new Map(7, "Sulzbach", "Lap after lap until you crash");
         /// <summary>The Nürburgring's Nordschleife, rebuilt from open map data by tools/build-ring.</summary>
         public static readonly Map Ring = new Map(6, "Nordschleife", "The Nürburgring: 20.8 km a lap", fetched: true);
         /// <summary>A plain, flat surface for trying things out (<see cref="FlatGround"/>).</summary>

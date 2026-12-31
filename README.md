@@ -14,8 +14,8 @@ hug the edges for bonus points, and don't leave the tarmac.
 > `dotnet run -c Release --project unity/CoreTests`. This Three.js version stays live until the Unity one
 > reaches parity.
 >
-> Its maps are built by scripts from official survey data and the free map: `tools/build-town` (the town "Sulzbach") and
-> `tools/build-ring` (the Nordschleife, 20.8 km).
+> Its maps are built by scripts from official survey data and the free map: `tools/build-town` (the town "Sulzbach", 4.7 km,
+> with house fronts from street photos) and `tools/build-ring` (the Nordschleife, 20.8 km).
 >
 > App icon: `branding/icon-options/icon-5-s-dark.png`, put in every place and size by
 > `tools/build-icons/use.py`. The first icon was `branding/slipline-icon-source.png`.

@@ -6,6 +6,7 @@ import sys
 import numpy as np
 import shapely
 import shapely.geometry as sg
+import shapely.ops
 
 import photo_official
 import regions
@@ -18,6 +19,13 @@ from space import Space
 
 AROUND = 640.0  # buildings up to this far from the loop (m)
 BEYOND = 760.0  # the ground goes on this far around it
+DRIVEN = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified", "living_street", "service"}
+
+
+def on_bridges(g, p):
+    """The parts of a street that are bridges: "between" says from where to where, as shares of its length."""
+    flags = [f for f in p.get("road_flags") or [] if "is_bridge" in f["values"]]
+    return [shapely.ops.substring(g, *(f.get("between") or (0, 1)), normalized=True) for f in flags]
 
 
 def build():
@@ -51,12 +59,16 @@ def build():
     town["areas"] = regions.streets(loop, town["sides"])
     for kind in ("land_use", "land", "water", "infrastructure"):
         town[kind] = [(space.move(g) if g.length < 6000 else g, p) for g, p in features(kind) if line.distance(g) < BEYOND and p.get("subtype") not in ("land", "physical", "residential")]
-    town["rails"] = [(g, p) for g, p in features("segment") if p.get("subtype") == "rail" and line.distance(g) < BEYOND]
+    bridges = [(b, p) for g, p in features("segment") if p.get("subtype") == "road" for b in on_bridges(g, p)]
+    streets_on = [b for b, p in bridges if p.get("class") in DRIVEN]
+    banks = shapely.union_all([b.buffer(terrain.DECK + 9, cap_style="flat") for b in streets_on if line.distance(b) < BEYOND])
+    # rails end where they go under a street
+    rails = [(q, p) for g, p in features("segment") if p.get("subtype") == "rail" and line.distance(g) < BEYOND for q in shapely.get_parts(g.difference(banks))]
+    town["rails"] = [(g, p) for g, p in rails if g.length > 3]
     x, y = loop["p"].T
     town["box"] = (x.min() - BEYOND, y.min() - BEYOND, x.max() + BEYOND, y.max() + BEYOND)
     t = terrain.Terrain([v + d for v, d in zip(town["box"], (-140, -140, 140, 140))])
-    bridges = [g.buffer(4) for g, p in features("segment") if any("is_bridge" in f["values"] for f in p.get("road_flags") or [])]
-    t.flatten_streets(town["areas"]["asphalt"].union(town["areas"]["walk"]), shapely.union_all(bridges) if bridges else None)
+    t.flatten_streets(town["areas"]["asphalt"].union(town["areas"]["walk"]), streets_on, [b for b, p in bridges if p.get("class") not in DRIVEN])
     town["terrain"] = t
     return town
 

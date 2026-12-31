@@ -132,6 +132,7 @@ namespace Slipline
             ui.Init(this);
             ApplySettings();
             EnterMenu();
+            StartCoroutine(town.Sharpen());
         }
 
         // ------------------------------------------------------------------------------------

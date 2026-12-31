@@ -7,7 +7,10 @@ nothing has to be copied while driving.
 
     chapters.py work/town.bytes work/sight.npz work/light.npz work/foliage.npz work/tex ../../…/Town/town.bytes
 
-The file (little-endian, TownFile.cs reads it): "TOWN", version 6; the lap (one sample per metre); a text; where the road lies
+Walls that wear a photograph (fronts.py) make up a group for each page of pictures. The pages themselves are files of their own,
+which the game fetches while one can play already; here are only small copies of them, to be seen until then.
+
+The file (little-endian, TownFile.cs reads it): "TOWN", version 7; the lap (one sample per metre); a text; where the road lies
 in the light map; the barriers; a table of blocks; the blocks, each compressed on its own (raw deflate). Inside, numbers are
 stored as differences: meshes as in pack.py, everything else to its predecessor, all lowest bytes first, then the higher ones.
 """
@@ -22,6 +25,7 @@ import shapely
 from PIL import Image
 
 import eac
+import fronts
 import light as baked
 import pack
 import rays
@@ -34,7 +38,7 @@ from rays import LEAF, SUN
 from read import TREES, Town, _unpack
 from trees import BARK, KINDS
 
-VERSION = 6
+VERSION = 7
 CHAPTER = 64  # m
 EDGE = 1  # slices (8 m) before and after a chapter that count as well
 CORNERS = 65000  # per group: they are counted with 16 bits
@@ -50,7 +54,7 @@ AHEAD = 70.0  # what lies at most this many degrees to the side of the way the r
 EXTRA = 3  # see pack.merge
 SURFACES = ("asphalt", "paving", "grass", "roof")  # the layers of surfaces.png
 LAID = [(8.0, 0), (2.4, 0), (3.0, 0), (2.4, 0.6), (7.0, 0), (2.6, 0), (5.0, 0), (9.0, 0)]  # metres per texture, its turn (Town.hlsl)
-PROFILE, LIGHT, CROWNS, SHAPES, HORIZON, BARRIERS, WOODS, GROUND, HOUSES, HEDGES, CLOSED = range(11)  # kinds of blocks
+PROFILE, LIGHT, CROWNS, SHAPES, HORIZON, BARRIERS, WOODS, GROUND, HOUSES, HEDGES, CLOSED, FRONTS, PAGES = range(13)  # kinds of blocks
 SHADOW = 0.62, (0.0, 0.10, 0.19)  # how much darker a barrier's shadow is than the sunny ground, and its colour
 
 
@@ -217,6 +221,10 @@ def solid_keys(town, L, crowns):
         keys[m == MATERIALS.index(name), :, 6] = k
     keys[..., 6] += 4 * way[:, None]
     keys[way > 0, :, 7:9] = 0
+    # photographs: which page
+    front = m == MATERIALS.index("front")
+    keys[front, :, 6] = keys[front, :, 9]
+    keys[front, :, 9] = 255
     keys[..., 17:19] = np.round(np.clip(L["place"], 0, 1) * 65535)
     # the road and what is next to it: only its row of the light map, the game works out the rest (TownFile.cs)
     row = np.floor((L["place"][..., 1].mean(1) * L["picture"].shape[0] - RAMP[1]) / (2 * STRIP_HALF)).astype(int)
@@ -318,6 +326,8 @@ def woods(town, F, soft, slices, chapters, ahead, leaves):
 def barriers(town, textures, crowns, picture, log):
     """The barriers across the streets that the lap does not take, where they stand, each with its light and its shadow on the
     ground. They cannot be part of the light map, because they come and go."""
+    if not len(town.gates):
+        return None, []
     cover = np.asarray(Image.open(os.path.join(textures, "leaf.png")).convert("RGBA"))[..., 3] > 127
     trees = np.flatnonzero(np.min(np.hypot(town.trees["x"][:, None] - town.gates["x"], town.trees["y"][:, None] - town.gates["y"]), 1) < 60)
     R, _, _ = rays.of_town(town, trees, cover)
@@ -432,7 +442,8 @@ def main(source, sights, light, foliage, textures, target):
         blocks.append((SHAPES, raw, (0, 0, 0)))
     blocks.append((HORIZON, horizon(town), (0, 0, 0)))
     raw, ranges = barriers(town, textures, crowns, (height, width), log)
-    blocks.append((BARRIERS, raw, (0, 0, 0)))
+    if ranges:
+        blocks.append((BARRIERS, raw, (0, 0, 0)))
     raw, near, far, kinds = woods(town, F, S["soft"], slices, chapters, ahead, leaf_colours(town, textures))
     blocks.append((WOODS, raw, (0, 0, 0)))
     size = np.array([sum(len(q.tri) for _, _, q in s) for s in town.shapes])
@@ -447,9 +458,9 @@ def main(source, sights, light, foliage, textures, target):
     soft = seen_from([a[a >= len(town.trees)] - len(town.trees) for a in S["soft"]], piece.max() + 1, slices, chapters)
     own = np.zeros(len(town.solid.tri), int)
     own[leaf] = piece
-    total, front = np.zeros((4, chapters), int), np.zeros((4, chapters), int)
+    made_of = {GROUND: SURFACES, HOUSES: ("atlas",), HEDGES: ("leaf",), CLOSED: ("barrier",), FRONTS: ("front",)}
+    total, front = np.zeros((len(made_of), chapters), int), np.zeros((len(made_of), chapters), int)
     groups = []
-    made_of = {GROUND: SURFACES, HOUSES: ("atlas",), HEDGES: ("leaf",), CLOSED: ("barrier",)}
     assert sorted(sum(made_of.values(), ())) == sorted(MATERIALS), "a material was left out"
     for kind, of in made_of.items():
         which = np.isin(m, [MATERIALS.index(x) for x in of])
@@ -461,14 +472,20 @@ def main(source, sights, light, foliage, textures, target):
         a, b = keys[k][:, 1, :3] - keys[k][:, 0, :3], keys[k][:, 2, :3] - keys[k][:, 0, :3]
         ok &= np.abs(np.cross(a.astype(float), b.astype(float))).max(1) > 0.5
         k = k[ok]
-        made = groups_of(kind, keys[k], ids[ok], rows[ok], ahead)
+        made = []
+        for page in np.unique(keys[k, 0, 6]) if kind == FRONTS else [None]:  # each page of pictures is drawn on its own
+            on = keys[k, 0, 6] == page if kind == FRONTS else np.ones(len(k), bool)
+            made += groups_of(kind, keys[k[on]], ids[ok][on], rows[ok][on], ahead)
         groups += made
+        if not made:
+            continue
         total[kind - GROUND], front[kind - GROUND] = sum(g[4] for g in made), sum(g[5] for g in made)
         log("%s: %d triangles, %d corners in %d blocks, %d patches; per chapter %d triangles, %d of them ahead (medians)" % (
-            ("ground and roofs", "houses", "hedges and fences", "closed streets")[kind - GROUND], len(k), sum(g[3] for g in made), len(made), sum(g[6] for g in made), np.median(total[kind - GROUND]), np.median(front[kind - GROUND])))
+            ("ground and roofs", "houses", "hedges and fences", "closed streets", "photographed fronts")[kind - GROUND], len(k), sum(g[3] for g in made), len(made), sum(g[6] for g in made), np.median(total[kind - GROUND]), np.median(front[kind - GROUND])))
     for kind, raw, mask, *_ in groups:
         words = [int(sum(1 << b for b in range(32) if w * 32 + b < chapters and mask[w * 32 + b])) for w in range(3)]
         blocks.append((kind, raw, words))
+    blocks.append((PAGES, *fronts.small()))
     all_ = total.sum(0)
     log("triangles per chapter without trees: %d (median), %d (most), ahead %d (median), %d (most); all lists: %.0f MB" % (np.median(all_), all_.max(), np.median(front.sum(0)), front.sum(0).max(), all_.sum() * 12 / 1e6))
 
@@ -493,7 +510,7 @@ def main(source, sights, light, foliage, textures, target):
     by = {}
     for (kind, raw, _), z in zip(blocks, packed):
         by[kind] = by.get(kind, 0) + len(z)
-    names = ("profile", "light map", "crowns", "tree shapes", "horizon", "barriers", "trees", "ground", "houses", "hedges", "closed streets")
+    names = ("profile", "light map", "crowns", "tree shapes", "horizon", "barriers", "trees", "ground", "houses", "hedges", "closed streets", "photographed fronts", "small copies of the photographs")
     log("%.2f MB: %s" % (os.path.getsize(target) / 1e6, ", ".join("%s %.2f" % (names[k], v / 1e6) for k, v in sorted(by.items()))))
 
 

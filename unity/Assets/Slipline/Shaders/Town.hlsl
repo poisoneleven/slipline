@@ -213,6 +213,12 @@ half4 TownFragment(Varyings i) : SV_Target
     return TownLight(i, stuff, n, relief.b, glass, TOWN_UNKNOWN);
 }
 
+// A wall as a street photo shows it (fronts.py). What of it is rough or smooth is not known.
+half4 FrontFragment(Varyings i) : SV_Target
+{
+    return TownLight(i, SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy).rgb, normalize(i.normalWS), 0.85h, 0.0h, TOWN_UNKNOWN);
+}
+
 // Barriers dissolve where they stand between the camera and the car. Their shadows, which come and go with them, are flat dark
 // shapes on the ground: of those the light's alpha says how much they cover.
 half4 BarrierFragment(Varyings i) : SV_Target

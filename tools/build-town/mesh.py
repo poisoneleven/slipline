@@ -2,7 +2,8 @@
 import numpy as np
 import shapely
 
-MATERIALS = ["asphalt", "paving", "grass", "atlas", "roof", "leaf", "barrier"]  # barrier: as atlas, but cut away in front of the camera
+# barrier: as atlas, but cut away in front of the camera; front: photographs of walls, the red of the tint is the number of the page
+MATERIALS = ["asphalt", "paving", "grass", "atlas", "roof", "leaf", "barrier", "front"]
 
 
 class Bag:

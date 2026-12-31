@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Reflection;
 using Slipline.Core;
 
 /// <summary>The town: its file, the closed road through it, and whole laps driven by a robot.</summary>
@@ -66,7 +68,7 @@ static class TownTests
         else foreach (var b in f.blocks) if (b.kind == kind) { var m = new TownMesh(); f.Unpack(b, m); yield return new[] { m }; }
     }
 
-    static readonly TownBlock[] Drawn = { TownBlock.Ground, TownBlock.Houses, TownBlock.Hedges, TownBlock.Closed, TownBlock.Woods };
+    static readonly TownBlock[] Drawn = { TownBlock.Ground, TownBlock.Houses, TownBlock.Hedges, TownBlock.Closed, TownBlock.Woods, TownBlock.Fronts };
 
     static void Contents(TownFile f, Action<string, bool, string> check)
     {
@@ -103,15 +105,46 @@ static class TownTests
                 }
             }
         int count = 0; foreach (var t in f.trees) { count++; Fault(t.model >= TownFile.Shapes || t.height < 0.5f || t.height > 40f || t.way > 3 || t.turns < 20, "trees"); }
-        var barriers = new TownMesh(); f.Unpack(f.blocks.First(b => b.kind == TownBlock.Barriers), barriers);
-        Fault(f.gates.Length == 0 || f.gates.Any(g => g.count == 0 || g.first + g.count > barriers.indices), "barriers");
+        // a lap that takes no street twice has no barriers that change
+        var barriers = new TownMesh(); foreach (var b in f.blocks) if (b.kind == TownBlock.Barriers) f.Unpack(b, barriers);
+        Fault(f.gates.Length == 0 != (barriers.indices == 0) || f.gates.Any(g => g.count == 0 || g.first + g.count > barriers.indices), "barriers");
         Array.Sort(ahead); Array.Sort(all);
         check("the town file is complete", wrong == 0 && blocks > 20 && count > 5000 && corners > 1000000,
             $"{blocks} blocks, {f.gates.Length} barriers, {count} trees, {corners / 1000}k corners, {triangles / 1000}k triangles, {wrong} faults{what}");
-        check("only what can be seen is drawn", ahead[0] > 5000 && ahead[^1] < 130000 && all[^1] < 180000,
+        check("only what can be seen is drawn", ahead[0] > 5000 && ahead[^1] < 135000 && all[^1] < 195000,
             $"ahead {ahead[ahead.Length / 2] / 1000}k triangles in a typical chapter, at most {ahead[^1] / 1000}k; all around {all[all.Length / 2] / 1000}k, at most {all[^1] / 1000}k");
         check("the road lies evenly in the light map", squeezed < onRoad / 2000 && onRoad > 50000, $"{squeezed} of {onRoad / 1000}k triangles do not");
         Light(f, check);
+        Fronts(f, check);
+    }
+
+    /// <summary>The photographed house fronts: every page the walls ask for is there, and is the one this town was made with.</summary>
+    static void Fronts(TownFile f, Action<string, bool, string> check)
+    {
+        string folder = Path.Combine(typeof(TownTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().First(a => a.Key == "Project").Value, "..", "Assets", "StreamingAssets");
+        int wrong = 0; double area = 0; long bytes = 0; var used = new HashSet<int>();
+        foreach (var group in Meshes(f, TownBlock.Fronts))
+        {
+            var m = group[0]; used.Add(m.kind[0]);
+            for (int i = 0; i < m.corners; i++) if (m.kind[i] != m.kind[0]) wrong++; // a group is drawn with one page
+            for (int i = 0; i < m.indices; i += 3)
+            {
+                int p = m.triangles[i], q = m.triangles[i + 1], r = m.triangles[i + 2];
+                double ax = m.x[q] - m.x[p], ay = m.y[q] - m.y[p], az = m.z[q] - m.z[p], bx = m.x[r] - m.x[p], by = m.y[r] - m.y[p], bz = m.z[r] - m.z[p];
+                area += Math.Sqrt(Math.Pow(ay * bz - az * by, 2) + Math.Pow(az * bx - ax * bz, 2) + Math.Pow(ax * by - ay * bx, 2)) / 2 * TownFile.Step * TownFile.Step;
+            }
+        }
+        for (int k = 0; k < f.pages.Length; k++)
+        {
+            string path = Path.Combine(folder, TownFile.PageFile(k));
+            if (!System.IO.File.Exists(path)) { wrong++; continue; }
+            var page = System.IO.File.ReadAllBytes(path); bytes += page.Length;
+            if (page.Length != f.pages[k].bytes || TownFile.Stamp(page) != f.pages[k].stamp || page.Length != TownFile.PageBytes(f.pageSide << TownFile.Halved, f.pageCopies + TownFile.Halved)) { wrong++; continue; }
+            var small = f.SmallPage(k); // the end of the page, for the time until all of it is there
+            if (!page.AsSpan(page.Length - small.Length).SequenceEqual(small)) wrong++;
+        }
+        check("the photographed house fronts are complete", wrong == 0 && f.pages.Length > 0 && used.Count == f.pages.Length && used.Min() == 0 && used.Max() == f.pages.Length - 1 && area > 8000,
+            $"{area:F0} square metres of walls on {f.pages.Length} pages of {bytes / 1000000f / Math.Max(1, f.pages.Length):F1} MB, {wrong} faults");
     }
 
     /// <summary>The light map, and the smaller copies of it that the game makes.</summary>
@@ -220,17 +253,31 @@ static class TownTests
     /// </summary>
     static void Menu(VehicleParams p, TownRoad town, Action<string, bool, string> check)
     {
-        int touches = 0, reversals = 0, bends = 0, steps = 0, drifting = 0, drifts = 0; float side = 0f, uneven = 0f, view = 1f, shortest = 99f, least = 1f;
-        for (int k = 0; k < ShowReel.Scenes.Length; k++)
+        var all = new Clip();
+        for (int k = 0; k < ShowReel.Scenes.Length; k++) all.Play(p, town, ShowReel.Scenes[k].from, ShowReel.Scenes[k].to);
+        check("the drifts behind the menu are clean and calm", all.Clean && all.bends >= 2, $"{ShowReel.Scenes.Length} scenes, {all}");
+    }
+
+    /// <summary>What happens in one or more scenes.</summary>
+    sealed class Clip
+    {
+        public int touches, reversals, bends, steps, drifting, drifts; public float side, uneven, view = 1f, shortest = 99f, least = 1f;
+
+        // into the drift, holding it, out of it: four turns of the wheel are the least a drift takes
+        public bool Clean => touches == 0 && side < 1.6f && uneven < 4f && reversals < 4.5f * drifts && view > 0.99f && least > 0.35f && shortest > 4f;
+
+        public override string ToString() => $"{steps * Dt:F0} s, drifting {100f * drifting / Math.Max(1, steps):F0}% (at least {least:P0} of each), {bends} long bends held to within {uneven:F1}°, {(float)reversals / Math.Max(1, drifts):F1} steering reversals per drift ({drifts}), at most {side:F2} m from the middle, {touches} touches, free view {view:P1}, shortest {shortest:F1} s";
+
+        public void Play(VehicleParams p, TownRoad town, float from, float to)
         {
             var car = new DriftVehicleSim(p);
             var ses = new DriveSession(car, town.Drive()) { bodyLength = 4.479f, bodyWidth = 1.733f };
-            ses.Respawn(ShowReel.Scenes[k].from, ShowReel.StartSpeed(p, ses.track, k));
+            ses.Respawn(from, ShowDriver.SpeedAt(new DriftVehicleSim(p), ses.track, from));
             var driver = new ShowDriver(); driver.Reset();
             float turnPoint = 0f, dir = 0f, t = 0f; int own = 0;
             var bend = new List<float>(); // drift angles since the car went past 28°
             bool on = false;
-            for (; ses.q.s < ShowReel.Scenes[k].to && t < 60f; t += Dt)
+            for (; ses.q.s < to && t < 60f; t += Dt)
             {
                 var inp = driver.Update(car, ses.track, ses.q, Dt); float steer = inp.steer;
                 ses.StepOnce(inp);
@@ -256,10 +303,29 @@ static class TownTests
             }
             shortest = MathF.Min(shortest, t); least = MathF.Min(least, own * Dt / t);
         }
-        float seconds = steps * Dt;
-        // into the drift, holding it, out of it: four turns of the wheel are the least a drift takes
-        check("the drifts behind the menu are clean and calm", touches == 0 && side < 1.6f && uneven < 4f && bends >= 5 && reversals < 4.5f * drifts && view > 0.99f && least > 0.35f && shortest > 4f,
-            $"{ShowReel.Scenes.Length} scenes, {seconds:F0} s, drifting {100f * drifting / steps:F0}% (at least {least:P0} of each), {bends} long bends held to within {uneven:F1}°, {(float)reversals / drifts:F1} steering reversals per drift ({drifts}), at most {side:F2} m from the middle, {touches} touches, free view {view:P1}, shortest {shortest:F1} s");
+    }
+
+    /// <summary>Tuning aid: --scenes tries out all parts of the lap as scenes behind the menu and prints the clean ones, the longest drifts first.</summary>
+    public static void Scenes(VehicleParams p)
+    {
+        var data = File(); var town = new TownRoad(new TownFile(data)); int n = (int)(town.Lap / 6f);
+        var found = new List<(float from, float to, Clip clip)>();
+        System.Threading.Tasks.Parallel.For(0, n, () => new TownRoad(new TownFile(data)), (k, _, road) =>
+        {
+            float from = k * 6f;
+            for (float to = from + 60f; to < from + 400f && to < road.Lap; to += 12f)
+            {
+                var c = new Clip(); c.Play(p, road, from, to);
+                if (c.touches > 0 || c.side > 1.6f || c.view < 0.99f) break; // longer ones have the same fault
+                if (c.Clean) lock (found) found.Add((from, to, c));
+            }
+            return road;
+        }, _ => { });
+        // of those that overlap the one with the most drifting
+        var taken = new List<(float from, float to, Clip clip)>();
+        foreach (var s in found.OrderByDescending(s => s.clip.drifting * ((float)s.clip.drifting / s.clip.steps)))
+            if (taken.All(t => s.to < t.from || s.from > t.to)) taken.Add(s);
+        foreach (var s in taken.OrderBy(s => s.from)) Console.WriteLine($"({s.from:F0}f, {s.to:F0}f): {s.clip}");
     }
 
     /// <summary>

@@ -1,7 +1,10 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using Slipline.Core;
+using Unity.Collections;
 using UnityEngine;
+using UnityEngine.Networking;
 using UnityEngine.Rendering;
 
 namespace Slipline
@@ -10,7 +13,8 @@ namespace Slipline
     /// The town around the road: ground, houses, gardens and trees from the file made by tools/build-town. It is built once,
     /// while the game loads, and stays for all runs. How it is drawn: <see cref="RoadWorld"/>. Everything that is drawn in the
     /// same way lies in one to four large meshes, whose triangles are listed chapter by chapter, so that a frame needs about
-    /// fifteen draw calls for the whole town.
+    /// fifteen draw calls for the whole town. Many houses wear the pictures that street photos show of them. Those are large, so
+    /// they are fetched while one can play already (<see cref="Sharpen"/>); until then, small copies of them are seen.
     /// </summary>
     [DefaultExecutionOrder(1000)] // after the camera has moved
     public sealed class TownWorld : RoadWorld
@@ -35,8 +39,18 @@ namespace Slipline
             public Bounds[] boxes;     // per chapter: ahead, all
         }
 
+        /// <summary>Walls whose pictures are on the same page.</summary>
+        class Front
+        {
+            public int page;
+            public Batch walls;
+            public Material how;
+            public bool sharp; // the picture is there in full
+        }
+
         TownFile file;
         readonly List<Batch> batches = new List<Batch>();
+        readonly List<Front> fronts = new List<Front>();
         Batch gates, horizon;
         bool[] closed;
 
@@ -92,6 +106,17 @@ namespace Slipline
                     first[n] = corners; corners += parts[n++].corners;
                 }
                 if (n > 0) batches.Add(Build(parts, first, n, corners, lists, how));
+            }
+            foreach (var b in file.blocks)
+            {
+                if (b.kind != TownBlock.Fronts) continue;
+                file.Unpack(b, parts[0]); first[0] = 0;
+                int page = parts[0].kind[0];
+                var look = Look("TownFront", null, light, TownBlock.Fronts);
+                var walls = Build(parts, first, 1, parts[0].corners, lists, look);
+                look.SetTexture("_BaseMap", Page(file.pageSide, file.pageCopies, to => file.SmallPage(page).CopyTo(to.AsSpan())));
+                batches.Add(walls);
+                fronts.Add(new Front { page = page, walls = walls, how = look });
             }
             for (int g = 0; g + 1 < file.woodsTree.Length; g += Blocks)
             {
@@ -216,6 +241,7 @@ namespace Slipline
 
         void BuildGates(TownMesh m, Material how)
         {
+            if (file.gates.Length == 0) return; // no street is used twice
             foreach (var b in file.blocks) if (b.kind == TownBlock.Barriers) file.Unpack(b, m);
             gates = Plain(m, how, file.gates.Length, i => (file.gates[i].first, file.gates[i].count));
         }
@@ -225,6 +251,68 @@ namespace Slipline
         {
             foreach (var b in file.blocks) if (b.kind == TownBlock.Horizon) file.Unpack(b, m);
             horizon = Plain(m, new Material(Resources.Load<Shader>(Folder + "Horizon")) { name = "Horizon" }, 1, i => (0, m.indices));
+        }
+
+        // ------------------------------------------------------------------------------------
+        // The photographs of the house fronts
+
+        /// <summary>Pages of photographs that are there in full, and how many there are (for tests).</summary>
+        public (int there, int all) Pages { get { int n = 0; foreach (var f in fronts) if (f.sharp) n++; return (n, fronts.Count); } }
+
+        /// <summary>A page of pictures with its ever smaller copies, as phones read it. Where the graphics card doesn't know that form, Unity unpacks it.</summary>
+        static Texture2D Page(int side, int copies, Action<NativeArray<byte>> fill)
+        {
+            var o = new Texture2D(side, side, TextureFormat.ASTC_6x6, copies, false) { name = "Fronts", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
+            fill(o.GetRawTextureData<byte>());
+            o.Apply(false, true);
+            return o;
+        }
+
+        /// <summary>
+        /// Fetches the pictures in full, page after page: first the one that is needed next along the lap. Runs on an object that is
+        /// active, unlike this one while another map is on the screen; then it waits.
+        /// </summary>
+        public IEnumerator Sharpen()
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            // cards that don't know the form get the pages half as fine, or they would need six times the memory
+            int skip = SystemInfo.SupportsTextureFormat(TextureFormat.ASTC_6x6) ? 0 : 1, failed = 0;
+            for (var f = Next(); f != null; f = Next())
+            {
+                while (!isActiveAndEnabled) yield return null;
+                f = Next();
+                var page = file.pages[f.page];
+                string url = Application.streamingAssetsPath + "/" + TownFile.PageFile(f.page);
+                // the number behind the address makes sure that no browser takes an older file for the right one
+                url = url.Contains("://") ? url + "?v=" + page.stamp.ToString("x8") : "file://" + url;
+                using (var get = UnityWebRequest.Get(url))
+                {
+                    yield return get.SendWebRequest();
+                    if (get.result == UnityWebRequest.Result.Success && get.downloadHandler.nativeData.Length == page.bytes)
+                    {
+                        int side = file.pageSide << TownFile.Halved, copies = file.pageCopies + TownFile.Halved, start = TownFile.PageBytes(side, skip);
+                        var before = f.how.GetTexture("_BaseMap");
+                        var there = get.downloadHandler;
+                        f.how.SetTexture("_BaseMap", Page(side >> skip, copies - skip, to => { if (skip == 0) there.nativeData.CopyTo(to); else there.data.AsSpan(start).CopyTo(to.AsSpan()); }));
+                        Destroy(before);
+                        f.sharp = true;
+                        failed = 0;
+                    }
+                    else Debug.LogWarning($"Slipline: page {f.page} of the house fronts could not be fetched ({get.error ?? "wrong size"}).");
+                }
+                if (f.sharp) yield return null;
+                else yield return new WaitForSecondsRealtime(Mathf.Min(60f, 2f * ++failed)); // no connection, perhaps: later again
+            }
+            Debug.Log($"Slipline: {fronts.Count} pages of house fronts there after {clock.ElapsedMilliseconds} ms");
+        }
+
+        /// <summary>The page to be fetched next: seen from the chapter where the car is, or from the next ones along the lap.</summary>
+        Front Next()
+        {
+            int here = file.ChapterAt(at);
+            for (int d = 0; d < file.chapters; d++)
+                foreach (var f in fronts) if (!f.sharp && f.walls.all[(here + d) % file.chapters] > 0) return f;
+            return null;
         }
 
         // ------------------------------------------------------------------------------------

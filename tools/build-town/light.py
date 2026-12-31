@@ -370,6 +370,13 @@ def average_colours(town, folder):
             out[k] = (_linear(v[..., :3]) * (1 - wall + wall * tint[:, None]) * w).sum(1) / w.sum(1)
         else:
             out[k] = _linear(t[..., :3]).reshape(-1, 3).mean(0) * tint
+    fronts = s.material == MATERIALS.index("front")
+    page = s.colour[s.tri[:, 0], 0]
+    for p in np.unique(page[fronts]):
+        k = np.flatnonzero(fronts & (page == p))
+        t = np.asarray(Image.open(os.path.join(folder, "front%d.png" % p)).convert("RGB"), float) / 255
+        uv = np.einsum("qc,nck->nqk", bary, s.uv[s.tri[k]] / uv_steps("front"))
+        out[k] = _linear(t[np.clip(((1 - uv[..., 1]) * len(t)).astype(int), 0, len(t) - 1), np.clip((uv[..., 0] * len(t)).astype(int), 0, len(t) - 1)]).mean(1)
     return np.clip(out, 0, 0.9)
 
 

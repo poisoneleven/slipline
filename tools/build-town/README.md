@@ -28,8 +28,9 @@ it the finished map in the game still works; only rebuilding needs it.
 | `fetch.py` | downloads the free map (Overture Maps, made from OpenStreetMap and others) |
 | `fetch_official.py` | downloads the state survey's houses, heights and aerial photos (see "Survey data") |
 | `streets.py`, `space.py`, `regions.py` | the smooth lap, wide enough for drifting; moves houses aside where that needs room |
-| `terrain.py`, `heights_official.py`, `ground.py` | heights, smooth along and across the streets; kerbs |
+| `terrain.py`, `heights_official.py`, `ground.py` | heights, smooth along and across the streets; kerbs; streets on bridges go on from one end to the other |
 | `solids_free.py`, `solids_official.py`, `houses.py` | shapes of the houses, their roofs, windows, doors and chimneys |
+| `fronts.py` | puts the photographed house fronts onto pages: `StreamingAssets/town/front0.bytes` … (see "Photographed fronts") |
 | `photo_official.py`, `trees_official.py` | colours of the roofs, from the aerial photos; where the trees stand, from the surface model |
 | `layout.py`, `yards.py`, `trees.py` | gardens, driveways, fields, hedges, fences, walls, trees |
 | `street.py`, `props.py` | markings, signs, lamps, bus stops, parked cars, barriers across the side streets |
@@ -60,16 +61,24 @@ done here instead of on the phone:
   triangles in each of them, so the town takes about fifteen draw calls. The four surface textures are layers of one stack.
 - **Far trees are pictures (level of detail, billboard impostors).** From ten times its height on, but no closer than 40 m, a
   tree is two triangles that show it from the side from which it is seen.
+- **Photographed fronts come later.** `town.bytes` holds a small copy of every page, so the game can start with it. The pages
+  themselves (2.5 MB each, compressed for the graphics chip) are fetched one after the other while the game already runs.
 - **The light is ready (light baking).** Nothing in the town moves, so its shadows and the light that surfaces throw onto each
   other are worked out once. Only the car casts a live shadow. After a change of the sun or the sky in `SceneLook.cs`, the town
   has to be built again.
 
 **What is real and what is not:** with the survey data, the walls, heights and roof shapes of all houses, the colours of their
 roofs, the ground, and place and height of every tree above 2.6 m are real. So are streets, waters, railways, bus stops and
-crossings. Windows, doors, chimneys, the colours of the walls, hedges, fences, bushes and parked cars are made up to suit each
-kind of house, because no open data knows them. The lap is 8.2 m wide, up to 10.2 m in corners, which is more than most of the
+crossings. Where street photos show a house, its front is real too. The other windows and doors, chimneys, most colours of the
+walls, hedges, fences, bushes and parked cars are made up to suit each kind of house, because no open data knows them. The lap is 8.2 m wide, up to 10.2 m in corners, which is more than most of the
 real streets have: the houses and trees beside it are moved aside for that, few are left out, and all side streets are closed.
 Without survey data, the free map gives only the outlines of the houses and some of the trees; the rest is made up as well.
+
+Bridges stand on banks of earth, because the ground of the game has only one height at every place; what goes under them ends
+there.
+
+**Heights of the houses.** On a slope the survey's lowest point of a house can lie metres below the street. A house therefore
+stands as high above the ground beside its street as in the survey, and its walls go down as far as the ground does.
 
 **Barriers** across closed streets have a material of their own (`barrier`, painted with the atlas): the game lets them
 dissolve where they stand between the camera and the car. Everything else beside the road is kept out of the camera's way by
@@ -87,7 +96,23 @@ dissolve where they stand between the camera and the car. Everything else beside
 
 No picture itself ends up in the game.
 
+## Photographed fronts
+
+Walls along the lap can wear street photos of themselves. `fronts.py` takes them from `work/fronts/`, which
+`tools/build-fronts` fills from Mapillary's public photos; without that folder all fronts are made up. After a change of the
+pictures alone, `fronts.py` and `chapters.py` are enough, as long as the same walls have one.
+
+- `fronts.json` lists the walls (what is in it stands in `fronts.py`), with one picture for each, seen straight on.
+- Each picture is made only as fine as it is ever seen from behind the car: walls along the road appear at a slant, so they need
+  far fewer texels along the road than upwards. 238 walls fit on 7 pages.
+- The other walls of a photographed house get the colour of its plaster.
+- The game tells by a check sum whether a page belongs to this `town.bytes`. If one is missing, its small copy stays.
+
 **Licences:** the map data is under the ODbL: © OpenStreetMap contributors, Overture Maps Foundation. The survey data used here
 is under dl-de/zero-2-0, which allows everything and asks for no credit; other states ask for one. The heights further away are the
 Terrain Tiles on AWS (Mapzen), produced using Copernicus data and information funded by the European Union (EU-DEM layers). `town.bytes` is a database
-made from them, so it is under the ODbL as well. The credit in `notes` has to stay visible in the game.
+made from them, so it is under the ODbL as well. The street photos
+on the house fronts are by robffm, tmka and miguel_andrade on Mapillary, under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): straightened, put together, cleaned of cars, plants and
+writing. The pages made from them, `StreamingAssets/town/front*.bytes`, and their small copies in `town.bytes` are under the same
+licence. The credits in `notes` have to stay visible in the game.

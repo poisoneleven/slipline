@@ -20,7 +20,9 @@ done
 "$PYTHON" textures.py work/tex & textures=$!
 "$PYTHON" atlas.py work/tex/atlas.png & atlas=$!
 wait $textures; wait $atlas
-"$PYTHON" build.py --fresh
+"$PYTHON" base.py                                          # the lap, the streets, the ground, which houses there are
+if [ -s work/fronts/fronts.json ]; then "$PYTHON" fronts.py; fi # street photos of house fronts, if there are any
+"$PYTHON" build.py
 "$PYTHON" sight.py work/town.bytes work/sight.npz 1       # what can be seen from the lap …
 "$PYTHON" sight.py work/town.bytes work/sight.npz 2       # … and once more from other places
 "$PYTHON" light.py work/town.bytes work/sight.npz work/tex work/light.npz

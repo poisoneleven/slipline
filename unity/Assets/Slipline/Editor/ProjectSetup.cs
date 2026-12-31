@@ -175,9 +175,16 @@ namespace Slipline.EditorTools
             GameTextures.Check(dir + "water.png");
             GameTextures.Check(dir + "leaf.png");
             GameTextures.Check(dir + "trees.png");
-            CheckShaders("Town/Town", "Town/TownGround", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Grass", "Town/Horizon", "Town/Air", "Look/Picture", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car", "Car/CarDrive");
+            CheckShaders("Town/Town", "Town/TownGround", "Town/TownFront", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Grass", "Town/Horizon", "Town/Air", "Look/Picture", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car", "Car/CarDrive");
+            for (int i = 0; i < town.pages.Length; i++)
+            {
+                string page = "Assets/StreamingAssets/" + Slipline.Core.TownFile.PageFile(i);
+                var bytes = File.Exists(page) ? File.ReadAllBytes(page) : new byte[0];
+                if (bytes.Length != town.pages[i].bytes || Slipline.Core.TownFile.Stamp(bytes) != town.pages[i].stamp)
+                    throw new System.InvalidOperationException($"Slipline: {page} does not belong to the town's file: run tools/build-town/fronts.py and chapters.py.");
+            }
             var air = new Slipline.Core.AirFile(AssetDatabase.LoadAssetAtPath<TextAsset>(dir + "air.bytes").bytes);
-            Debug.Log($"Slipline: town of {town.trees.Length} trees in {town.blocks.Length} blocks, lap of {town.length} m in {town.chapters} chapters, {air.kept} tiles of air.");
+            Debug.Log($"Slipline: town of {town.trees.Length} trees in {town.blocks.Length} blocks, lap of {town.length} m in {town.chapters} chapters, {town.pages.Length} pages of house fronts, {air.kept} tiles of air.");
             town.Close();
         }
 

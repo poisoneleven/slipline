@@ -19,6 +19,7 @@ from common import WORK, local, lonlat, smoothstep
 
 STEP = 2.0  # raster spacing (m)
 KERB_H = 0.12  # pavements lie this much above the asphalt (m)
+DECK = 9.0  # half the width of a bridge with its pavements (m)
 TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
 
 
@@ -72,12 +73,26 @@ class Terrain:
         gap = gap * (1 - t) + gaussian_filter(gap, 60 / STEP) * t
         return np.where(known, h, free + gap), known.mean()
 
-    def flatten_streets(self, street_area, bridges=None, beside=1.0, blend=11.0):
-        """street_area: asphalt and pavements. Their height is the terrain's, averaged over street points only."""
-        on = self.mask(street_area)
-        use = on & ~self.mask(bridges.buffer(9)) if bridges is not None and not bridges.is_empty else on
+    def flatten_streets(self, street_area, bridges=(), others=(), beside=1.0, blend=11.0):
+        """street_area: asphalt and pavements. Their height is the terrain's, averaged over street points only.
+        bridges: the lines of streets on bridges, where the terrain's height is that of what lies below; the street goes on
+        from one end to the other there, on a bank, for this ground has only one height everywhere. others: footbridges."""
+        on = use = self.mask(street_area)
+        raw = self.raw.copy()
+        for line in [*bridges, *others]:
+            use = use & ~self.mask(line.buffer(13))
+        for line in bridges:
+            c = np.asarray(line.coords)
+            i, j = np.nonzero(self.mask(line.buffer(DECK, cap_style="flat")))
+            along = shapely.line_locate_point(line, shapely.points(self.gx[i, j], self.gy[i, j]), normalized=True)
+            ends = []
+            for p, q in ((c[0], c[1]), (c[-1], c[-2])):  # just before it and just behind it
+                out = p + (p - q) / np.linalg.norm(p - q) * np.arange(3, 9)[:, None]
+                ends.append(float(np.median(self._sample(self.raw, *out.T))))
+            raw[i, j] = ends[0] + (ends[1] - ends[0]) * along
+            use[i, j] = on[i, j]
         w = gaussian_filter(use.astype(float), 11 / STEP)
-        s = gaussian_filter(np.where(use, self.raw, 0), 11 / STEP) / np.maximum(w, 1e-9)
+        s = gaussian_filter(np.where(use, raw, 0), 11 / STEP) / np.maximum(w, 1e-9)
         wide = gaussian_filter(self.raw, 11 / STEP)
         s = np.where(w > 1e-4, s, wide)
         d = distance_transform_edt(~on) * STEP
@@ -99,3 +114,7 @@ class Terrain:
 
     def ground(self, x, y):
         return self._sample(self.surface, x, y)
+
+    def from_street(self, x, y):
+        """The distance to the nearest asphalt or pavement (m)."""
+        return self._sample(self.away, x, y)

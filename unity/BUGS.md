@@ -206,20 +206,32 @@ Updated with every milestone. Newest first within each section.
   WebAssembly.promising/Suspending before the runtime loads, so Unity uses its own fallback. Checked in
   Chrome on the live build: 12 errors without, 0 with, taps work.
 
-## The town map (26 Dec 2026)
+## The town map (26 Dec 2026, shorter lap with real house fronts since 31 Dec 2026)
 
-- A closed lap of 6.1 km through a real town, rebuilt from open map data and official survey data by `tools/build-town` (read its
-  README for what is real and what is made up): 6,700 houses with their measured walls, heights and roofs, the colours of the roofs,
-  the ground, and 6,800 trees where they really stand. Windows, doors and the colours of the walls are made up. It replaced the four generated levels at the owner's request; their code is in the history up to
-  `ff5e317`.
-- Records start afresh with this map; those of the earlier ones stay in the save file, unseen.
+- A closed lap of 4.7 km through a real town, rebuilt from open map data and official survey data by `tools/build-town` (read its
+  README for what is real and what is made up): 7,700 houses with their measured walls, heights and roofs, the colours of the roofs,
+  the ground, and 8,700 trees where they really stand. It replaced the four generated levels at the owner's request; their code is
+  in the history up to `ff5e317`.
+- **Real house fronts (asked for by the owner, 30 Dec 2026).** 238 walls along the lap wear street photos of themselves, put
+  together from 640 public photos (Mapillary, CC BY-SA 4.0, credited in Settings). The lap was shortened from 6.1 km to where
+  such photos exist, and one street without photos was kept at the owner's wish. **Known:** what cars, hedges or other houses
+  hide on the photos is filled in with the colour of the wall; houses without photos have made-up windows and doors; the light
+  on the photos is that of the day they were taken, evened out; writing, faces and number plates are unreadable on purpose.
+- The photographed fronts are 17.5 MB in seven files, which are fetched after the start. Until then the walls show small copies
+  that are part of the map.
+- Houses on slopes used to stand up to 3 m too high: the survey's lowest point of a house was put on the ground. Now they stand
+  as high above the ground beside their street as in reality.
+- The lap crosses a railway on a bridge. It is a bank of earth, because the ground has only one height at every place.
+- Records start afresh with every new lap; those of the earlier ones stay in the save file, unseen.
 - **Walls stop the car.** Every metre of the lap knows the distance to the first wall, hedge, post or house on both sides
   (`roomL/R`, at most 6 m). Brushing along one costs speed and the current drift; hitting one hard (`DriveSession.CrashSpeed`) is a crash: the end of
   the run.
-- Stretches used twice by the lap look different each time: 21 barriers open and close behind the player's back (`TownWorld.LookFrom`).
+- The lap takes no street twice. Before 31 Dec 2026 it did, and barriers opened and closed behind the player's back
+  (`TownWorld.LookFrom`, still there for laps that need it).
 - The camera swings out less where a house or tree is in the way (`CameraArm`). It never goes into a house in the tests. Barriers and
   leaves dissolve where they stand between the camera and the car.
-- The town is one file (18 MB): 65 meshes that lie in memory ready to draw since 28 Dec 2026 (see "Speed" below).
+- Apart from the photographs the town is one file (16.5 MB): 46 meshes that lie in memory ready to draw since 28 Dec 2026 (see
+  "Speed" below).
 - `CoreTests` drives six whole laps, two of them with a driver who reacts in 0.18 s.
 - Trees beside the lap keep their crowns out of the camera's way (`yards.real_trees`): with the smallest change that is enough they
   step back, are slimmer, or stand above or below the camera. Without that it was turned aside for 31 % of a wild lap, now 23 %
@@ -299,7 +311,7 @@ object pooling. Measured at fifteen places of the lap:
 | Draw calls a frame | 143–264 | 28–36 |
 | Triangles a frame | 470,000–1,109,000 | 114,000–169,000 |
 
-- **Frustum and occlusion culling:** the lap is cut into 96 chapters of 64 m. For each the file knows what can be seen from there
+- **Frustum and occlusion culling:** the lap is cut into chapters of 64 m. For each the file knows what can be seen from there
   (`tools/build-town/sight.py`); the rest isn't drawn. A check with 2,880 cameras of its own (`sight_check.py`) misses 0.0015 % of
   the pixels, 0.07 % in the worst picture.
 - **Batching:** everything that stands still and shares a material is one draw call. Asphalt, paving, grass and roofs share one

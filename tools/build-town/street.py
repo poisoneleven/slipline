@@ -584,16 +584,16 @@ class Street:
         for g, _ in self.town["rails"]:
             c = np.asarray(shapely.segmentize(g, 4.0).coords)
             for off in (-0.7175, 0.7175):
-                r = sg.LineString(c).parallel_offset(abs(off), "left" if off > 0 else "right")
-                q = np.asarray(shapely.segmentize(r, 4.0).coords)[:, :2]
-                q = q[shapely.distance(self.line, shapely.points(q)) < 330]
-                if len(q) < 2:
-                    continue
-                on = shapely.contains_xy(self.street.buffer(0.5), q[:, 0], q[:, 1])
-                z = self.ground(q[:, 0], q[:, 1]) + np.where(on, -0.13, 0.10)
-                for a in range(0, len(q) - 1, 40):
-                    b = min(len(q), a + 41)
-                    self.bag.extrude("atlas", q[a:b], z[a:b], [(0.036, 0, 0, 0.5), (0.036, 0.14, 0, 0.8), (-0.036, 0.14, 0, 0.8), (-0.036, 0, 0, 0.5)], 3.0, (0.52, 0.46, 0.42), PLAIN, False)
+                for r in lines(sg.LineString(c).parallel_offset(abs(off), "left" if off > 0 else "right")):
+                    q = np.asarray(shapely.segmentize(r, 4.0).coords)[:, :2]
+                    q = q[shapely.distance(self.line, shapely.points(q)) < 330]
+                    if len(q) < 2:
+                        continue
+                    on = shapely.contains_xy(self.street.buffer(0.5), q[:, 0], q[:, 1])
+                    z = self.ground(q[:, 0], q[:, 1]) + np.where(on, -0.13, 0.10)
+                    for a in range(0, len(q) - 1, 40):
+                        b = min(len(q), a + 41)
+                        self.bag.extrude("atlas", q[a:b], z[a:b], [(0.036, 0, 0, 0.5), (0.036, 0.14, 0, 0.8), (-0.036, 0.14, 0, 0.8), (-0.036, 0, 0, 0.5)], 3.0, (0.52, 0.46, 0.42), PLAIN, False)
             line = sg.LineString(c)
             for part in lines(line.intersection(self.asphalt.intersection(self.line.buffer(60)))):  # panels and grooves in the road
                 self.paint(part.buffer(1.34, cap_style="flat").intersection(self.asphalt), (0.42, 0.42, 0.43), 0.009)

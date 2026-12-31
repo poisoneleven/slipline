@@ -4,7 +4,7 @@ using System.Text;
 namespace Slipline.Core
 {
     /// <summary>What a block of the town file holds, in the order in which the file numbers them.</summary>
-    public enum TownBlock { Profile, Light, Crowns, Shape, Horizon, Barriers, Woods, Ground, Houses, Hedges, Closed }
+    public enum TownBlock { Profile, Light, Crowns, Shape, Horizon, Barriers, Woods, Ground, Houses, Hedges, Closed, Fronts, Pages }
 
     /// <summary>
     /// Corners and triangles, unpacked. The arrays are used again for the next mesh, so they can be longer than their
@@ -19,7 +19,7 @@ namespace Slipline.Core
         /// <summary>Normal, ±127 = ±1.</summary>
         public sbyte[] nx, ny, nz;
         /// <summary>Ground: which of the four surfaces, plus four times how its texture lies (Town.hlsl). Trees: how much the
-        /// wind moves the corner.</summary>
+        /// wind moves the corner. Photographed fronts: the page their pictures are on.</summary>
         public sbyte[] kind;
         /// <summary>Texture coordinate, in steps (<see cref="TownFile.UvScale"/>).</summary>
         public ushort[] u, v;
@@ -165,7 +165,7 @@ namespace Slipline.Core
     /// </summary>
     public sealed class TownFile : LapFile
     {
-        public const int Version = 6;
+        public const int Version = 7;
         /// <summary>Trees are stored this tall (m); the seven detailed ones first, then the same seven in simple.</summary>
         public const float ShapeHeight = 64f;
         public const int Shapes = 14, Kinds = 7;
@@ -186,6 +186,13 @@ namespace Slipline.Core
         /// low, high: how much of the sun reaches its lower and upper half; sky: how much of the sky (square root).</summary>
         public struct Tree { public float x, y, z, height; public byte way, model, turns, r, g, b, low, high, sky; }
 
+        /// <summary>
+        /// A page of photographed house fronts. It is a file of its own, <see cref="PageFile"/>: ASTC, 6 x 6, with all its ever
+        /// smaller copies. The stamp (CRC-32) tells its versions apart.
+        /// </summary>
+        public struct Page { public uint stamp; public int bytes; }
+        public static string PageFile(int page) => "town/front" + page + ".bytes";
+
         /// <summary>A barrier across the street the lap does not take this time. Shown from metre <c>from</c> to <c>to</c>.</summary>
         public struct Gate { public float from, to; public int first, count; }
 
@@ -198,6 +205,25 @@ namespace Slipline.Core
         public readonly int chapter, chapters;
         public readonly Block[] blocks;
         public readonly Gate[] gates;
+        public readonly Page[] pages = new Page[0];
+        /// <summary>This file only has copies of the pages that were halved this often. Their side (texels), and how many ever
+        /// smaller ones each has, itself included.</summary>
+        public const int Halved = 3;
+        public readonly int pageSide, pageCopies;
+        /// <summary>CRC-32, as in ZIP files.</summary>
+        public static uint Stamp(byte[] file)
+        {
+            uint c = 0xFFFFFFFF;
+            foreach (byte b in file) { c ^= b; for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? c >> 1 ^ 0xEDB88320 : c >> 1; }
+            return ~c;
+        }
+        /// <summary>Bytes of a page with so many ever smaller copies.</summary>
+        public static int PageBytes(int side, int copies)
+        {
+            int n = 0;
+            for (int i = 0; i < copies; i++) { int blocks = (Math.Max(1, side >> i) + 5) / 6; n += blocks * blocks * 16; }
+            return n;
+        }
         public readonly string notes;
         /// <summary>Over how many metres a tree turns into its picture.</summary>
         public readonly float fade;
@@ -252,6 +278,12 @@ namespace Slipline.Core
                     for (int j = 0; j < across; j++) { byte v = 0; for (int i = 0; i < length; i++) { v += buffer[at++]; profile[i * across + j] = (sbyte)v; } }
                 }
                 else if (b.kind == TownBlock.Woods) { Open(b); trees = ReadTrees(); }
+                else if (b.kind == TownBlock.Pages)
+                {
+                    Open(b);
+                    pages = new Page[b.a]; pageSide = (int)b.b; pageCopies = (int)b.c;
+                    for (int i = 0; i < pages.Length; i++) pages[i] = new Page { stamp = BitConverter.ToUInt32(buffer, i * 8), bytes = BitConverter.ToInt32(buffer, i * 8 + 4) };
+                }
             }
             ReadShapes();
             // the trees in groups that a mesh can hold
@@ -285,6 +317,14 @@ namespace Slipline.Core
             int n = 0;
             for (int i = 0; i < levels; i++) n += (lightWidth >> i) * (lightHeight >> i) / 2;
             return n;
+        }
+
+        /// <summary>The small copy of a page of house fronts, with its own smaller ones (valid until the next block is unpacked).</summary>
+        public ReadOnlySpan<byte> SmallPage(int page)
+        {
+            foreach (var b in blocks) if (b.kind == TownBlock.Pages) Open(b);
+            int n = PageBytes(pageSide, pageCopies);
+            return new ReadOnlySpan<byte>(buffer, pages.Length * 8 + page * n, n);
         }
 
         /// <summary>The bytes of a block (valid until the next one is unpacked).</summary>

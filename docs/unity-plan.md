@@ -73,7 +73,8 @@ Rules the design follows:
   "Copy JSON" exports a tune from the phone.
 
 The table above is the original plan. Since then every row has been built; see the folders above. The road is no longer
-generated: the game's main map is a real town built by `tools/build-town`. The second is the
+generated: the game's main map is a real town built by `tools/build-town`, with house fronts from street photos
+(`tools/build-fronts`) that are fetched while the game already runs. The second is the
 Nordschleife, built by `tools/build-ring` and fetched when it is chosen. The third, "Test", is flat ground without a road.
 
 ## What was reused from the Three.js game

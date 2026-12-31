@@ -2,6 +2,7 @@
 
     look.py work/town.bytes work/tex work/light.npz out.png 1200 [2500 ...]     metres of the lap
 """
+import glob
 import sys
 
 import numpy as np
@@ -36,7 +37,8 @@ def picture(t, uv, wrap):
 class Look:
     def __init__(self, source, textures, light):
         self.town = T = Town(source)
-        self.tex = {m: np.asarray(Image.open("%s/%s.png" % (textures, "atlas" if m == "barrier" else m)).convert("RGBA"), np.float32) / 255 for m in MATERIALS}
+        self.tex = {m: np.asarray(Image.open("%s/%s.png" % (textures, "atlas" if m == "barrier" else m)).convert("RGBA"), np.float32) / 255 for m in MATERIALS if m != "front"}
+        self.pages = [np.asarray(Image.open(f).convert("RGB"), np.float32) / 255 for f in sorted(glob.glob(textures + "/front*.png"), key=lambda f: int(f.split("front")[-1][:-4]))]
         self.light = L = {k: v for k, v in np.load(light).items()}
         self.map = L["picture"][::-1, :, None].astype(np.float32) / 255
         self.R, self.ids, self.owner = rays.of_town(T, np.arange(len(T.trees)), self.tex["leaf"][..., 3] > 0.5)
@@ -104,6 +106,13 @@ class Look:
                 if not k.any():
                     continue
                 uv = at(S.uv[S.tri[t]] / uv_steps(name))[k]
+                if name == "front":  # the photographs; the page number is where the colour would be
+                    page = S.colour[S.tri[t[k]][:, 0], 0]
+                    x = np.zeros((len(uv), 3))
+                    for n in np.unique(page):
+                        x[page == n] = _linear(picture(self.pages[n], uv[page == n], False))
+                    albedo[k] = x
+                    continue
                 x = picture(self.tex[name], uv, name not in ("atlas", "leaf", "barrier"))
                 wall = np.clip((x[:, 3:] - 0.55) / 0.4, 0, 1) if name in ("atlas", "barrier") else 1
                 albedo[k] = _linear(x[:, :3]) * (1 - wall + wall * tint[k])

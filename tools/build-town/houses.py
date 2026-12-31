@@ -2,7 +2,8 @@
 
 Input is a list of Solid (walls and roof surfaces as 3D polygons), either from the official 3D building model
 (solids_official.py) or guessed from outlines (solids_free.py). Everything on the walls is made up to suit the kind of
-building: no source knows the real windows.
+building: no source knows the real windows. Where a street photo shows a wall, it gets that picture instead (fronts.py), and the
+other walls of the house get the colour of its plaster.
 """
 import math
 import random
@@ -15,6 +16,7 @@ from scipy.spatial import cKDTree
 from shapely import STRtree
 
 import atlas
+import fronts
 from mesh import triangulate
 
 WALLS = [((0.93, 0.92, 0.89), 34), ((0.92, 0.87, 0.76), 20), ((0.90, 0.80, 0.58), 9), ((0.83, 0.77, 0.66), 10), ((0.78, 0.78, 0.76), 9), ((0.88, 0.72, 0.60), 6),
@@ -42,6 +44,7 @@ class Solid:
     shops: list = field(default_factory=list)
     roof_colour: tuple = None  # of what slopes
     flat_colour: tuple = None  # of what is flat
+    name: str = ""  # by which photographs of its walls are found
 
 
 def pick(rng, table):
@@ -51,6 +54,12 @@ def pick(rng, table):
 def tint(rng, c, spread=0.05):
     k = 1 + rng.uniform(-spread, spread)
     return tuple(min(1.0, max(0.02, v * k + rng.uniform(-0.012, 0.012))) for v in c)
+
+
+def plaster(c):
+    """The tint that gives the atlas's plaster this colour (linear)."""
+    c = np.asarray(c, float) / (0.76, 0.745, 0.715)  # what the plaster in the atlas sends back
+    return tuple(np.clip(np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - 0.055), 0.03, 1.0))
 
 
 def newell(r):
@@ -71,6 +80,8 @@ class Builder:
         self.outlines = np.array([s.outline for s in solids], object)
         self.index = STRtree(self.outlines)
         self.doors = []  # (position, direction, door | garage | shop, width)
+        self.pictures, self.colours = fronts.load()
+        self.shown = 0  # how many walls got their picture
 
     def touching(self, i, p):
         """True if the point lies in or at another building."""
@@ -99,12 +110,14 @@ class Builder:
         timber = kind == "house" and old and rng.random() < 0.42
         if timber:
             wall = tint(rng, rng.choice([(0.95, 0.93, 0.87), (0.95, 0.93, 0.87), (0.92, 0.84, 0.62), (0.90, 0.78, 0.66)]))
-        plan = dict(kind=kind, old=old, timber=timber, fh=fh, floors=floors, plinth=plinth, wall=wall, rng=rng, near=near, z0=s.ground, eaves=s.eaves,
+        if s.name in self.colours:
+            wall, timber = plaster(self.colours[s.name]), False
+        plan = dict(name=s.name, kind=kind, old=old, timber=timber, fh=fh, floors=floors, plinth=plinth, wall=wall, rng=rng, near=near, z0=s.ground, eaves=s.eaves,
                     windows=rng.choice(OLDSETS) if old else rng.choice(MODERN), beams=rng.randrange(4), office=rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11]), shops=list(s.shops), plain=rng.random(),
                     hall=rng.choice([0, 1, 2]), balcony=rng.randrange(5), base=tint(rng, rng.choice([(0.42, 0.41, 0.40), (0.52, 0.49, 0.45), (0.36, 0.34, 0.33), (0.62, 0.58, 0.52)])))
         plan["front"] = self.front(s, c)
         for k, ring in enumerate(s.walls):
-            self.wall(i, ring, plan, k == plan["front"])
+            self.wall(i, ring, plan, k == plan["front"], self.pictures.get((s.name, k)))
         self.roof(i, s, plan, area)
 
     def front(self, s, c):
@@ -124,7 +137,7 @@ class Builder:
                 best, at = v, k
         return at
 
-    def wall(self, i, ring, plan, front):
+    def wall(self, i, ring, plan, front, picture=None):
         n = newell(ring)
         if abs(n[2]) > 0.5:
             return
@@ -148,7 +161,7 @@ class Builder:
         shapely.prepare(poly)
         full = poly.area > (hi - lo) * L * 0.999
 
-        def put(a, b, za, zb, cell, col, sa=1.0, sb=1.0):
+        def put(a, b, za, zb, cell, col, sa=1.0, sb=1.0, mat="atlas"):
             """Fill u a..b, z za..zb of the wall with a cell."""
             za_, zb_ = max(za, lo), min(zb, hi)
             if zb_ - za_ < 0.01:
@@ -163,7 +176,7 @@ class Builder:
                 pts = [(a, za_), (b, za_), (b, zb_), (a, zb_)]
                 got = [corner(*p) for p in pts]
                 P = [base + u * p[0] + (0, 0, p[1]) for p in pts]
-                self.bag.quads("atlas", *[[p] for p in P], [[g[0] for g in got]], col, [[g[1] for g in got]], n)
+                self.bag.quads(mat, *[[p] for p in P], [[g[0] for g in got]], col, [[g[1] for g in got]], n)
                 return
             piece = poly.intersection(sg.box(a, za_, b, zb_))
             tri = triangulate(piece)
@@ -172,7 +185,7 @@ class Builder:
             q = tri.reshape(-1, 2)
             got = [corner(*p) for p in q]
             P = base + u[None] * q[:, :1] + np.c_[np.zeros((len(q), 2)), q[:, 1]]
-            self.bag.add("atlas", P.reshape(-1, 3, 3), np.array([g[0] for g in got]).reshape(-1, 3, 2), col, np.array([g[1] for g in got]).reshape(-1, 3), np.broadcast_to(n, (len(tri), 3)))
+            self.bag.add(mat, P.reshape(-1, 3, 3), np.array([g[0] for g in got]).reshape(-1, 3, 2), col, np.array([g[1] for g in got]).reshape(-1, 3), np.broadcast_to(n, (len(tri), 3)))
 
         def inside(a, b, za, zb):
             return zb <= hi + 0.02 and za >= lo - 0.02 and (full or poly.contains(sg.box(a + 0.02, za + 0.02, b - 0.02, zb - 0.02)))
@@ -184,6 +197,12 @@ class Builder:
             bays = max(1, round(L / 6.0)) if hidden else 1
         w = L / bays
         zp = z0 + plan["plinth"]
+        if picture is not None and not hidden:
+            self.photo(put, L, lo, hi, bays, plan["fh"], picture)
+            self.shown += 1
+            if front:
+                self.doors.append(((base + u * (rng.randrange(bays) + 0.5) * w)[:2], n[:2] / np.linalg.norm(n[:2]), "garage" if kind == "garage" else "door", w))
+            return
         foot = 0.62 if plan["near"] else 0.8
         if lo < zp:  # plinth, down into the ground
             put(0, L, lo, zp, atlas.uv("attic", 7) if kind != "church" else atlas.uv("attic", 9), plan["base"] if kind != "church" else (0.8, 0.74, 0.66), 0.5, 0.85)
@@ -210,6 +229,18 @@ class Builder:
                     if what:
                         self.doors.append(((base + u * (a0 + a1) / 2)[:2], n[:2] / np.linalg.norm(n[:2]), what, a1 - a0))
             z, level = top, level + 1
+
+    @staticmethod
+    def photo(put, L, lo, hi, bays, storey, picture):
+        """The wall as a photograph shows it. It is cut up like any other wall, because the light from around is worked out for
+        the corners. What is below the ground repeats the lowest row of the picture. Its page goes where the colour would be."""
+        page, u0, v0, u1, v1, height = (float(v) for v in picture)
+        bottom = hi - height
+        levels = [bottom + height * k / max(1, round(height / storey)) for k in range(max(1, round(height / storey)) + 1)]
+        up = lambda z: v0 + (v1 - v0) * max(0.0, (z - bottom) / height)
+        for za, zb in ([(lo, bottom)] if lo < bottom - 0.01 else []) + list(zip(levels, levels[1:])):
+            for b in range(bays):
+                put(b * L / bays, (b + 1) * L / bays, za, zb, (u0 + (u1 - u0) * b / bays, up(za), u0 + (u1 - u0) * (b + 1) / bays, up(zb)), (page / 255, 1, 1), mat="front")
 
     def bay(self, plan, level, gable, b, bays, front, door, wall, blank):
         rng, kind = plan["rng"], plan["kind"]

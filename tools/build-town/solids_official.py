@@ -85,7 +85,10 @@ def read(wanted=lambda shape: True):
                     continue
                 if not d["use"]:  # parts have the use of their building
                     d["use"] = next(((u.text or "").strip().rsplit("_", 1)[-1] for u in e.iter() if tag(u) == "function"), "")
-                out.append((sg.Polygon(shape.exterior), d))
+                shape = sg.Polygon(shape.exterior)
+                d["id"] = "%.2f %.2f" % shape.centroid.coords[0]  # by which photographed walls are found (fronts.py)
+                d["rings"] = d["walls"]
+                out.append((shape, d))
             e.clear()
     return out
 
@@ -104,6 +107,22 @@ def kind(d, area, height):
     return "garage" if area < 52 and height < 3.7 else ""
 
 
+def lifted(d, terrain, base, on):
+    """How far up a building goes from its height above the sea into the game. on: the ground at its corners in the game.
+
+    The survey's lowest point of a house on a slope can lie metres below the street, so it is no use to put that on the ground.
+    What counts is the height above the ground beside the street, there in the survey as here in the game, where the street is
+    smoother and the house may have stepped back from it."""
+    lowest = float(on.min()) - base
+    if not d["walls"]:
+        return lowest
+    here, there = np.concatenate(d["walls"])[:, :2], np.concatenate(d["rings"])[:, :2]
+    from_street = terrain.from_street(here[:, 0], here[:, 1])
+    q = from_street < from_street.min() + 3
+    up = float((terrain.ground(*here[q].T) - terrain.natural(*there[q].T)).mean()) - terrain.level
+    return min(max(up, lowest - 3.5), lowest + 0.3)
+
+
 def solids(buildings, terrain):
     """buildings: (outline, data of read() or move())."""
     out = []
@@ -112,13 +131,13 @@ def solids(buildings, terrain):
         base = min(float(r[:, 2].min()) for r in d["ground"] or d["walls"] or d["roofs"])
         c = np.asarray(g.exterior.coords)[:-1]
         z = terrain.ground(c[:, 0], c[:, 1])
-        up = float(z.min()) - base  # on the game's ground, which is smoother beside streets than the real one
+        up = lifted(d, terrain, base, z)
         walls = []
         # an open side towards the air becomes a wall, or one could look into a shell; between two parts nobody sees it
         shut = [r for r in d["open"] if not set(near.query(sg.Point(*(r[:, :2].min(0) + r[:, :2].max(0)) / 2), predicate="dwithin", distance=0.15)) - {i}]
         for r in d["walls"] + shut:
             r = r + (0, 0, up)
-            r[r[:, 2] < base + up + 0.05, 2] -= 0.7  # into the ground
+            r[r[:, 2] < base + up + 0.05, 2] -= max(0.0, base + up - float(z.min())) + 0.7  # into the ground
             walls.append(r)
         roofs = [r + (0, 0, up) for r in d["roofs"]]
         areas = np.array([sg.Polygon(r[:, :2]).area for r in roofs])
@@ -127,5 +146,5 @@ def solids(buildings, terrain):
         eaves = float(low[order][np.searchsorted(np.cumsum(areas[order]), areas.sum() / 2)])  # of the main roof, not of a porch
         ground = float(np.median(z))
         k = kind(d, g.area, eaves - ground)
-        out.append(Solid(g, walls, roofs, ground, eaves, k, 0 if k in ("hall", "church") else d["floors"], roof_colour=d.get("roof_colour"), flat_colour=d.get("flat_colour")))
+        out.append(Solid(g, walls, roofs, ground, eaves, k, 0 if k in ("hall", "church") else d["floors"], roof_colour=d.get("roof_colour"), flat_colour=d.get("flat_colour"), name=d.get("id", "")))
     return out

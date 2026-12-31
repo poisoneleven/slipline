@@ -47,6 +47,8 @@ page.on("pageerror", (e) => { if (!harmless.test(String(e))) errors.push(String(
 page.on("console", (m) => { const t = m.text(); if (m.type() === "error" && !harmless.test(t)) errors.push(t.slice(0, 400)); else if (/exception|slipline:|shader error/i.test(t)) notes.add(t.slice(0, 300)); });
 let ring = false; // the game says when the Nordschleife is there
 page.on("console", (m) => { if (/slipline: ring ready/i.test(m.text())) ring = true; });
+let fronts = 0; // the photographs of the town's houses come as files of their own, while one can play already
+page.on("console", (m) => { const t = /(\d+) pages of house fronts there/.exec(m.text()); if (t) fronts = +t[1]; });
 let song = false; // the menu's song comes as a file of its own, after the start
 page.on("response", (r) => { if (r.url().endsWith("/menu-theme.mp3")) song = r.ok(); if (r.status() >= 400) errors.push(`${r.status()} for ${new URL(r.url()).pathname}`); });
 await page.addInitScript(() => { // what the game asks the graphics card to draw, frame by frame
@@ -116,6 +118,8 @@ const playRing = async (frames, name) => {
   const t = Date.now(); while (!ring) { if (Date.now() - t > 120000) throw new Error("the Nordschleife is not ready after two minutes"); await new Promise((ok) => setTimeout(ok, 200)); }
   console.log(`the Nordschleife was there after ${((Date.now() - t) / 1000).toFixed(1)} s`); await drawn(frames);
 };
+/** Until the photographed house fronts are there in full. */
+const sharp = async () => { for (const t = Date.now(); !fronts; await new Promise((ok) => setTimeout(ok, 200))) if (Date.now() - t > 90000) { errors.push("the photographs of the house fronts did not come"); return; } };
 /** A thumb on the steering bar, held at one place for a while. */
 const steer = async (x, frames, name) => {
   const cdp = await context.newCDPSession(page), at = (px) => [{ id: 0, x: px, y: 765 }];
@@ -141,6 +145,7 @@ try {
     await play("town", 16);
     const start = await look("run"); await drawn(14);
     if (!moved(start, await look("run-later"))) errors.push("the run's picture stands still");
+    await sharp();
     if (!song) errors.push("the menu's song was not loaded");
     const sound = await page.evaluate(() => window.slipAudio && window.slipAudio.state);
     if (sound !== "running") errors.push("the sound is " + sound);
@@ -200,7 +205,7 @@ try {
     if (!moved(start, await look("ring-run"))) errors.push("the car on the Nordschleife stands still");
     for (let i = 0; i < +count; i++) { const s = +from + 700 * i; await tell("Visit", s); await drawn(6); await look("ring-" + s); }
   } else if (what === "tour") {
-    await play("town", 3);
+    await play("town", 3); await sharp();
     for (let i = 0; i < +count; i++) { const s = +from + 400 * i; await tell("Visit", s); await drawn(6); await look("metre-" + s); }
   }
 } catch (e) { errors.push(String(e).slice(0, 400)); await look("stuck").catch(() => {}); }
