@@ -34,6 +34,8 @@ namespace Slipline.Core
         public TrackQuery q;
         public float time;
         public bool onGrass, offRoad;
+        /// <summary>What the driver did in the last step.</summary>
+        public VehicleInput input;
         /// <summary>Whether the car crashed into something beside the road (until it is clear of it again).</summary>
         public bool hitWall;
         /// <summary>Scraping along a wall right now, for how long (s, falls again afterwards), and how hard it began (m/s).</summary>
@@ -166,6 +168,7 @@ namespace Slipline.Core
 
         public void StepOnce(in VehicleInput inp)
         {
+            input = inp;
             SavePrev();
             q = track.Query(car.x, car.y, hint);
             hint = q.index;
@@ -185,6 +188,8 @@ namespace Slipline.Core
                 car.vx += MathF.Cos(q.heading) * a * Dt;
                 car.vy += MathF.Sin(q.heading) * a * Dt;
             }
+            // off the gas a car that has come to a stop stays there: it doesn't roll back down a hill
+            if (inp.throttle < 0.05f && car.speed < 0.4f) { car.vx = car.vy = 0f; car.speed = 0f; }
             time += Dt;
             if (track.HasWalls) TouchWalls();
             else offRoad = absLat > q.half + offRoadLimit;

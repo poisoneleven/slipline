@@ -3,7 +3,8 @@
 //   node tools/check-build.mjs <folder with index.html, or the address of a game that is online> [folder for pictures] [what to look at]
 //
 //   play              (default) it has to load, reach the menu, fetch its song, start a run and show a moving picture of the town
-//   test              the flat map: somebody steers, first to the right and then to the left, and leaves through the pause menu
+//   test              the flat map: somebody steers, first to the right and then to the left, lifts off the gas, brakes, drives
+//                     on and leaves through the pause menu
 //   screens           garage (the car has to stand still and to follow a finger), settings, records, choice of map, countdown,
 //                     pause, a crash and the results
 //   cars:2            the garage's third car (0 is the first): from all sides, in another paint, behind the menu, driven on both maps
@@ -49,6 +50,8 @@ let ring = false; // the game says when the Nordschleife is there
 page.on("console", (m) => { if (/slipline: ring ready/i.test(m.text())) ring = true; });
 let fronts = 0; // the photographs of the town's houses come as files of their own, while one can play already
 page.on("console", (m) => { const t = /(\d+) pages of house fronts there/.exec(m.text()); if (t) fronts = +t[1]; });
+let car = null; // what the game says about the car when it is asked
+page.on("console", (m) => { const t = /Slipline car: (\d+) km\/h, gas ([\d.]+), brake ([\d.]+), lights (\w+)/.exec(m.text()); if (t) car = { speed: +t[1], gas: +t[2], brake: +t[3], lights: t[4] === "on" }; });
 let song = false; // the menu's song comes as a file of its own, after the start
 page.on("response", (r) => { if (r.url().endsWith("/menu-theme.mp3")) song = r.ok(); if (r.status() >= 400) errors.push(`${r.status()} for ${new URL(r.url()).pathname}`); });
 await page.addInitScript(() => { // what the game asks the graphics card to draw, frame by frame
@@ -120,16 +123,26 @@ const playRing = async (frames, name) => {
 };
 /** Until the photographed house fronts are there in full. */
 const sharp = async () => { for (const t = Date.now(); !fronts; await new Promise((ok) => setTimeout(ok, 200))) if (Date.now() - t > 90000) { errors.push("the photographs of the house fronts did not come"); return; } };
-/** A thumb on the steering bar, held at one place for a while. */
-const steer = async (x, frames, name) => {
-  const cdp = await context.newCDPSession(page), at = (px) => [{ id: 0, x: px, y: 765 }];
+const tell = (method, value) => page.evaluate(([m, v]) => window.game.SendMessage("Game", m, v), [method, value]);
+/** What the car does right now. */
+const report = async () => {
+  car = null; await tell("Report", 0);
+  for (let i = 0; i < 50 && !car; i++) await new Promise((ok) => setTimeout(ok, 100));
+  if (!car) throw new Error("the game does not say how the car is driven");
+  return car;
+};
+/** A thumb on the steering bar, held at one place for a while; pulled down, it works the pedals (then "held" says what the car did). */
+let held = null;
+const steer = async (x, frames, name, down = 0) => {
+  const cdp = await context.newCDPSession(page), at = (px, py = 0) => [{ id: 0, x: px, y: 765 + py }];
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(220) }); await drawn(2);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(x) }); await drawn(frames);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(x) }); await drawn(down ? 2 : frames);
+  if (down) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(x, down) }); await drawn(frames); }
   const seen = await look(name);
+  if (down) { held = await report(); console.log(`${name}: ${JSON.stringify(held)}`); }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await drawn(2); await cdp.detach();
   return seen;
 };
-const tell = (method, value) => page.evaluate(([m, v]) => window.game.SendMessage("Game", m, v), [method, value]);
 
 const t0 = Date.now();
 try {
@@ -153,6 +166,15 @@ try {
     await play("test", 8); const start = await look("test"); await drawn(40); // 3, 2, 1
     if (!moved(start, await steer(340, 30, "test-right"))) errors.push("the car on the flat map stands still");
     await steer(120, 40, "test-left"); await steer(222, 60, "test-later");
+    // the same thumb works the pedals: pulled down a little, off the gas; further, the brakes; up again, full gas
+    const fast = await report(); console.log("test-later: " + JSON.stringify(fast));
+    await steer(222, 6, "test-lift", 56); const lifted = held;
+    await steer(222, 12, "test-brake", 130); const braked = held;
+    await steer(330, 8, "test-brake-right", 95); await drawn(20); const again = await report(); console.log("test-again: " + JSON.stringify(again));
+    if (fast.gas < 0.95 || fast.brake > 0 || fast.lights) errors.push("the car is not on full gas while the thumb only steers");
+    if (lifted.gas > 0.05 || lifted.brake > 0.15 || lifted.lights) errors.push("a small pull does not just lift off the gas");
+    if (braked.brake < 0.95 || !braked.lights || braked.speed > fast.speed - 25) errors.push("a long pull does not brake");
+    if (again.gas < 0.95 || again.lights || again.speed < 20) errors.push("the car does not drive on after braking");
     await tap(40, 37, 5); await look("test-pause"); await tap(220, 593, 14); await look("test-menu");
   } else if (what === "screens") {
     await open("garage", 12); const parked = await look("garage"); await drawn(8);
@@ -166,7 +188,7 @@ try {
     await swipe([[220, 480, 220, 300]]); await swipe([[190, 380, 90, 380], [250, 380, 350, 380]]); await look("garage-near");
     await tap(346, 825, 6); await look("garage-black"); await tap(220, 894, 8);
     await look("menu-after-garage");
-    await open("settings", 6); await look("settings"); await tap(338, 593, 5); await look("credits"); await tap(65, 37, 5); await tap(65, 37, 5);
+    await open("settings", 6); await look("settings"); await tap(338, 633, 5); await look("credits"); await tap(65, 37, 5); await tap(65, 37, 5);
     await open("records", 6); await look("records"); await tap(325, 96, 5); await look("records-ring"); await tap(65, 37, 5);
     await open("play", 5); await look("maps"); await tap(65, 37, 5); await play("town", 9); await look("countdown");
     await drawn(20); await tap(40, 37, 5); await look("pause"); await tap(220, 470, 3);

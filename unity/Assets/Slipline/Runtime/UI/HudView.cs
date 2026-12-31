@@ -20,7 +20,9 @@ namespace Slipline
         Text best, pending, mult, countdown, hint, fps;
         RectTransform multBar, multFill;
         UIKit.Btn pause;
-        RectTransform sliderLine, sliderKnob, sliderCentre;
+        RectTransform slider, sliderCentre;
+        Image sliderLine, sliderBrake, sliderStem, sliderKnob;
+        static readonly Color BrakeRed = new Color(1f, 0.18f, 0.13f, 0.95f), Coasting = new Color(1f, 1f, 1f, 0.95f);
         float pendingShown, multPulse, fpsT;
         int fpsFrames, laps;
 
@@ -43,12 +45,14 @@ namespace Slipline
             root = UIKit.Stretch(UIKit.Node(safe, "Hud"));
 
             // steering slider (drawn in screen space, under everything else)
-            var sliderRoot = UIKit.Stretch(UIKit.Node(canvasRoot, "Slider"));
-            sliderRoot.SetAsFirstSibling();
-            sliderLine = UIKit.Image(sliderRoot, "Line", new Color(1f, 1f, 1f, 0.28f), UIKit.Rounded).rectTransform;
-            sliderCentre = UIKit.Image(sliderRoot, "Centre", new Color(1f, 1f, 1f, 0.6f)).rectTransform;
-            sliderKnob = UIKit.Image(sliderRoot, "Knob", new Color(UIKit.Accent.r, UIKit.Accent.g, UIKit.Accent.b, 0.92f), UIKit.Circle).rectTransform;
-            foreach (var r in new[] { sliderLine, sliderKnob, sliderCentre }) { r.anchorMin = r.anchorMax = Vector2.zero; r.pivot = new Vector2(0.5f, 0.5f); }
+            slider = UIKit.Stretch(UIKit.Node(canvasRoot, "Slider"));
+            slider.SetAsFirstSibling();
+            sliderLine = UIKit.Image(slider, "Line", Color.white, UIKit.Rounded);
+            sliderBrake = UIKit.Image(slider, "Brake", BrakeRed, UIKit.Rounded);
+            sliderCentre = UIKit.Image(slider, "Centre", new Color(1f, 1f, 1f, 0.6f)).rectTransform;
+            sliderStem = UIKit.Image(slider, "Pull", new Color(1f, 1f, 1f, 0.45f));
+            sliderKnob = UIKit.Image(slider, "Knob", Color.white, UIKit.Circle);
+            foreach (RectTransform r in slider) { r.anchorMin = r.anchorMax = Vector2.zero; r.pivot = new Vector2(0.5f, 0.5f); }
 
             // pause
             pause = UIKit.Ghost(root, "II", 17, gm.Pause);
@@ -216,11 +220,7 @@ namespace Slipline
                 countdown.text = Speeds[Mathf.Clamp(Mathf.CeilToInt(run.countdown), 0, Speeds.Length - 1)];
                 countdown.color = UIKit.Text;
                 countdown.rectTransform.localScale = Vector3.one * (1f + 0.35f * (run.countdown - Mathf.Floor(run.countdown)));
-                if (saidCount != 0) hint.text = SaveSystem.Runs < 3
-                    ? (gm.Steering.mode == SliderSteering.SliderMode.Fixed ? "Slide on the bar to steer: further = faster."
-                                                                           : "Slide a thumb sideways to steer: further = faster.")
-                      + "\nNo brakes: a deep drift slows the car."
-                    : "";
+                if (saidCount != 0) hint.text = Hint(gm);
                 saidCount = 0;
             }
             else if (run.phase == RunPhase.Driving && run.time < 0.8f)
@@ -252,10 +252,18 @@ namespace Slipline
                 float thumb = st.Touching ? st.Thumb.x * k : o.x;
                 // the bar never runs off the screen, however wide the range
                 float left = Mathf.Max(8f, o.x - half), right = Mathf.Min(Screen.width * k - 8f, o.x + half);
-                sliderLine.anchoredPosition = new Vector2((left + right) * 0.5f, o.y); sliderLine.sizeDelta = new Vector2(right - left, 6f);
+                // the pedals: off the gas the bar fades and the knob turns white, the brake grows along the bar in red, and the
+                // knob goes down with the pull
+                float gas = st.Gas, brake = st.Brake, x = Mathf.Clamp(thumb, left, right), pull = Mathf.Min(st.Pulled * k, o.y - 24f);
+                Put(sliderLine, (left + right) * 0.5f, o.y, right - left, 6f);
+                sliderLine.color = new Color(1f, 1f, 1f, Mathf.Lerp(0.14f, 0.28f, gas));
+                sliderBrake.enabled = brake > 0f;
+                if (brake > 0f) Put(sliderBrake, (left + right) * 0.5f, o.y, Mathf.Lerp(0.12f, 1f, brake) * (right - left), 8f);
                 sliderCentre.anchoredPosition = o; sliderCentre.sizeDelta = new Vector2(2f, 18f);
-                sliderKnob.anchoredPosition = new Vector2(Mathf.Clamp(thumb, left, right), o.y);
-                sliderKnob.sizeDelta = new Vector2(30f, 30f);
+                sliderStem.enabled = pull > 15f;
+                if (pull > 15f) Put(sliderStem, x, o.y - pull * 0.5f, 3f, pull);
+                Put(sliderKnob, x, o.y - pull, 30f, 30f);
+                sliderKnob.color = Color.Lerp(Coasting, new Color(UIKit.Accent.r, UIKit.Accent.g, UIKit.Accent.b, 0.92f), gas);
             }
 
             // fps
@@ -265,10 +273,23 @@ namespace Slipline
 
         void SetSlider(bool on)
         {
-            if (sliderLine == null) return;
-            sliderLine.gameObject.SetActive(on);
-            sliderKnob.gameObject.SetActive(on);
-            sliderCentre.gameObject.SetActive(on);
+            if (slider != null) slider.gameObject.SetActive(on);
+        }
+
+        static void Put(Image i, float x, float y, float width, float height)
+        {
+            i.rectTransform.anchoredPosition = new Vector2(x, y);
+            i.rectTransform.sizeDelta = new Vector2(width, height);
+        }
+
+        /// <summary>What a new player needs to know before the start, and everybody about the pedals in the first runs with them.</summary>
+        static string Hint(GameManager gm)
+        {
+            string steer = SaveSystem.Runs >= 3 ? ""
+                : gm.Steering.mode == SliderSteering.SliderMode.Fixed ? "Slide on the bar to steer: further = faster.\n"
+                                                                      : "Slide a thumb sideways to steer: further = faster.\n";
+            return steer + (gm.PedalHint ? "Pull the thumb down to come off the gas,\nfurther down to brake."
+                          : steer != "" && !gm.Steering.pedals ? "No brakes: a deep drift slows the car." : "");
         }
 
         void AddPopup(string text, Color c, int size)

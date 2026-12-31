@@ -90,7 +90,9 @@ reported behaviour may describe old versions.
 1. **Steering control:** our current game steers with **left/right screen halves**. That was an assumption, and it
    is not how Drifto works. The Unity version uses an **analog horizontal slider**: one thumb, dynamic by default
    (it centres where you touch), with a fixed option. Keyboard and gamepad map to the same analog value.
-2. **No brake and no handbrake.** Throttle stays automatic.
+2. **No brake and no handbrake.** Throttle stays automatic. (Until 31 December: since then the steering thumb also lifts off the
+   gas and brakes when it is pulled down. That is the owner's idea and our own addition, not Drifto's; a switch in the settings
+   turns it off. See "Gas and brake with the steering thumb" in `unity/BUGS.md`.)
 3. **Difficulty comes from speed and grip, not narrowing roads:** each car's top speed and grip set its
    difficulty. A gentle grip drop-off over a run is the documented approach, and the developer disliked it, so it
    will be a tunable curve that can be switched off.

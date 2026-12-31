@@ -274,8 +274,14 @@ namespace Slipline
             car.respawnWhenOffRoad = false;
             steering.inputEnabled = true;
             steering.Release();
+            // what the thumb can do is said before the first few runs with it
+            PedalHint = steering.pedals && SaveSystem.Data.pedalHints < 3;
+            if (PedalHint) { SaveSystem.Data.pedalHints++; SaveSystem.Save(); }
             SetState(State.Playing);
         }
+
+        /// <summary>Whether to say before this run that the thumb can brake.</summary>
+        public bool PedalHint { get; private set; }
 
         public void Restart() => StartRun(map);
 
@@ -321,7 +327,8 @@ namespace Slipline
                 endTimer -= Time.unscaledDeltaTime;
                 if (endTimer <= 0f) FinishRun();
             }
-            car.brakeLights = (state == State.Playing || state == State.Paused) && Run?.phase == RunPhase.Countdown;
+            car.brakeLights = (state == State.Playing || state == State.Paused)
+                && (Run?.phase == RunPhase.Countdown || Run?.phase == RunPhase.Driving && car.Braking);
         }
 
         void FinishRun()
@@ -439,6 +446,10 @@ namespace Slipline
             Jump(s);
         }
 
+        /// <summary>Says how the car is being driven at this moment.</summary>
+        [Preserve]
+        public void Report(float _) => Debug.Log($"Slipline car: {car.Sim.speed * 3.6f:0} km/h, gas {car.LastThrottle:0.00}, brake {car.LastBrake:0.00}, lights {(car.brakeLights ? "on" : "off")}, {Run?.phase}");
+
         /// <summary>One of the scenes behind the main menu.</summary>
         [Preserve]
         public void ShowScene(float k) { if (state == State.Menu && !InGarage) OpenScene(Mathf.RoundToInt(k)); }
@@ -479,6 +490,7 @@ namespace Slipline
             steering.mode = (SliderSteering.SliderMode)Mathf.Clamp(s.steerMode, 0, 1);
             steering.halfWidth = GameSettings.SliderHalfWidths[Mathf.Clamp(s.sensitivity, 0, 2)];
             steering.invert = s.invertSteering;
+            steering.pedals = s.pedals;
             chase.preset = (ChaseCamera.Preset)Mathf.Clamp(s.camera, 0, 2);
             look.SetQuality(s.quality);
             SetDetail(town);

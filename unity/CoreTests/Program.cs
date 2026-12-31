@@ -7,7 +7,7 @@ using Slipline.Core;
 /// Physics, track, rules and sound checks for the engine-free Unity core. Run: dotnet run -c Release
 /// Prints measurements, then PASS/FAIL per check; exits 1 if any check fails.
 ///
-/// Options: --ring checks only the Nordschleife; --set:field=value tries a handling value (any VehicleParams field), --trace prints the replay
+/// Options: --ring checks only the Nordschleife, --pedal only gas and brake; --set:field=value tries a handling value (any VehicleParams field), --trace prints the replay
 /// next to the recording, --wav file renders a listening preview.
 /// </summary>
 static class Program
@@ -35,6 +35,7 @@ static class Program
         if (args.Contains("--ring")) { RingTests.Run(p, Check, args.Contains("--laps")); foreach (var line in report) Console.WriteLine(line); return failures == 0 ? 0 : 1; }
         if (args.Contains("--town")) { TownTests.Explore(p, args); return 0; }
         if (args.Contains("--smoke")) { SmokeTests.Run(Check); foreach (var line in report) Console.WriteLine(line); return failures == 0 ? 0 : 1; }
+        if (args.Contains("--pedal")) { PedalTests.Run(p, Check); foreach (var line in report) Console.WriteLine(line); return failures == 0 ? 0 : 1; }
         if (args.Contains("--scenes")) { TownTests.Scenes(p); return 0; }
         if (args.Contains("--show")) { TownTests.Show(p, args.SkipWhile(a => a != "--show").Skip(1).FirstOrDefault()); return 0; }
         var drifto = p.Clone(); drifto.acceleration = 1f; // the game's cars gain speed slower than Drifto's, on purpose
@@ -50,6 +51,7 @@ static class Program
         ScorerRules();
         Rules(p);
         FlatGround(p);
+        PedalTests.Run(p, Check);
         CarFileTests.Run(Check);
         GrassTests.Run(Check);
         AirTests.Run(Check);
@@ -70,7 +72,7 @@ static class Program
     // Handling, against the Drifto recordings (docs/drifto-reference.md, "Measured handling")
 
     /// <summary>One line per 1/30 s: time, slider (-1..1, + = turns left), speed (km/h), then drift angle or ramp flag.</summary>
-    static float[][] Recording(string name)
+    public static float[][] Recording(string name)
     {
         using var stream = typeof(Program).Assembly.GetManifestResourceStream(name);
         using var reader = new System.IO.StreamReader(stream);

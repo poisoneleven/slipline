@@ -35,9 +35,10 @@ namespace Slipline.Core
     /// and hit the limiter), how far the throttle is open, the turbo, pops and bangs, and tyre, gravel and road noise
     /// levels. Engine-free, so the tests can render a drive.
     ///
-    /// The game holds the throttle open all the time, which leaves nothing for a turbo to dump or an exhaust to
-    /// pop on. So the sound lifts where a driver would, read from the car's motion: flicking it into a slide,
-    /// swinging it over to the other side, and catching it at the end. The driving itself is not affected.
+    /// When the player comes off the gas, the turbo dumps and the exhaust pops at that moment. A player who keeps the
+    /// throttle open all the time would never hear either. For him the sound lifts where a driver would, read from the
+    /// car's motion: flicking it into a slide, swinging it over to the other side, and catching it at the end. The
+    /// driving itself is not affected, and as soon as he lifts himself, the sound leaves it to him for a while.
     ///
     /// The pops follow what a real twin-turbo V6 with a sports exhaust does (measured in a recording of an RS4):
     /// they start about 60 ms after the lift, come 11 to 90 ms apart, half of them within 31 ms, and their loudness
@@ -57,6 +58,10 @@ namespace Slipline.Core
         public float boost;
         float cut, limiter, wob, spool;                // seconds left without ignition; seconds on the limiter
         float lift, rest, fuel, popTime, nextPop;      // seconds left; fuel: strength of the pops that are left
+        float own = Long, fed;                         // seconds since the player was last off the gas himself; on the gas since then
+        const float Long = 99f;
+        /// <summary>For so long after the player's own lift the sound doesn't lift for him (s).</summary>
+        const float LeftToHim = 8f;
         float bangIn = -1f, secondIn = -1f;            // seconds until the volley's real bangs, below 0: none
         bool wasOpen, bounced;
         int side;                                      // of the slide: 1 left, -1 right, 0 none
@@ -83,7 +88,7 @@ namespace Slipline.Core
             engine = e ?? EngineProfile.Default;
             rpm = engine.idleRpm;
             gear = 1; boost = spool = cut = limiter = 0f;
-            lift = rest = fuel = popTime = nextPop = 0f; bangIn = secondIn = -1f; side = 0; wasOpen = false;
+            lift = rest = fuel = popTime = nextPop = fed = 0f; own = Long; bangIn = secondIn = -1f; side = 0; wasOpen = false;
             shots.Clear();
         }
 
@@ -107,7 +112,7 @@ namespace Slipline.Core
                 side = now;
             }
             else if (angle < 6f && side != 0) { want = 0.55f; side = 0; } // caught it
-            if (want == 0f || rest > 0f || sim.speed < 10f) return;
+            if (want == 0f || rest > 0f || own < LeftToHim || sim.speed < 10f) return;
             lift = want * (0.85f + 0.3f * Dice());
             rest = lift + 0.75f;
         }
@@ -138,6 +143,11 @@ namespace Slipline.Core
                 // the harder the engine was working, the more there is to burn
                 fuel = engine.pops * (0.45f + 0.55f * Clamp01((revs - 0.4f) / 0.4f)) * (lifted ? 1f : 0.6f);
                 popTime = lifted ? 0.45f + 0.35f * Dice() : 0.2f;
+                if (own <= 0f && lifted)
+                {   // the player's own lift lasts longer, and so does the crackle; dabbing at the gas leaves less to burn each time
+                    fuel *= Clamp01(0.35f + fed);
+                    popTime *= 1.8f;
+                }
                 nextPop = 0.05f + 0.03f * Dice();
                 bangIn = lifted ? nextPop + 0.08f * Dice() * Dice() : -1f;
                 secondIn = lifted && Dice() < 0.45f ? bangIn + 0.09f + 0.16f * Dice() : -1f;
@@ -161,6 +171,7 @@ namespace Slipline.Core
         {
             shots.Clear();
             var e = engine;
+            own = !active ? Long : throttle < 0.5f && (wasOpen || own < LeftToHim) ? 0f : own + dt; // waiting for the start is no lift
             if (active) ReadDriver(dt, sim); else { lift = 0f; side = 0; }
             lifting = active && (lift > 0f || throttle < 0.5f);
             if (lift > 0f) throttle = 0f;
@@ -195,8 +206,8 @@ namespace Slipline.Core
             bounced = bouncing;
             float wantOpen = active ? (firing ? throttle : 0f) : 0f;
             open += (wantOpen - open) * MathF.Min(1f, dt * (wantOpen > open ? 28f : 45f));
-            bool lifted = wasOpen && throttle < 0.5f && active;
-            wasOpen = active && throttle >= 0.5f;
+            bool nowOpen = active && throttle > (wasOpen ? 0.35f : 0.6f), lifted = wasOpen && !nowOpen && active;
+            wasOpen = nowOpen;
 
             // under load the engine gets louder with the revs and with the boost; off the throttle there is little left
             float r = Clamp01((rpm - e.idleRpm) / (redline - e.idleRpm));
@@ -212,7 +223,7 @@ namespace Slipline.Core
             if (e.turbo > 0f && full > 0.3f && (upshifted || lifted))
             {
                 // off the throttle for good the valve opens; a mere dab at it, or half the boost, only rattles the compressors
-                if (upshifted || full > 0.7f && lift > 0.36f) Fire(CarShot.BlowOff, e.turbo * full * (upshifted ? 0.7f : 1f), 0.02f);
+                if (upshifted || full > 0.7f && (lift > 0.36f || own <= 0f)) Fire(CarShot.BlowOff, e.turbo * full * (upshifted ? 0.7f : 1f), 0.02f);
                 else Fire(CarShot.Flutter, e.turbo * full, 0.02f);
                 boost *= 0.3f;
             }
@@ -222,6 +233,7 @@ namespace Slipline.Core
             turboPitch = 0.45f + 0.42f * boost + 0.13f * r;
 
             Exhaust(dt, active, lifted, upshifted, downshifted);
+            fed = wasOpen ? fed + dt : lifted || !active ? 0f : fed;
 
             // tyres: from about 6° of drift, full at 45°
             float slip = Clamp01((sim.DriftDeg - 6f) / 39f);

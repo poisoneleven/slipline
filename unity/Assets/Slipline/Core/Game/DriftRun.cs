@@ -6,8 +6,8 @@ namespace Slipline.Core
 
     /// <summary>
     /// The rules of a run, engine-free so the tests can play whole runs with a bot: drive as far and score as much as you
-    /// can, lap after lap. A crash or stalling ends the run; scraping along a wall, running on the grass for a moment or
-    /// spinning out loses the drift in progress.
+    /// can, lap after lap. A crash ends the run, and so does being stuck, on the gas without getting anywhere; scraping along a
+    /// wall, running on the grass for a moment or spinning out loses the drift in progress.
     /// </summary>
     public sealed class DriftRun
     {
@@ -87,7 +87,7 @@ namespace Slipline.Core
             }
             else if (car.DriftDeg < 60f) spinFlag = false;
 
-            stallTime = car.speed < StallSpeed && Distance > 40f ? stallTime + dt : 0f;
+            stallTime = car.speed < StallSpeed && Distance > 40f && session.input.throttle > 0.5f ? stallTime + dt : 0f; // stopping is allowed
             bool stalled = stallTime > StallTime;
 
             if (session.offRoad || stalled)

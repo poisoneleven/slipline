@@ -9,10 +9,18 @@ namespace Slipline.Core
         public float steer;
         /// <summary>0..1.</summary>
         public float throttle;
-        /// <summary>0..1. Only the driver behind the menu uses it: players slow down by drifting.</summary>
+        /// <summary>0..1. Up to <see cref="EngineBraking"/> it is only the engine that holds the car back.</summary>
         public float brake;
 
+        /// <summary>Full gas, as with the thumb at its usual height.</summary>
         public static VehicleInput Auto(float steer) => new VehicleInput { steer = steer, throttle = 1f };
+
+        /// <summary>What the player's thumb asks for. Off the gas the engine slows the car a little on its own.</summary>
+        public static VehicleInput Thumb(float steer, float gas, float brake) =>
+            new VehicleInput { steer = steer, throttle = gas, brake = MathF.Max(brake, EngineBraking * (1f - gas)) };
+
+        /// <summary>The share of the brakes' force that the engine slows the car with, off the gas.</summary>
+        public const float EngineBraking = 0.1f;
     }
 
     /// <summary>
@@ -142,11 +150,11 @@ namespace Slipline.Core
             slip = Wrap(travel - theta);
             float depth = MathF.Abs(MathF.Sin(slip));
 
-            // ---- momentum: a long stretch without drifting raises the top speed, drifting takes it away ----
-            float slipDeg = MathF.Abs(slip) * RadToDeg;
-            if (slipDeg < 8f) gripTime += dt;
+            // ---- momentum: a long stretch on the gas without drifting raises the top speed, drifting takes it away ----
+            float slipDeg = MathF.Abs(slip) * RadToDeg, gas = Clamp01(inp.throttle);
+            if (slipDeg < 8f) gripTime += gas * dt;
             else if (slipDeg > 14f) { gripTime = 0f; speedBoost -= s.driftSpeedLoss * dt; }
-            if (gripTime > s.boostDelay && spd > 5f) speedBoost += s.gripSpeedGain * dt;
+            if (gripTime > s.boostDelay && spd > 5f) speedBoost += s.gripSpeedGain * gas * dt;
             speedBoost = Clamp(speedBoost, 1f, 1f + s.maxSpeedBoost);
 
             // ---- 2–4. engine along the nose, tyres pulling the travel round to it, sliding scrubs speed ----

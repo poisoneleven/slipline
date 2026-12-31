@@ -284,8 +284,8 @@ light, color grading.
    Smoke, marks and grass are not mirrored.
 4. **Glow (emissive bloom).** What is brighter than white glows in its own colour: exhaust flames, lamps, the sun in puddles,
    panes, paint and chrome. White walls in the sun stay below that, so no haze lies over the picture. Of the lamps at the back
-   only the brake lights ever shine, and only during the countdown before a run (owner's wish, 29 Dec). The surfaces put away
-   how bright they really are in values just above 1 (`Shaders/Shine.hlsl`), so edges stay as smooth as they were. The glow is
+   only the brake lights ever shine: during the countdown before a run (owner's wish, 29 Dec), and since 31 Dec while the player
+   really brakes. The surfaces put away how bright they really are in values just above 1 (`Shaders/Shine.hlsl`), so edges stay as smooth as they were. The glow is
    one pass of our own (`Runtime/Look/FinalPicture.cs`), not Unity's: it also takes over the last step of the pipeline, which
    copies the picture to the screen. Costs 9 more draw calls in a tenth of the picture's pixels, and one more texture for each
    pixel of the last step. Not drawn when "Graphics" is on low.
@@ -300,6 +300,33 @@ light, color grading.
    (`Graded` in `Shaders/Picture.hlsl`). It is only arithmetic in a step that every picture goes through anyway: no more draw calls,
    no more textures. So it is on at every setting of "Graphics". The display and the menus lie on top and keep their colours; the
    garage is graded too.
+
+## Gas and brake with the steering thumb (31 Dec 2026)
+
+Pulled down a little, the thumb that steers takes the car off the gas; further down it brakes, the harder the further. At its
+usual height the car has full gas and drives exactly as before. This is the owner's idea: Drifto has neither (see
+`docs/drifto-reference.md`). A switch in the settings, "Pull down to brake", turns it off. Also ↓ or S on a keyboard and the left
+trigger of a gamepad.
+
+- **Telling a pull from steering** (`Core/Driving/ThumbPedal.cs`) is the hard part, because a thumb turns round its joint and so
+  goes up and down while it only steers. The pedal learns the line along which this thumb steers and measures pulls from there;
+  going down while going mostly sideways counts as steering; and the usual height follows a thumb that slowly wanders. On an
+  iPhone 16 Pro Max the gas starts to fade 4.5 mm below the usual height and is gone after 8.5 mm, the brakes start at 10 mm and
+  are full on at 20 mm. A thumb that rests low on the screen has a shorter way, so that it can always brake fully.
+- **Tested with made-up thumbs** (`CoreTests/PedalTests.cs`, `--pedal`): their way sideways is the owner's own, read off his recordings
+  of Drifto; how high his thumb was at the time was never recorded, so level, slanted and swinging ones are made up, which
+  tremble, wander and sink. In 15 minutes of steering each, they come off the gas by mistake for 0.0 to 0.3 % of the time and never
+  brake; 97 of 100 small pulls and 99 of 100 long ones are felt, after about a tenth of a second. **Known:** somebody with a strongly
+  slanted thumb who changes hands in the middle of a run is misread for about a second, until the other thumb's line is learnt.
+  How it feels under a real thumb is for the owner to say.
+- **The car:** off the gas it slows by 1.6 m/s² (105 to 70 km/h in 6 s), the brakes by up to 8 more (in 1.1 s, 27 m). In a slide the angle
+  stays when the gas goes, and the bend gets tighter as the speed drops. Off the gas a car that has stopped stays where it is, also
+  on a hill. Stopping doesn't end a run any more; being on the gas and getting nowhere still does. The speed that a long stretch
+  without drifting adds only grows on the gas.
+- **The sound:** the turbo lets go and the exhaust pops when the player lifts off, not when the game guesses that a driver would. For a
+  player who never lifts, or hasn't for 8 s, it goes on guessing as before.
+- **On the screen:** the steering bar fades off the gas, a red strip grows along it while braking, and its knob goes down with the thumb.
+  The brake lights shine. The first three runs begin with a line that explains it.
 
 ## Reflections on the car (31 Dec 2026)
 

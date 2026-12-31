@@ -29,7 +29,7 @@ unity/
       Audio/       the engine's recordings (SoundBank, CarVoices), generated sounds, CarSoundModel
     Runtime/       Unity MonoBehaviours (asmdef refs Core + Input System)
       VehicleTuning      ScriptableObject: inspector tuning, live during play
-      SliderSteering     one-thumb analog slider (dynamic/fixed), keyboard, gamepad
+      SliderSteering     one-thumb analog slider (dynamic/fixed), gas and brake by pulling it down, keyboard, gamepad
       VehicleController  runs DriveSession, interpolates, animates suspension and wheels
       Cars/              CarCatalog, CarVisual (the model: paint, wheels, lights)
       Town/              RoadWorld (what both have in common), TownWorld and RingWorld (build the meshes of the town and of the Nordschleife, draw what is in view), Grass (blades on the lawns), RoadMirror (what the wet road mirrors), SunAir (beams of light in the air)

@@ -138,6 +138,7 @@ namespace Slipline
             sb.AppendLine($"drift {sim.slipAngle * Mathf.Rad2Deg:F1}°  boost {(sim.speedBoost - 1f) * 100f:F0}%");
             sb.AppendLine($"yaw rate {sim.r * Mathf.Rad2Deg:F0}°/s");
             sb.AppendLine($"steer in {car.LastSteer:F2}  smooth {sim.steerInput:F2}  wheel {sim.steerAngle * Mathf.Rad2Deg:F1}°");
+            sb.AppendLine($"gas {car.LastThrottle:F2}  brake {car.LastBrake:F2}  thumb's slant {steering.Slant:F0}°");
             sb.AppendLine($"sliding {sim.rearSliding:F2}");
             sb.AppendLine($"accel lat {sim.ay / 9.81f:F2} g  long {sim.ax / 9.81f:F2} g");
             sb.AppendLine($"R {(Mathf.Abs(q.k) > 1e-4f ? (1f / Mathf.Abs(q.k)).ToString("F0") + " m" : "—")}");

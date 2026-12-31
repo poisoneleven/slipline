@@ -434,6 +434,7 @@ namespace Slipline
             AddSetting("Steering slider", ref y, () => new[] { "Follows thumb", "Fixed centre" }[s.steerMode], () => s.steerMode = (s.steerMode + 1) % 2);
             AddSetting("Steering sensitivity", ref y, () => new[] { "Low", "Medium", "High" }[s.sensitivity], () => s.sensitivity = (s.sensitivity + 1) % 3);
             AddSetting("Invert steering", ref y, () => onOff[s.invertSteering ? 1 : 0], () => s.invertSteering = !s.invertSteering);
+            AddSetting("Pull down to brake", ref y, () => onOff[s.pedals ? 1 : 0], () => s.pedals = !s.pedals);
             AddSetting("Camera", ref y, () => new[] { "Close", "Regular", "Far" }[s.camera], () => s.camera = (s.camera + 1) % 3);
             AddSetting("Graphics", ref y, () => new[] { "Low", "Balanced", "High" }[s.quality], () => s.quality = (s.quality + 1) % 3);
             AddSetting("Show FPS", ref y, () => onOff[s.showFps ? 1 : 0], () => s.showFps = !s.showFps);
@@ -448,7 +449,8 @@ namespace Slipline
 
             var help = UIKit.Label(settings,
                 "STEER  Slide a thumb sideways on the lower screen: the further from the centre, the faster the car turns.\n" +
-                "BRAKE  There is none. A deep drift slows the car, so start sliding before a tight corner.\n" +
+                "BRAKE  The car keeps its foot down by itself. Pull the thumb down a little to come off the gas, further to brake. " +
+                "A deep drift slows it too.\n" +
                 "SCORE  Points count up while you drift, times the multiplier, which climbs the longer you keep going. " +
                 "Scraping along a wall loses the drift. A crash ends the run.",
                 11, UIKit.Muted, TextAnchor.UpperLeft, FontStyle.Italic);

@@ -43,7 +43,7 @@ namespace Slipline
         [Header("Game")]
         [Tooltip("False: no steering, feet on the brake (countdown, crash).")]
         public bool controlsEnabled = true;
-        [Tooltip("The brake lights shine. The game has no brake: they only do while the car waits for the start.")]
+        [Tooltip("The brake lights shine: while the car waits for the start, and while the player brakes.")]
         public bool brakeLights;
 
         public DriveSession Session { get; private set; }
@@ -51,6 +51,9 @@ namespace Slipline
         public float LastSteer { get; private set; }
         public int OffRoadCount { get; private set; }
         public float LastThrottle { get; private set; }
+        public float LastBrake { get; private set; }
+        /// <summary>Whether the brakes are on (the engine holding the car back doesn't count).</summary>
+        public bool Braking { get; private set; }
         /// <summary>The car from the catalogue now fitted (null for the default rig).</summary>
         public CarEntry Entry { get; private set; }
 
@@ -88,11 +91,12 @@ namespace Slipline
         VehicleInput ReadInput(DriveSession s)
         {
             var inp = showDriving ? show.Update(s.car, s.track, s.q, DriveSession.Dt)
-                    : VehicleInput.Auto(botDriving ? bot.Update(s.car, s.track, s.q.s, DriveSession.Dt)
-                                       : steering != null ? steering.Steer : 0f);
+                    : botDriving ? VehicleInput.Auto(bot.Update(s.car, s.track, s.q.s, DriveSession.Dt))
+                    : steering != null ? VehicleInput.Thumb(steering.Steer, steering.Gas, steering.Brake) : VehicleInput.Auto(0f);
             if (!controlsEnabled) inp = new VehicleInput { brake = 1f }; // waiting for the start, or stopping after a crash
             LastSteer = inp.steer;
-            LastThrottle = inp.throttle;
+            LastThrottle = inp.throttle; LastBrake = inp.brake;
+            Braking = inp.brake > VehicleInput.EngineBraking + (Braking ? 0.01f : 0.04f); // a trembling thumb must not make the lights flicker
             return inp;
         }
 
