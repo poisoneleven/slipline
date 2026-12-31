@@ -116,6 +116,7 @@ static class TownTests
         check("the road lies evenly in the light map", squeezed < onRoad / 2000 && onRoad > 50000, $"{squeezed} of {onRoad / 1000}k triangles do not");
         Light(f, check);
         Fronts(f, check);
+        Mirrored(check);
     }
 
     /// <summary>The photographed house fronts: every page the walls ask for is there, and is the one this town was made with.</summary>
@@ -145,6 +146,16 @@ static class TownTests
         }
         check("the photographed house fronts are complete", wrong == 0 && f.pages.Length > 0 && used.Count == f.pages.Length && used.Min() == 0 && used.Max() == f.pages.Length - 1 && area > 8000,
             $"{area:F0} square metres of walls on {f.pages.Length} pages of {bytes / 1000000f / Math.Max(1, f.pages.Length):F1} MB, {wrong} faults");
+    }
+
+    /// <summary>What the car mirrors: two pictures of the same lap, one for the colours and one for the distances.</summary>
+    static void Mirrored(Action<string, bool, string> check)
+    {
+        string folder = Path.Combine(typeof(TownTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().First(a => a.Key == "Project").Value, "..", "Assets", "Slipline", "Resources", "Slipline", "Town");
+        (int w, int h, int kind) Size(string name) { var b = System.IO.File.ReadAllBytes(Path.Combine(folder, name)); return (b[18] << 8 | b[19], b[22] << 8 | b[23], b[25]); }
+        var a = Size("beside.png"); var d = Size("beside-far.png");
+        check("what the car mirrors is rolled out in whole rows", a.w == 4096 && a.h % LapFile.BesideTown == 0 && a.kind == 6 && d.w == a.w / 4 && d.h == a.h / 4 && d.kind == 0,
+            $"{a.h / LapFile.BesideTown} rows of {a.w} x {LapFile.BesideTown}, distances {d.w} x {d.h}");
     }
 
     /// <summary>The light map, and the smaller copies of it that the game makes.</summary>

@@ -183,7 +183,7 @@ namespace Slipline
             var haze = world != null ? world : town; // flat ground looks as the town does
             look.Haze(haze.HazeFrom, haze.HazeTo, haze.Farthest);
             chase.hills = world == ring && ring != null ? ring.Road : null;
-            if (other) Reflect();
+            if (other && on.plain) Reflect();
             if (fx == null) fx = TyreEffects.Create(car, look, chase.GetComponent<Camera>());
             fx.gameObject.SetActive(true);
             fx.Clear();
@@ -191,20 +191,15 @@ namespace Slipline
             cutting = false; dark = 1f; // and fade in
         }
 
-        /// <summary>What the paint reflects: the surroundings behind the car, so that the car itself is not in the picture.</summary>
-        void Reflect()
-        {
-            const float behind = 14f, high = 1.6f;
-            var track = car.Session.track; float s = car.Session.q.s - behind;
-            var p = track.PointAt(s);
-            if (world != null) world.allAround = 6; // frames: the picture is taken soon
-            look.Reflect(map.plain ? car.RenderPosition - car.transform.forward * behind + Vector3.up * high
-                                   : new Vector3(p.x, track.Z(s) + high, p.y));
-        }
+        /// <summary>
+        /// What the paint reflects on the flat ground: the surroundings behind the car, so that the car itself is not in the
+        /// picture. On the other maps it mirrors what it drives past (<see cref="RoadWorld.ShadeCar"/>).
+        /// </summary>
+        void Reflect() => look.Reflect(car.RenderPosition - car.transform.forward * 14f + Vector3.up * 1.6f);
 
         void LateUpdate()
         {
-            if (car == null || car.Session == null) return;
+            if (car == null || car.Session == null || InGarage) return; // in the garage nothing of the street falls on the car
             if (world == null) plain.Follow(car.RenderPosition);
             else
             {

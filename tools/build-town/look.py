@@ -71,6 +71,12 @@ class Look:
 
     def shade(self, eye, d):
         """What is seen from the places eye (one, or one for each) in the directions d."""
+        out, met, _ = self.seen(eye, d)
+        out[~met] = heaven(d[~met])
+        return out
+
+    def seen(self, eye, d):
+        """The same without the sky: colour, whether anything is there, and how far away (m)."""
         T, S, L = self.town, self.town.solid, self.light
         eye = np.broadcast_to(np.asarray(eye, np.float32), d.shape)
         what, far = self.R.first(eye, d, 900.0)
@@ -81,7 +87,7 @@ class Look:
                 break
             w, f = self.R.first(eye[q] + d[q] * (far[q] + 0.002)[:, None], d[q], 900.0)
             what[q], far[q] = w, far[q] + 0.002 + f
-        out, mist = heaven(d), haze(d)
+        out, mist = np.zeros((len(d), 3)), haze(d)
         P = eye + d * far[:, None]
         for leaf in (False, True):
             q = np.flatnonzero((what <= -2) if leaf else (what >= 0) & (what < len(self.ids)))
@@ -130,7 +136,7 @@ class Look:
             out[q] = mist[q] * (1 - fog) + c * fog
         q = np.flatnonzero(what >= len(self.ids))
         out[q] = 0.05
-        return out.astype(np.float32)
+        return out.astype(np.float32), what != -1, far
 
     def tree(self, out, q, n, P, d, far):
         """Trees roughly: they get their light in the game's own way."""

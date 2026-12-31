@@ -1,7 +1,7 @@
 """Turns the painted sheets into what graphics cards read (ASTC), each with ever smaller copies for the distance. They travel in
 the ring's own file (write.py), so that the game starts without them.
 
-    squeeze.py       work/sheets/*.png -> work/sheets.npz: per sheet its bytes, the lowest row first, and "_size": width, height, copies
+    squeeze.py [name, name, ...]    work/sheets/*.png (all, or only these) -> work/sheets.npz: per sheet its bytes, the lowest row first, and "_size": width, height, copies
 
 In the smaller copies, sheets with cut-out things (leaves, nets, trees) keep the share that is seen of them, or woods and fences
 would thin out in the distance.
@@ -17,7 +17,8 @@ from PIL import Image
 from survey import WORK
 
 # texels along a block (fewer: finer), whether it holds colours as screens show them, whether things are cut out in it, whether it repeats
-SHEETS = {"leaf": (6, True, True, True), "things": (6, True, False, True), "things-relief": (6, False, False, True), "trees": (5, False, True, False), "paint": (6, False, False, False)}
+SHEETS = {"leaf": (6, True, True, True), "things": (6, True, False, True), "things-relief": (6, False, False, True), "trees": (5, False, True, False), "paint": (6, False, False, False),
+          "passing": (8, True, False, False)}
 QUALITY = 95
 
 
@@ -73,7 +74,7 @@ def squeeze(name, threads=4):
 
 if __name__ == "__main__":
     t0 = time.time()
-    files = {}
+    files = dict(np.load(WORK + "/sheets.npz")) if sys.argv[1:] else {}
     for name in sys.argv[1:] or SHEETS:
         if not os.path.exists(WORK + "/sheets/%s.png" % name):
             continue

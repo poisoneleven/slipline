@@ -186,19 +186,41 @@ static class RingTests
         return o;
     }
 
-    /// <summary>The pictures are there with all their smaller copies, in blocks of 6 x 6 texels (trees: 5 x 5) and 16 bytes.</summary>
+    /// <summary>
+    /// The pictures are there with all their smaller copies, in blocks of 6 x 6 texels (trees: 5 x 5, what the car mirrors: 8 x 8)
+    /// and 16 bytes.
+    /// </summary>
     static void Sheets(RingFile f, Action<string, bool, string> check)
     {
         string said = ""; bool good = true;
-        foreach (var kind in new[] { RingBlock.LeafSheet, RingBlock.ThingsSheet, RingBlock.ThingsRelief, RingBlock.TreeSheet, RingBlock.PaintSheet })
+        foreach (var kind in new[] { RingBlock.LeafSheet, RingBlock.ThingsSheet, RingBlock.ThingsRelief, RingBlock.TreeSheet, RingBlock.PaintSheet, RingBlock.PassingSheet })
         {
             if (!f.Find(kind, out var b)) { good = false; said += $" no {kind};"; continue; }
-            int n = kind == RingBlock.TreeSheet ? 5 : 6, bytes = 0;
+            int n = kind == RingBlock.TreeSheet ? 5 : kind == RingBlock.PassingSheet ? 8 : 6, bytes = 0;
             for (int i = 0; i < b.c; i++) bytes += (Math.Max(1, b.a >> i) + n - 1) / n * ((Math.Max(1, b.b >> i) + n - 1) / n) * 16;
             if (bytes != b.size || Math.Max(b.a, b.b) >> b.c - 1 != 1) good = false;
             said += $" {kind} {b.a} x {b.b}, {b.c} copies, {b.size / 1e6:F1} MB;";
         }
         check("ring: its textures are whole", good, said.Trim());
+
+        // what the car mirrors: the lap in rows, from straight down over the right side, the sky and the left side back to straight down
+        f.Find(RingBlock.PassingSheet, out var sheet); f.Find(RingBlock.PassingFar, out var far);
+        var away = f.Bytes(far); int rows = far.c > 0 ? sheet.b / far.c : 0, high = far.c / 4, inner = far.a - 16;
+        good = rows > 0 && sheet.b == rows * far.c && far.a == sheet.a / 4 && far.b == sheet.b / 4 && far.size == far.a * far.b;
+        double Away(int m, float turn) // 0: straight down, 0.25: to the right, 0.5: up, 0.75: to the left
+        {
+            float at = (float)m / f.length * rows; int row = (int)at;
+            return 0.8 * Math.Pow(128, away[(row * high + (int)(turn * high)) * far.a + 8 + (int)((at - row) * inner)] / 255.0);
+        }
+        int right = 0, wrong = 0; double low = 99, up = 0;
+        for (int m = 0; good && m < f.length; m += 3)
+        {
+            var q = f.lap[m]; low = Math.Min(low, Away(m, 0f)); up = Math.Max(up, Away(m, 0f));
+            if (Math.Abs(q.roomLeft - q.roomRight) < 5f || Math.Min(q.roomLeft, q.roomRight) > 9f) continue;
+            if (Away(m, 0.23f) < Away(m, 0.77f) == q.roomRight < q.roomLeft) right++; else wrong++; // the nearer rail
+        }
+        check("ring: the car mirrors what is really beside it", good && right > 400 && wrong < right / 4 && low > 0.9 && up < 1.4,
+            $"{rows} rows of {far.c} texels; the nearer rail is on the right side at {right} places, on the wrong one at {wrong}; the road is {low:F2} to {up:F2} m below");
     }
 
     /// <summary>Every tree is drawn, near the camera as a model and otherwise as a picture.</summary>

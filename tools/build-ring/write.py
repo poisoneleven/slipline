@@ -25,6 +25,7 @@ from scipy.ndimage import minimum_filter1d
 
 from ground import columns
 from lap import ACROSS, HEIGHT, INNER, INNER_TEXELS, LEVEL, MARGIN, ORIGIN, OUTER_TEXELS, PIECE, RAMP, ROWS, STRIP, WIDTH, lap
+from passing import HIGH
 from survey import WORK
 
 sys.path.insert(1, sys.path[0] + "/../build-town")
@@ -33,10 +34,10 @@ import eac  # noqa: E402
 import pack  # noqa: E402
 from plants import KINDS  # noqa: E402
 
-VERSION = 2
+VERSION = 3
 LAP, PROFILE, LIGHT, CROWNS, SHAPES, FLOOR, WOODS, CUTS, GRASS, GROUND, THINGS, NETS, PAINT, HOUSES, AIR = range(15)
-SHEETS = {"leaf": 15, "things": 16, "things-relief": 17, "trees": 18, "paint": 19}  # pictures as graphics cards read them (squeeze.py)
-CARSUN = 20
+SHEETS = {"leaf": 15, "things": 16, "things-relief": 17, "trees": 18, "paint": 19, "passing": 21}  # pictures as graphics cards read them (squeeze.py)
+CARSUN, PASSING_FAR = 20, 22
 CORNERS = 62000
 STEP = 1 / 200
 FADE = 6.0
@@ -256,6 +257,8 @@ def main(target=TARGET):
         blocks.append((LIGHT, data[a : a + chapters.PIECE], (a, 0, 0)))
     car = np.load(WORK + "/light_car.npy")
     blocks.append((CARSUN, car.tobytes(), (car.shape[1], car.shape[0], 0)))
+    far = np.load(WORK + "/passing_far.npy")
+    blocks.append((PASSING_FAR, far.tobytes(), (far.shape[1], far.shape[0], HIGH)))
     shapes, looks = plants()
     blocks += shapes
     floor = WORK + "/floor.npy"
@@ -323,7 +326,7 @@ def main(target=TARGET):
     by = {}
     for (kind, *_), z in zip(blocks, packed):
         by[kind] = by.get(kind, 0) + len(z)
-    names = ("lap", "profile", "light map", "crowns", "tree shapes", "floor", "trees", "sight", "grass", "ground", "things", "nets", "paint", "houses", "sunbeams", "leaves", "sheet of things", "its relief", "pictures of trees", "sheet of paint", "sun on the car")
+    names = ("lap", "profile", "light map", "crowns", "tree shapes", "floor", "trees", "sight", "grass", "ground", "things", "nets", "paint", "houses", "sunbeams", "leaves", "sheet of things", "its relief", "pictures of trees", "sheet of paint", "sun on the car", "what the car mirrors", "its distances")
     log("%.2f MB: %s" % (os.path.getsize(target) / 1e6, ", ".join("%s %.2f" % (names[k], v / 1e6) for k, v in sorted(by.items()))))
 
 

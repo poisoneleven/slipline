@@ -165,6 +165,13 @@ namespace Slipline
             SunOnCar(file.Bytes(s).AsSpan(0, s.size).ToArray(), s.a, s.b);
             Did(s.size);
             yield return null;
+            file.Find(RingBlock.PassingFar, out var d);
+            var distances = new Texture2D(d.a, d.b, TextureFormat.R8, false, true) { name = "PassingFar", filterMode = FilterMode.Bilinear };
+            file.Bytes(d).AsSpan(0, d.size).CopyTo(distances.GetRawTextureData<byte>().AsSpan());
+            distances.Apply(false, true);
+            Passing(Sheet(RingBlock.PassingSheet, TextureFormat.ASTC_8x8, true, 1), distances, d.c);
+            Did(d.size);
+            yield return null;
 
             const string town = TownWorld.Folder;
             var ground = Paint(Folder + "RingGround", null, light, 1f);

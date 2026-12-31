@@ -46,6 +46,7 @@ it the finished map in the game still works; only rebuilding needs it.
 | `grass.py` | where grass stands up along the lap: `Town/grass.bytes`; the reader is `Core/Town/GrassFile.cs`, the blades grow in `Shaders/Grass.hlsl` |
 | `water.py` | where the road is still wet and where water stands on it: `Town/water.png`; what it mirrors is drawn by `Runtime/Town/RoadMirror.cs` |
 | `air.py` | how high up the air next to the lap lies in the shade: `Town/air.bytes`; the reader is `Core/Town/AirFile.cs`, the beams of light are drawn by `Runtime/Town/SunAir.cs` |
+| `beside.py` | what the car mirrors as it drives past: `Town/beside.png` (colours) and `Town/beside-far.png` (distances); `Shaders/Beside.hlsl` reads them |
 | `look.py` | pictures of the result without Unity |
 | `preview/shot.js` | pictures of the workshop's file without Unity, without the light |
 

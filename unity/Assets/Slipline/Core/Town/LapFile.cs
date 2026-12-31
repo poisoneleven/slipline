@@ -83,6 +83,9 @@ namespace Slipline.Core
         /// <summary>How far a metre to the left goes there.</summary>
         public float CarSunAcross => CarSunTexels / (2 * CarSunHalf * carSunRows);
 
+        /// <summary>Height of a row in the picture of what the car mirrors beside the town's road (texels; tools/build-town/beside.py).</summary>
+        public const int BesideTown = 256;
+
         protected void InRow(int row, double metre, double left, out double u, out double v)
         {
             double near = Math.Max(-inner, Math.Min(inner, left));

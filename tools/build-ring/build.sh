@@ -15,7 +15,7 @@ fi
 export OMP_NUM_THREADS=1
 steps=("download.py" "course.py" "kerbs.py" "relief.py" "verge.py" "land.py" "rails.py" "forest.py" "lines.py" "sheet.py" "things.py"
   "paved.py" "built.py read" "built.py" "plants.py" "woods.py" "ground.py" "shine.py" "wet.py" "coarse.py" "insight.py" "lawns.py"
-  "beams.py" "paint.py sheet" "paint.py find" "paint.py" "squeeze.py" "write.py")
+  "beams.py" "paint.py sheet" "paint.py find" "paint.py" "passing.py" "squeeze.py" "write.py")
 from="${1:-download.py}"
 for step in "${steps[@]}"; do
   [ "${step%% *}" = "$from" ] && from=""

@@ -31,5 +31,6 @@ if [ -s work/fronts/fronts.json ]; then "$PYTHON" fronts.py; fi # street photos 
 "$PYTHON" grass.py work/town.bytes work/light.npz "$out/grass.bytes"
 "$PYTHON" water.py work/town.bytes work/light.npz "$out/water.png"
 "$PYTHON" air.py work/town.bytes work/tex "$out/air.bytes"
+"$PYTHON" beside.py work/town.bytes work/tex work/light.npz "$out/beside.png" "$out/beside-far.png"
 cp work/tex/{atlas,atlas-relief,leaf,surfaces,surfaces-relief,trees}.png "$out/"
 echo "Now run the game's own checks: dotnet run -c Release --project unity/CoreTests"

@@ -301,6 +301,22 @@ light, color grading.
    no more textures. So it is on at every setting of "Graphics". The display and the menus lie on top and keep their colours; the
    garage is graded too.
 
+## Reflections on the car (31 Dec 2026)
+
+Asked for by the owner. On both maps houses, trees, rails and the road now glide over paint, chrome and windows as the car drives
+past them; before, it kept mirroring one picture taken at the start of the run. In the garage and on the test map that has stayed.
+
+- **How:** a phone cannot draw the surroundings again for every picture. So the lap was recorded beforehand as a scroll
+  (`tools/build-town/beside.py`, `tools/build-ring/passing.py`): column by column, what is seen from 1 m above the middle of the
+  road, straight across it and all around. A second picture says how far away that is. `Shaders/Beside.hlsl` follows each mirrored
+  ray to its place in the scroll in three steps; behind it are the real clouds. Sulzbach 4 rows of 256 texels (3.4 texels a metre
+  along the road), Nordschleife 11 rows of 128 (2.1 a metre). About 1 MB more to download for the town, 1.4 MB for the ring, and 2 MB
+  each on the graphics chip.
+- **What is not exact:** everything is seen straight across the road. What stands far ahead or behind is mirrored in the right place,
+  but from the side; narrow gaps between houses close when one looks along the road. The distances are evened out over 9 m, or
+  thin lines would dance on the paint. Other cars, smoke, and the car's own shadow on the road are not in it (tried: hardly to be seen).
+- **Found on the way:** while the garage was open, the paint still got the shade of the place in the street where the car had been.
+
 ## Evening light and clouds (31 Dec 2026)
 
 Asked for by the owner. The sun stands 15 degrees high in the west-south-west, in both maps, on the test map and in the menus.

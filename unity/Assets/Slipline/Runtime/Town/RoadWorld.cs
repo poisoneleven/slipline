@@ -17,7 +17,8 @@ namespace Slipline
     /// triangles are listed in the order of the chapters (batching). Trees turn into pictures of themselves in the distance
     /// (level of detail, impostors). The sun's shadows and the light that falls in from all around were worked out beforehand
     /// (light baking); only the car casts a shadow of its own. The wet road mirrors all that (planar reflections): it is drawn a
-    /// second time by <see cref="RoadMirror"/>. In front of everything lies the light in the air (volumetric light):
+    /// second time by <see cref="RoadMirror"/>. What the car mirrors was recorded beforehand (Shaders/Beside.hlsl). In front of
+    /// everything lies the light in the air (volumetric light):
     /// <see cref="SunAir"/>. While driving, nothing is built, copied or thrown away.
     /// </summary>
     public abstract class RoadWorld : MonoBehaviour
@@ -32,8 +33,6 @@ namespace Slipline
         public RoadMirror mirror;
         /// <summary>What else the wet road mirrors: the car draws itself into the picture.</summary>
         public Action<RoadMirror> alsoMirrored;
-        /// <summary>Draws what is behind the camera, too, for this many frames: something is taking a picture all around.</summary>
-        public int allAround;
         /// <summary>What was drawn in the last frame (for tests): the chapter in which the camera was, and whether all around it.</summary>
         public int Chapter { get; private set; }
         public bool All { get; private set; }
@@ -52,13 +51,17 @@ namespace Slipline
         protected Texture2D light;
         /// <summary>And how much a car, a metre above the road.</summary>
         Texture2D carSun;
+        /// <summary>What stands beside the road, for the car to mirror, and how far away it is: the lap rolled out in rows.</summary>
+        Texture2D beside, besideFar;
+        /// <summary>Rows in that picture, and texels in the height of each.</summary>
+        int besideRows, besideHigh;
         /// <summary>How the picture that says where the road is wet lies on that one.</summary>
         Vector4 waterLies;
         readonly Vector4[] barks = new Vector4[TownFile.Kinds], leaves = new Vector4[TownFile.Kinds];
         protected float at; // metre of the lap where the car is
         Vector3 car, road = Vector3.up; // where the car stands, and the way the road faces there
 
-        static readonly int StripId = Shader.PropertyToID("_TownStrip"), StripAtId = Shader.PropertyToID("_TownStripAt"), StripWayId = Shader.PropertyToID("_TownStripWay"), ThinId = Shader.PropertyToID("_TownThin"), CarSunId = Shader.PropertyToID("_CarSunAt");
+        static readonly int StripId = Shader.PropertyToID("_TownStrip"), StripAtId = Shader.PropertyToID("_TownStripAt"), StripWayId = Shader.PropertyToID("_TownStripWay"), ThinId = Shader.PropertyToID("_TownThin"), CarSunId = Shader.PropertyToID("_CarSunAt"), BesideId = Shader.PropertyToID("_BesideAt"), BesideWayId = Shader.PropertyToID("_BesideWay");
 
         // ------------------------------------------------------------------------------------
         // Building
@@ -82,6 +85,14 @@ namespace Slipline
             carSun = new Texture2D(width, height, TextureFormat.R8, false, true) { name = "Sun on the car", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             carSun.SetPixelData(shares, 0);
             carSun.Apply(false, true);
+        }
+
+        /// <param name="high">Texels in the height of a row.</param>
+        protected void Passing(Texture2D picture, Texture2D far, int high)
+        {
+            beside = picture; besideFar = far;
+            besideHigh = high; besideRows = picture.height / high;
+            foreach (var t in new[] { picture, far }) { t.wrapModeU = TextureWrapMode.Clamp; t.wrapModeV = TextureWrapMode.Repeat; } // after the last row comes the first
         }
 
         protected void Grow(byte[] lawns) { grass = new Grass(lawns, Resources.Load<Shader>(TownWorld.Folder + "Grass")) { density = density }; }
@@ -203,7 +214,8 @@ namespace Slipline
         public virtual void LookFrom(float s) { at = Road.InLap(s); }
 
         /// <summary>
-        /// Tells the car's paint how the light map lies under it, so that it gets darker in the shade of a house or a tree.
+        /// Tells the car's paint how the light map lies under it, so that it gets darker in the shade of a house or a tree, and
+        /// what stands beside it, to be mirrored.
         /// </summary>
         /// <param name="s">Where the car is on the lap (m), left: how far to the left of the middle of the road.</param>
         public void ShadeCar(float s, float left, float heading, float k, Vector3 car)
@@ -217,6 +229,9 @@ namespace Slipline
             Shader.SetGlobalVector(StripWayId, new Vector4(Mathf.Cos(heading), Mathf.Sin(heading), k, file.PerMetreAcross));
             file.InCarSun(Road.InLap(s), out u, out v, out along);
             Shader.SetGlobalVector(CarSunId, new Vector4(u, v, along, file.CarSunAcross));
+            float rows = (float)besideRows / file.length; // per metre
+            Shader.SetGlobalVector(BesideId, new Vector4(Road.InLap(s) * rows, rows, 1f / besideRows, 1f));
+            Shader.SetGlobalVector(BesideWayId, new Vector4(slope, Mathf.Log(besideHigh * 0.5f, 2f), besideHigh, 0f));
         }
 
         /// <summary>Everything is built.</summary>
@@ -228,16 +243,19 @@ namespace Slipline
             if (!ready) return;
             Shader.SetGlobalTexture("_TownLight", light); // for the car, see ShadeCar
             Shader.SetGlobalTexture("_CarSun", carSun);
+            Shader.SetGlobalTexture("_Beside", beside);
+            Shader.SetGlobalTexture("_BesideFar", besideFar);
             Shader.SetGlobalVector("_WaterLies", waterLies);
             Shader.SetGlobalVectorArray("_TownBarks", barks);
             Shader.SetGlobalVectorArray("_TownLeaves", leaves);
             Shader.SetGlobalFloat(ThinId, Thin);
         }
 
-        /// <summary>The car is somewhere else: no shade, and no light in the air.</summary>
+        /// <summary>The car is somewhere else: no shade, nothing beside it to mirror, and no light in the air.</summary>
         protected void OnDisable()
         {
             Shader.SetGlobalVector(StripId, Vector4.zero);
+            Shader.SetGlobalVector(BesideId, Vector4.zero);
             Shader.SetGlobalFloat(ThinId, 0f);
             air?.Rest();
         }
@@ -273,8 +291,7 @@ namespace Slipline
             var way = cam.forward;
             float aside = Mathf.Abs(Mathf.DeltaAngle(Mathf.Atan2(way.z, way.x) * Mathf.Rad2Deg, file.lap[metre].heading * Mathf.Rad2Deg));
             float half = Mathf.Atan(Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad) * view.aspect) * Mathf.Rad2Deg;
-            All = allAround > 0 || aside + half > Ahead || Mathf.Abs(way.y) > 0.8f;
-            if (allAround > 0) allAround--;
+            All = aside + half > Ahead || Mathf.Abs(way.y) > 0.8f;
 
             bool mirrored = mirror.Begin(view, car, road);
             Chapter = Draw(metre, All, mirrored);

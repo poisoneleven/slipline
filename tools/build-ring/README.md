@@ -25,6 +25,7 @@ meshes come from there. No two scripts in both folders may have the same name, e
 | `ground.py`, `coarse.py` | the ground as triangles, near and far |
 | `shine.py`, `wet.py`, `lawns.py`, `beams.py` | sunlight and light from the sky (those of `tools/build-sky/evening.json`); wet places; where grass stands up; how high up the air lies in the shade |
 | `insight.py` | what can be seen from each 64 m of the lap: nothing else is drawn |
+| `passing.py` | what the car mirrors as it drives past (`tools/build-town/beside.py`) |
 | `squeeze.py`, `write.py` | textures as graphics cards read them; everything into one file |
 
 `write.py` also writes `Resources/Slipline/Ring/ring.txt`: the number of the file that belongs to this version of the game, and the

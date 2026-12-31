@@ -10,14 +10,15 @@ namespace Slipline
     /// <summary>
     /// Light and air over the town, set up from code: an evening in September, with the sun low in the west, clouds that catch
     /// its light, haze that glows towards it, and long shadows. The sky was calculated beforehand (tools/build-sky), and so were
-    /// the numbers for all this (<see cref="Evening"/>). A reflection probe lets paint and glass reflect the street.
+    /// the numbers for all this (<see cref="Evening"/>). What paint and glass mirror on the maps was recorded beforehand, too
+    /// (Shaders/Beside.hlsl); on the flat ground a reflection probe takes a picture of it.
     ///
     /// Mobile budget: the light in the town was worked out beforehand (tools/build-town/light.py), only the car casts a live
     /// shadow; the probe renders once at start. The only effects over the finished picture are the glow of what is brighter than
     /// white, except at the lowest quality, and the setting of the colours (FinalPicture.cs). Whoever changes sun or sky has to
     /// bake town and ring again.
     /// </summary>
-    [DefaultExecutionOrder(1100)] // after RoadWorld: the probe has to see what is drawn in this frame
+    [DefaultExecutionOrder(1100)] // after the camera and all that draws
     public class SceneLook : MonoBehaviour
     {
         /// <summary>The sky's shader and its two pictures: the clouds, and the air behind them.</summary>
@@ -65,7 +66,7 @@ namespace Slipline
             RenderSettings.fogColor = Linear(Evening.HazeAway).gamma;
             Day();
 
-            // reflections: one realtime probe covering the whole world, rendered once by Reflect()
+            // reflections on the flat ground: one realtime probe covering the whole world, rendered once by Reflect()
             probe = new GameObject("SkyReflections").AddComponent<ReflectionProbe>();
             probe.transform.SetParent(transform, false);
             probe.mode = ReflectionProbeMode.Realtime;

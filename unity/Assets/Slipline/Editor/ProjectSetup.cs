@@ -177,6 +177,8 @@ namespace Slipline.EditorTools
             GameTextures.Check(GameTextures.Smoke);
             GameTextures.Check(GameTextures.Clouds);
             GameTextures.Check(GameTextures.Air);
+            GameTextures.Check(GameTextures.Beside);
+            GameTextures.Check(GameTextures.BesideFar);
             CheckShaders("Town/Town", "Town/TownGround", "Town/TownFront", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Grass", "Town/Horizon", "Town/Air", "Look/Picture", "Look/Smoke", "Look/Sky", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car", "Car/CarDrive");
             for (int i = 0; i < town.pages.Length; i++)
             {

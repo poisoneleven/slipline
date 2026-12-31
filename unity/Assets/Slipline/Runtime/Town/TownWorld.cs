@@ -130,6 +130,7 @@ namespace Slipline
             BuildHorizon(parts[0]);
             foreach (var b in file.blocks)
                 if (b.kind == TownBlock.CarSun) SunOnCar(file.Bytes(b).AsSpan(0, b.size).ToArray(), (int)b.a, (int)b.b);
+            Passing(Resources.Load<Texture2D>(Folder + "beside"), Resources.Load<Texture2D>(Folder + "beside-far"), LapFile.BesideTown);
             var lawns = Resources.Load<TextAsset>(Folder + "grass");
             Grow(lawns.bytes);
             Resources.UnloadAsset(lawns);

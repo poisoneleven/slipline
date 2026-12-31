@@ -151,11 +151,12 @@ class Light:
         sun[k] = lit(R, c[k], n[k], side.astype(np.float32), zero[k], rays.sun_ways(3), [(-1, 0), (0, 0), (1, 0)], 0.06) * (n[k] @ SUN)
         shade = _linear(np.clip(t["tint"][owner], 0, 1)) * 0.42
         self.green = shade * (0.33 * SUNLIGHT + 0.55 * SKY)
+        self.own, self.normal, self.owner = own, n, owner
         base = own * (sun[:, None] * SUNLIGHT)
         self.gives = np.zeros((len(c) + 1, 3))  # the last one: trunks
         self.gives[:-1], self.gives[-1] = base + own * SKY * 0.5, 0.10
-        got, _ = self.gather(c + n * 0.06, n, few)
-        self.gives[:-1] = base + own * got
+        self.around, _ = self.gather(c + n * 0.06, n, few)
+        self.gives[:-1] = base + own * self.around
 
     def gather(self, at, normal, many, spread=None, limit=260.0):
         """The light that arrives at places (n, 3) facing normal, and the share of the sky they see."""
