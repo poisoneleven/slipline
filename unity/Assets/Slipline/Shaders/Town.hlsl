@@ -65,7 +65,7 @@ struct Attributes
 struct Varyings
 {
     float4 positionCS : SV_POSITION;
-    float4 uv : TEXCOORD0;
+    centroid float4 uv : TEXCOORD0;
     float3 positionWS : TEXCOORD1;
     half3 normalWS : TEXCOORD2;
     half4 tint : TEXCOORD3;
@@ -123,7 +123,7 @@ half TownSeen(float3 positionWS)
 // How much sunlight reaches a place: what the light map says, but no more than the car lets through.
 half TownSun(float3 positionWS, float2 place, half share)
 {
-    half sun = SUN_LEAK + (1.0h - SUN_LEAK) * share * SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, place).r;
+    half sun = SUN_LEAK + (1.0h - SUN_LEAK) * share * LightMapSun(SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, place).r);
 #if defined(MAIN_LIGHT_CALCULATE_SHADOWS)
     float2 d = positionWS.xz - _TownCar.xz;
     UNITY_BRANCH if (dot(d, d) < TOWN_CAR_SHADOW * TOWN_CAR_SHADOW) sun = min(sun, MainLightRealtimeShadow(TransformWorldToShadowCoord(positionWS)));
@@ -132,6 +132,14 @@ half TownSun(float3 positionWS, float2 place, half share)
 }
 
 half3 TownAround(half3 root) { return root * root * TOWN_RANGE; }
+
+// Light walls in the evening sun send back twice as much as a screen can show. The more there is, the more of it is held back, as
+// on film; so they keep their colour, and what is on them can still be seen.
+half3 TownHeld(half3 c)
+{
+    half m = max(max(c.r, c.g), max(c.b, 0.01h));
+    return c * ((min(m, 0.6h) + 0.6h * (1.0h - exp(min(0.6h - m, 0.0h) / 0.6h))) / m);
+}
 
 // The way a place faces that has a relief, from the way its triangle faces and how the texture lies on it (Christian Schüler,
 // "Normal mapping without precomputed tangents"). relief: red, green: right and up in the texture, 128 = flat; blue: roughness
@@ -163,7 +171,7 @@ half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass, half4
     half nl = saturate(dot(n, l)), nv = saturate(abs(dot(n, v)) + 0.001h);
     // the light from around was worked out for the triangle; what leans upwards gets more of it
     half3 around = TownAround(i.light.rgb) * (1.0h + 0.6h * (n.y - normalize(i.normalWS).y));
-    half3 c = albedo * (sun * nl + around);
+    half3 c = TownHeld(albedo * (sun * nl + around));
 
     half3 h = normalize(l + v), r = reflect(-v, n);
     float a = max(rough * rough, 0.014), a2 = a * a, nh = saturate(dot(n, h)), q = nh * nh * (a2 - 1.0) + 1.0;
@@ -300,13 +308,13 @@ Varyings LeafVertex(Attributes v)
 }
 
 // An edge as sharp as the picture allows, softened over one pixel by the multisampling
-half TownCover(half a) { return saturate((a - 0.5h) / max(half(fwidth(a)), 0.01h) + 0.5h); }
+half TownCover(half a) { return saturate((a - 0.5h) / clamp(half(fwidth(a)), 0.01h, 1.0h) + 0.5h); }
 
 half4 LeafFragment(Varyings i) : SV_Target
 {
     half4 t = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy);
     half cover = TownCover(t.a) * TownSeen(i.positionWS) * i.tint.a;
-    clip(cover - 0.02h);
+    clip(cover - 0.13h);
     half3 sun = _MainLightColor.rgb * TownSun(i.positionWS, i.uv.zw, i.light.a);
     half facing = dot(normalize(i.normalWS), half3(_MainLightPosition.xyz));
     half3 c = t.rgb * i.tint.rgb * (sun * (saturate(facing) + 0.25h * saturate(-facing)) + TownAround(i.light.rgb)); // some light shines through
@@ -329,7 +337,7 @@ half4 _TownBarks[7], _TownLeaves[7]; // linear colours of the kinds
 struct TreeVaryings
 {
     float4 positionCS : SV_POSITION;
-    float4 uv : TEXCOORD0;    // place in the two pictures
+    centroid float4 uv : TEXCOORD0;    // place in the two pictures
     half4 leaf : TEXCOORD1;   // colour of the leaves; how much of the picture is to be seen
     half4 wood : TEXCOORD2;   // colour of the wood; how much of the second picture to take
     half3 light : TEXCOORD3;  // sun, light from the sky, distance (m; in the mirror: clearness of the air)
@@ -375,7 +383,7 @@ half4 TreeStuff(TreeVaryings i) // alpha: how much of the place it covers
 half4 TreeFragment(TreeVaryings i) : SV_Target
 {
     half4 c = TreeStuff(i);
-    clip(c.a - 0.02h);
+    clip(c.a - 0.13h);
     return half4(TownFog(c.rgb, i.light.z, i.positionCS, i.haze), c.a);
 }
 
@@ -388,7 +396,7 @@ half4 MirrorTone(half3 c, float3 p) { return MirrorTone(c, distance(p, _WorldSpa
 
 half3 MirrorLight(Varyings i)
 {
-    half sun = SUN_LEAK + (1.0h - SUN_LEAK) * i.light.a * SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, i.uv.zw).r;
+    half sun = SUN_LEAK + (1.0h - SUN_LEAK) * i.light.a * LightMapSun(SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, i.uv.zw).r);
     return _MainLightColor.rgb * (sun * saturate(dot(normalize(i.normalWS), half3(_MainLightPosition.xyz)))) + TownAround(i.light.rgb);
 }
 

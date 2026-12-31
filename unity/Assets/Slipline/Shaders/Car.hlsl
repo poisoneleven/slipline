@@ -127,7 +127,7 @@ half CarShade(float3 positionWS, float up)
     float2 d = positionWS.xz - _TownStripAt.xz, sun = l.xz / max(l.y, 0.1), low = CarPlace(d - sun * up), high = CarPlace(d + sun * (CAR_UP - up));
     float inner = clamp(low.y, -6.0, 6.0); // farther out the light map is coarser (light.py)
     float2 place = _TownStrip.xy + float2(low.x * _TownStrip.z, (inner + (low.y - inner) * 0.625) * _TownStripWay.w);
-    half road = SAMPLE_TEXTURE2D_LOD(_TownLight, sampler_TownLight, place, 0).r;
+    half road = LightMapSun(SAMPLE_TEXTURE2D_LOD(_TownLight, sampler_TownLight, place, 0).r);
     half above = SAMPLE_TEXTURE2D_LOD(_CarSun, sampler_CarSun, _CarSunAt.xy + float2(high.x, clamp(high.y, -7.7, 7.7)) * _CarSunAt.zw, 0).r;
     return half(lerp(1.0, lerp(road, above, smoothstep(0.2, 0.7, up)), _TownStrip.w));
 }

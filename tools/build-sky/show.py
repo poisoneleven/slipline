@@ -1,5 +1,11 @@
-# show.py <folder> <out.png> az,el,fov[,w,h] ... : the sky from the game's own pictures, as its camera and last step show it
-import sys, os, numpy as np
+"""Shows the sky from the game's own two pictures, as its camera and its last step (Picture.hlsl) show it.
+
+show.py <folder with the pictures> <out.png> azimuth,height,angle[,width,height] ...
+"""
+
+import sys
+
+import numpy as np
 from PIL import Image
 from scipy.ndimage import map_coordinates
 

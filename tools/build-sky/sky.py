@@ -1,21 +1,32 @@
 """The evening sky: clear air, high streaks of ice (cirrus) and a field of cumulus, seen from the ground all around.
 
-sky.py <out folder> <pixels for 180 degrees> <samples per pixel, square root> [key=value ...]
+    sky.py <out folder> <pixels for 180 degrees> <samples per pixel, square root> [key=value ...]
+
+PUFFS: folder with the simulated puffs of smoke (tools/build-smoke) that the clouds are heaped up from. Writes sky.npz: the clouds
+(their light, and how much they hide) for all directions, the clear air behind them, and how bright sun and sky are.
 """
 
-import os, sys, time, json
+import hashlib
+import json
+import os
+import pickle
+import sys
+import time
+
 import numpy as np
 from numba import njit, prange
-import atmosphere as air, clouds
-from PIL import Image
+from scipy.ndimage import gaussian_filter
 
-P = dict(
-    haze=0.09, height=15.0, azimuth=248.0, seed=7, cover=0.09, cirrus=0.20, base=1.45, bright=0.75, shade=1.0, big=11, flocks=0, part0=0, part1=1, soft=1.0
-)
+import atmosphere as air
+import clouds
+
+# haze: optical depth; height, azimuth: of the sun (degrees); cover: share of the land under clouds; cirrus: how dense; base: how
+# high clouds begin (km); bright: exposure; shade: how light the shaded sides are; big: number of large clouds
+P = dict(haze=0.09, height=15.0, azimuth=248.0, seed=7, cover=0.09, cirrus=0.20, base=1.45, bright=0.75, shade=1.0, big=11, soft=1.0)
 STOPS = np.array([1.5, 3, 5, 8, 12, 17, 24, 33, 45, 60, 90.0])
-EYE = 0.1
-BEND = 3.0
-OCT = 4
+EYE = 0.1  # km above the land
+BEND = 3.0  # the picture has more rows near the horizon: Shaders/Sky.hlsl
+OCT = 4  # how often light is counted that has been scattered before
 
 
 def rise(v):
@@ -45,8 +56,6 @@ def sheet(q, x, y):
 def draw(
     W,
     H,
-    x0,
-    x1,
     ss,
     up,
     S,
@@ -73,11 +82,11 @@ def draw(
     seed,
 ):
     """items: x, y, z of a cloud's corner (km), which shape, scale, mirrored, nearest and farthest distance."""
-    out = np.zeros((H, x1 - x0, 4), np.float32)
+    out = np.zeros((H, W, 4), np.float32)
     R = 6371.0
     for y in prange(H):
         np.random.seed(seed + y)
-        for x in range(x0, x1):
+        for x in range(W):
             acc = np.zeros(4)
             for s in range(ss * ss):
                 a = (x + (s % ss + np.random.random()) / ss) / W * 2 * np.pi
@@ -216,20 +225,14 @@ def draw(
                         g = np.zeros(3)
                         f3 = np.zeros(3)
                         for col in range(3):
-                            F = (
-                                lambda A: (
-                                    (A[iy, ix, i, col] * (1 - gx) + A[iy, ix1, i, col] * gx) * (1 - gy)
-                                    + (A[iy + 1, ix, i, col] * (1 - gx) + A[iy + 1, ix1, i, col] * gx) * gy
-                                )
-                                * (1 - c)
-                                + (
-                                    (A[iy, ix, i + 1, col] * (1 - gx) + A[iy, ix1, i + 1, col] * gx) * (1 - gy)
-                                    + (A[iy + 1, ix, i + 1, col] * (1 - gx) + A[iy + 1, ix1, i + 1, col] * gx) * gy
-                                )
-                                * c
-                            )
-                            g[col] = F(left)
-                            f3[col] = F(front)
+                            for A, B in ((left, g), (front, f3)):
+                                near = (A[iy, ix, i, col] * (1 - gx) + A[iy, ix1, i, col] * gx) * (1 - gy) + (
+                                    A[iy + 1, ix, i, col] * (1 - gx) + A[iy + 1, ix1, i, col] * gx
+                                ) * gy
+                                next_ = (A[iy, ix, i + 1, col] * (1 - gx) + A[iy, ix1, i + 1, col] * gx) * (1 - gy) + (
+                                    A[iy + 1, ix, i + 1, col] * (1 - gx) + A[iy + 1, ix1, i + 1, col] * gx
+                                ) * gy
+                                B[col] = near * (1 - c) + next_ * c
                         c0 += g0 * g[0] + (was - clear) * f3[0]
                         c1 += g1 * g[1] + (was - clear) * f3[1]
                         c2 += g2 * g[2] + (was - clear) * f3[2]
@@ -261,7 +264,7 @@ def draw(
                 acc[1] += c1
                 acc[2] += c2
                 acc[3] += 1 - clear
-            out[y, x - x0] = acc / (ss * ss)
+            out[y, x] = acc / (ss * ss)
     return out
 
 
@@ -305,8 +308,6 @@ def smear(q, u, v):
 
 def cirrus(rng, n=2048):
     """Ice that falls out of small patches and is drawn out by the wind: noise smeared along slowly turning lines."""
-    from scipy.ndimage import map_coordinates
-
     k = np.hypot(np.fft.fftfreq(n, 1 / n)[:, None], np.fft.rfftfreq(n, 1 / n)[None])
     k[0, 0] = 1
 
@@ -318,9 +319,6 @@ def cirrus(rng, n=2048):
     u, v = np.cos(turn), np.sin(turn)
     seedn = 0.6 * noise(60, 2.0) + 0.6 * noise(25, 2.0)
     seedn = np.maximum(seedn - 0.5, 0) ** 1.2
-    X, Y = np.meshgrid(np.arange(n, dtype=np.float32), np.arange(n, dtype=np.float32), indexing="ij")
-    out = np.zeros((n, n), np.float32)
-    w = 0.0
     out = smear(seedn, u.astype(np.float32), v.astype(np.float32))
     where = np.clip((noise(3, 2.4) - 0.15) / 1.1, 0, 1) ** 1.3 * np.clip(0.75 + 0.35 * noise(14, 2.0), 0, 2)
     out = out / np.percentile(out, 97) * where
@@ -362,17 +360,11 @@ def main():
     expose = P["bright"] * 0.6 / around[1]
     say("sunlight", (sun * expose).round(2), "sky", (around * expose).round(2))
     # clouds
-    here = os.path.dirname(os.path.abspath(__file__))
-    files = [os.environ.get("PUFFS", here + "/../../smoke/w/") + f for f in ("f11.npz", "f23.npz", "f5.npz", "f42.npz")]
-    puffs = clouds.load(files)
+    puffs = clouds.load([os.path.join(os.environ["PUFFS"], "%d.npz" % k) for k in (11, 23, 5, 42)])
     say(len(puffs), "puffs")
-    import hashlib, pickle
-
-    keep = os.path.join(
-        folder,
-        "..",
-        "kinds-%s.pkl" % hashlib.md5((repr([P[k] for k in ("height", "azimuth", "seed", "soft")]) + open(clouds.__file__).read()).encode()).hexdigest()[:10],
-    )
+    # making the clouds takes longest: they are kept as long as the sun and clouds.py stay as they are
+    made = repr([P[k] for k in ("height", "azimuth", "seed", "soft")]) + open(clouds.__file__).read()
+    keep = os.path.join(folder, "clouds-%s.pkl" % hashlib.md5(made.encode()).hexdigest()[:10])
     kinds, state = pickle.load(open(keep, "rb")) if os.path.exists(keep) else ([], None)
     for i in range(0 if kinds else 32):
         kind = i % 3 if i < 24 else 3
@@ -407,8 +399,6 @@ def main():
     foot = np.array([k[2] for k in kinds])
     say(len(kinds), "clouds, %.0f MB" % (V.nbytes / 1e6))
     # where they stand: groups, with gaps between them
-    from scipy.ndimage import gaussian_filter
-
     F = gaussian_filter(rng.standard_normal((256, 256)), 9, mode="wrap")
     F = (F - F.mean()) / F.std()
     items = []
@@ -442,19 +432,6 @@ def main():
     for i in range(int(P["big"])):  # some large ones all around, far enough away to be seen whole
         a, r = (i + rng.uniform(0.15, 0.85)) / P["big"] * 2 * np.pi, rng.uniform(8.5, 21)
         put(24 + i % 8, r * np.sin(a), r * np.cos(a), P["base"], rng.uniform(0.85, 1.25))
-    for i in range(int(P["flocks"])):  # flocks of small ones, higher up
-        a, r, w = rng.uniform(0, 2 * np.pi), 14 + 34 * np.sqrt(rng.random()), rng.uniform(1.6, 4.0)
-        mx, my = r * np.sin(a), r * np.cos(a)
-        t = np.radians(35) + rng.normal(0, 0.3)
-        for j in range(int(rng.integers(25, 80))):
-            p, q = rng.normal(0, 1), rng.normal(0, 0.38)
-            put(
-                [1, 4, 7, 10, 13, 16, 19, 22][rng.integers(8)],
-                mx + w * (np.cos(t) * p - np.sin(t) * q),
-                my + w * (np.sin(t) * p + np.cos(t) * q),
-                4.4 + rng.normal(0, 0.08),
-                rng.uniform(0.35, 0.75) * np.exp(-0.25 * p * p),
-            )
     items = np.array(items)
     items = items[np.argsort(items[:, 6] + items[:, 7])]
     NB = 720
@@ -470,12 +447,9 @@ def main():
     ice = cirrus(rng) * P["cirrus"]
     ice_sun = air.look(T, 8.5, S[2] + 0.03) / np.pi
     say("ice")
-    x0, x1 = int(P["part0"] * W), int(P["part1"] * W)
     img = draw(
         W,
         H,
-        x0,
-        x1,
         ss,
         up,
         S,
@@ -502,12 +476,9 @@ def main():
         11,
     )
     say("drawn")
-    if x1 - x0 < W:
-        full = np.zeros((H, W, 4), np.float32)
-        full[:, x0:x1] = img
-        img = full
     np.savez(folder + "/sky.npz", clouds=img, clear=clearsky, fup=fup, up=up, sun=sun, around=around, expose=expose, S=S, seen=P["azimuth"])
     json.dump(P, open(folder + "/sky.json", "w"))
 
 
-main()
+if __name__ == "__main__":
+    main()

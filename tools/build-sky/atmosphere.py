@@ -64,11 +64,8 @@ def table(HAZE, nh=48, nm=128):
     T = np.zeros((nh, nm, 3))
     for i in prange(nh):
         for j in range(nm):
-            T[i, j] = through(
-                (i / (nh - 1)) ** 2 * (TOP - GROUND) * 0.999,
-                (j / (nm - 1)) * 2 - 1 if False else np.sign(j / (nm - 1) * 2 - 1) * (j / (nm - 1) * 2 - 1) ** 2,
-                HAZE,
-            )
+            mu = j / (nm - 1) * 2 - 1
+            T[i, j] = through((i / (nh - 1)) ** 2 * (TOP - GROUND) * 0.999, np.sign(mu) * mu * mu, HAZE)
     return T
 
 
@@ -122,7 +119,7 @@ def again(T, HAZE, nh=20, nm=32):
                     F += got
                     clear = clear * step
                 if hits:
-                    up = (r * s - (-far) * 0 + far * (x * sx + z * s)) / GROUND
+                    up = (r * s + far * (x * sx + z * s)) / GROUND
                     L += clear * look(T, 0.0, up) * max(up, 0.0) * SOIL / np.pi
             M[i, j] = (L / k) / (1 - np.minimum(F / k, 0.95))
     return M
@@ -209,12 +206,9 @@ def toward(height, azimuth):
     return np.array([np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e)])
 
 
-if __name__ == "__main__":
-    import time
-
+if __name__ == "__main__":  # how sun and sky look at several heights of the sun, for more or less haze
     for depth in (0.08, 0.14, 0.22):
         H = haze(depth)
-        t0 = time.time()
         T = table(H)
         M = again(T, H)
         for el in (10, 15, 20, 38):
@@ -240,5 +234,4 @@ if __name__ == "__main__":
                 (L[18, 0] * k).round(2),
                 "zenith",
                 (L[-1, 0] * k).round(2),
-                "%.1f s" % (time.time() - t0),
             )

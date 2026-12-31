@@ -26,6 +26,7 @@ from lap import ACROSS, HEIGHT, LEVEL, ORIGIN, PIECE, RAMP, WIDTH, ground, lap
 from survey import WORK, utm
 
 sys.path.insert(1, sys.path[0] + "/../build-town")
+import rays  # noqa: E402
 from mesh import triangulate  # noqa: E402
 
 STEP = 1 / 200
@@ -96,20 +97,24 @@ def stations(L, kerbs):
     return s[~drop]
 
 
+def columns(L, s):
+    """Where the road has corners at these metres, from its left to its right edge, and whether there is a slab of concrete."""
+    half = L.pick(L.half, s)
+    slab, inside = np.zeros(len(s), bool), half / 2
+    for a, b, w in SLABS:
+        t = np.clip(np.minimum((s - a + 12) / 12, (b + 12 - s) / 12), 0, 1)
+        inside = inside * (1 - t) + w * t
+        slab |= (s >= a) & (s <= b)
+    return np.stack([half, half - inside, 0 * half, -half / 2, -half], 1), slab
+
+
 def ribbon(L):
     kerbs = np.load(WORK + "/kerbs.npz")["kerbs"]
     lines = np.load(WORK + "/lines.npz")["line"]
     verge = np.load(WORK + "/verge.npz")
     s = stations(L, kerbs)
     half = L.pick(L.half, s)
-    # ---- how far out the columns lie
-    wide = np.zeros(len(s))
-    inside = half / 2
-    for a, b, w in SLABS:
-        t = np.clip(np.minimum((s - a + 12) / 12, (b + 12 - s) / 12), 0, 1)
-        inside = inside * (1 - t) + w * t
-        wide = np.maximum(wide, (s >= a) & (s <= b))
-    asphalt = np.stack([half, half - inside, 0 * half, -half / 2, -half], 1)
+    asphalt, concrete = columns(L, s)
     beyond = np.array([0, 0.45, 0.95, 1.7, 3.0, 5.0, 7.5, 99])
     out = []
 
@@ -137,7 +142,7 @@ def ribbon(L):
     grid = lambda name, a, u: _grid(verge[name], s[a], u)
     # ---- the road
     kind = np.full((len(s) - 1, 4), ASPHALT)
-    slab = (wide[:-1] > 0) & (wide[1:] > 0)
+    slab = concrete[:-1] & concrete[1:]
     kind[slab, 0] = CONCRETE
     line = np.array([maximum_filter1d(v, 61, mode="wrap") for v in lines])
 
@@ -404,8 +409,31 @@ def land(L, C):
     return k, piece
 
 
-def far(L, C):
-    """The whole country around, in large squares: seen only from afar, and cut down where the track runs."""
+def pressed(P, tri, near, gap=2.0):
+    """Heights of the far country's corners. Its large squares would lie across narrow valleys like lids: they go down until all of
+    them are at least "gap" below the land near the track."""
+    z, none = P[:, 2].copy(), np.zeros((0, 3, 3), np.float32)
+    start = (near - [0, 0, gap]).astype(np.float32)
+    up = np.broadcast_to(np.array([0, 0, 1], np.float32), start.shape)
+    for _ in range(20):
+        R = rays.Rays(np.c_[P[:, :2], z][tri], none, none[..., :2], np.ones((1, 1), bool))
+        what, by = R.first(start, up)
+        hit = what >= 0
+        if not hit.any():
+            break
+        need, down = np.zeros(len(tri)), np.zeros(len(z))
+        np.maximum.at(need, what[hit], by[hit])
+        for j in range(3):
+            np.maximum.at(down, tri[:, j], need)
+        z -= down + 0.05 * (down > 0)
+    assert not hit.any(), "the far country still covers land near the track"
+    print("  far country: %d of %d corners pressed down, by up to %.0f m" % ((z < P[:, 2]).sum(), len(z), (P[:, 2] - z).max()))
+    return z
+
+
+def far(L, C, near):
+    """The whole country around, in large squares: seen only from afar, and cut down where the track runs.
+    near: the triangles of the ribbon and of the land beside it."""
     lo, hi = L.p.min(0) - 6500, L.p.max(0) + 6500
     x0, y0 = np.floor(lo / 512) * 512
     cells = squares(L, (x0, y0, *hi), 64, {128: 260, 256: 900, 512: 2600}, 512)
@@ -430,6 +458,8 @@ def far(L, C):
     crown = np.where(unknown[:, None], CROWN, crown)
     colour = tint * (1 - w[:, None]) + crown * w[:, None]
     P = np.c_[v, z]
+    q = np.unique(near[..., :3].reshape(-1, 3), axis=0) * STEP
+    P[:, 2] = pressed(P, tri, q[L.tree.query(q[:, :2])[0] < 300])
     n = np.cross(P[tri[:, 1]] - P[tri[:, 0]], P[tri[:, 2]] - P[tri[:, 0]])
     N = np.zeros_like(P)
     for j in range(3):
@@ -440,10 +470,8 @@ def far(L, C):
 
 
 def make(name):
-    """One of the three parts of the ground, with the pieces it belongs to."""
+    """One of the two parts of the ground near the track, with the pieces it belongs to."""
     L, C = lap(), Country()
-    if name == "far":
-        return far(L, C), None
     tri, piece = (ribbon if name == "ribbon" else land)(L, *([C] if name == "land" else []))
     P = pickle.load(open(WORK + "/paved.pkl", "rb"))
     grey = lambda q: np.clip(np.clip(C.at(C.ground, q), 40, 230) / 128 * np.array([0.455, 0.455, 0.465]) * [1.0, 0.985, 0.96], 0.28, 0.78)
@@ -453,8 +481,9 @@ def make(name):
 
 
 def main():
-    with multiprocessing.Pool(3) as pool:
-        (a, pa), (b, pb), (c, _) = pool.map(make, ("ribbon", "land", "far"), chunksize=1)
+    with multiprocessing.Pool(2) as pool:
+        (a, pa), (b, pb) = pool.map(make, ("ribbon", "land"), chunksize=1)
+    c = far(lap(), Country(), np.concatenate([a, b]))
     print("ribbon: %d triangles" % len(a))
     print("land: %d triangles; heights %.0f to %.0f" % (len(b), b[..., 2].min() * STEP, b[..., 2].max() * STEP))
     print("far country: %d triangles" % len(c))

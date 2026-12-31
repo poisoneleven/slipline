@@ -9,15 +9,19 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import rays
-from evening import SKY, SUN, SUNLIGHT
+from evening import HAZE, SKY, SUN, SUNLIGHT, heaven
 from export import STEP
 from light import RANGE, _linear
 from mesh import MATERIALS
 from rays import LEAF
 from read import Town, uv_steps
 
-SIDE, GROUND = _linear((0.66, 0.69, 0.72)), _linear((0.46, 0.44, 0.40))
-HAZE = _linear((0.78, 0.84, 0.90))
+
+
+def haze(d):
+    """The haze in the directions d (Haze.hlsl)."""
+    x = (d[:, :2] @ (SUN[:2] / np.hypot(*SUN[:2])) / np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-6) * 0.5 + 0.5)[:, None]
+    return HAZE[0] + (HAZE[1] - HAZE[0]) * x**6
 
 
 def srgb(c):
@@ -66,17 +70,18 @@ class Look:
         return Image.fromarray((im * 255).astype(np.uint8))
 
     def shade(self, eye, d):
+        """What is seen from the places eye (one, or one for each) in the directions d."""
         T, S, L = self.town, self.town.solid, self.light
-        what, far = self.R.first(np.broadcast_to(eye, d.shape), d, 900.0)
+        eye = np.broadcast_to(np.asarray(eye, np.float32), d.shape)
+        what, far = self.R.first(eye, d, 900.0)
         for _ in range(6):  # like the game it shows surfaces from their front only
             q = np.flatnonzero((what >= 0) & (what < len(self.ids)))
             q = q[(self.face[what[q]] * d[q]).sum(1) > 0]
             if not len(q):
                 break
-            w, f = self.R.first(eye + d[q] * (far[q] + 0.002)[:, None], d[q], 900.0)
+            w, f = self.R.first(eye[q] + d[q] * (far[q] + 0.002)[:, None], d[q], 900.0)
             what[q], far[q] = w, far[q] + 0.002 + f
-        up = np.clip(d[:, 2:], 0, 1) ** 0.55
-        out = HAZE * (1 - up) + _linear((0.44, 0.61, 0.83)) * up
+        out, mist = heaven(d), haze(d)
         P = eye + d * far[:, None]
         for leaf in (False, True):
             q = np.flatnonzero((what <= -2) if leaf else (what >= 0) & (what < len(self.ids)))
@@ -122,7 +127,7 @@ class Look:
             c = albedo * (SUNLIGHT * (share * (np.clip(face, 0, 1) + back))[:, None] + around * (shade if leaf else 1))
             c[row < 0] = (1, 0, 1)
             fog = np.clip((620 - far[q]) / (620 - 150), 0, 1)[:, None]
-            out[q] = HAZE * (1 - fog) + c * fog
+            out[q] = mist[q] * (1 - fog) + c * fog
         q = np.flatnonzero(what >= len(self.ids))
         out[q] = 0.05
         return out.astype(np.float32)
@@ -138,7 +143,7 @@ class Look:
         lit = self.R.free(P[q] + N * 0.02 - d[q] * 0.03, np.broadcast_to(SUN, N.shape), 80.0)
         c = _linear(np.stack([t["r"], t["g"], t["b"]], 1) / 255) * 0.42 * (SUNLIGHT * (lit * np.clip(N @ SUN, 0, 1))[:, None] + SKY * 0.7)
         fog = np.clip((620 - far[q]) / (620 - 150), 0, 1)[:, None]
-        out[q] = HAZE * (1 - fog) + c * fog
+        out[q] = haze(d[q]) * (1 - fog) + c * fog
 
 
 if __name__ == "__main__":

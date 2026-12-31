@@ -313,6 +313,23 @@ def _grow(value, known, w, h, start, rounds):
 
 
 @numba.njit(cache=True)
+def _soften(value, w, h, start):
+    """Each texel gets a little of its neighbours in the same rectangle (a cubic B-spline). Or the shadows of thin things, like the
+    arm of a street lamp, would look like strings of beads. The game makes the edges a little sharper again."""
+    for c in range(len(w)):
+        W, H, base = w[c], h[c], start[c]
+        for step, count, lines, across in ((1, W, H, W), (W, H, W, 1)):
+            for line in range(lines):
+                k = base + line * across
+                before = value[k]
+                for i in range(count):
+                    here = value[k]
+                    after = value[k + step] if i < count - 1 else here
+                    value[k] = (before + 4 * here + after) / 6
+                    before, k = here, k + step
+
+
+@numba.njit(cache=True)
 def _pack(w, h, order, width):
     """Lays rectangles into a strip: always where the skyline is lowest."""
     sky = np.zeros(width // 4, np.int64)
@@ -436,6 +453,7 @@ def main(source, sights, textures, target):
     even = hi - lo < 0.07
     even[:ROWS] = False
     _grow(value, known, C.w, C.h, start, 3)
+    _soften(value, C.w, C.h, start)
     keep = np.flatnonzero(~even)
     order = keep[np.lexsort((-C.w[keep], -C.h[keep], keep >= ROWS))]  # strips first
     x, y, height = _pack(C.w, C.h, order, WIDTH)

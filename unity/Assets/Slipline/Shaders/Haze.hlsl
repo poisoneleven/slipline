@@ -12,6 +12,10 @@ half4 _TownZenith; // colour of the sky straight above
 
 #define SUN_LEAK 0.05h // this share of the sunlight gets into the shade as well (Sun.shadowStrength in SceneLook.cs)
 
+// How much sun there is where a light map says "lit". The maps are a little soft, or the shadows of thin things would look like
+// strings of beads (tools/build-town/light.py). Here their edges get sharp again.
+half LightMapSun(half lit) { return saturate(lit * 2.0h - 0.5h); }
+
 // way: from the eye to the place, or from there on (as seen from above; any length)
 half3 TownHaze(float2 way)
 {

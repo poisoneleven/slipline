@@ -5,7 +5,8 @@ import os
 
 import numpy as np
 
-_E = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build-sky", "evening.json")))
+FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build-sky", "evening.json")
+_E = json.load(open(FILE))
 _h, _a = np.radians([_E["height"], _E["azimuth"]])
 SUN = np.array([np.sin(_a) * np.cos(_h), np.cos(_a) * np.cos(_h), np.sin(_h)])  # the way to the sun
 SUNLIGHT = np.array(_E["sunlight"])  # what a white wall that faces the sun gives off

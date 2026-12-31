@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 from survey import WORK
 
 sys.path.insert(1, sys.path[0] + "/../build-town")
+import evening  # noqa: E402
 import foliage  # noqa: E402
 import pack  # noqa: E402
 from chapters import RANGE, _index  # noqa: E402
@@ -467,7 +468,8 @@ def pictures(shapes, groups, texture, cover, tall, wide):
     single = len(shapes)
     shapes = shapes + [g for four in groups for g in four]
     os.makedirs(WORK + "/pictures", exist_ok=True)
-    _names = [hashlib.sha1(b"".join(np.ascontiguousarray(v).tobytes() for v in (s.at, s.normal, s.uv, s.colour, texture)) + b"%d 3 1" % tall).hexdigest()[:16] for s in shapes]
+    light = open(evening.FILE, "rb").read()
+    _names = [hashlib.sha1(b"".join(np.ascontiguousarray(v).tobytes() for v in (s.at, s.normal, s.uv, s.colour, texture)) + b"%d 3 1" % tall + light).hexdigest()[:16] for s in shapes]
     foliage._shapes, foliage._texture = shapes, texture
     foliage._rays = [Seen(s, s.rays(cover)) for s in shapes]
     foliage._half = [seen(s, r) for s, r in zip(shapes, foliage._rays)]

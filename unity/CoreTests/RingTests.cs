@@ -30,7 +30,7 @@ static class RingTests
         {
             c => Lap(file, c), c => Meshes(Open(), c), c => Painted(Open(), c), c => Trees(Open(), c), c => Sheets(Open(), c),
             c => { var f = Open(); GrassTests.Run("ring's grass", f, f.Lawns(), 337, c); },
-            c => { var f = Open(); AirTests.Run("ring's air", f, Light(f), f.Beams(), 3, c); },
+            c => { var f = Open(); AirTests.Run("ring's air", f, Light(f), OnCars(f), f.Beams(), 3, c); },
             c => Drives(p, file, c),
         };
         var said = new List<(string, bool, string)>[jobs.Length];
@@ -46,6 +46,8 @@ static class RingTests
         foreach (var b in f.blocks) if (b.kind == RingBlock.Light) Buffer.BlockCopy(f.Bytes(b), 0, all, b.a, b.size);
         return all;
     }
+
+    static byte[] OnCars(RingFile f) { f.Find(RingBlock.CarSun, out var b); return f.Bytes(b).AsSpan(0, b.size).ToArray(); }
 
     /// <summary>The course is a closed, smooth road, as wide and as steep as the real one.</summary>
     static void Lap(RingFile f, Action<string, bool, string> check)

@@ -99,10 +99,14 @@ half3 RingStuff(RingVaryings i, half4 track, bool plain, out half3 relief, out h
 half4 RingLit(RingVaryings i, half4 track, half3 t, half3 relief, half bump, float2 at, bool wood, bool hard)
 {
     half3 facet = normalize(i.v.normalWS), n = TownFacing(i.v.positionWS, facet, at, half3((relief.rg - 0.50196h) * bump + 0.50196h, relief.b));
-    UNITY_BRANCH if (wood) // the roof of a wood: crowns catch the sun whichever way the slope faces, nothing shines
+    UNITY_BRANCH if (wood) // the roof of a wood: crowns are balls that the sun lights from one side, nothing shines
     {
-        half3 sun = _MainLightColor.rgb * (TownSun(i.v.positionWS, i.v.uv.zw, i.v.light.a) * saturate(dot(n, half3(_MainLightPosition.xyz)) * 0.55h + 0.40h));
+        half3 L = half3(_MainLightPosition.xyz);
         float3 way = i.v.positionWS - _WorldSpaceCameraPos;
+        half behind = -half(dot(way, L) / max(length(way), 0.01)); // 1: the sun is behind the eye, so it sees the balls' bright sides
+        half ball = 0.2122h + behind * (0.3333h + behind * 0.1212h), face = dot(facet, L);
+        half bright = (ball * 1.15h + (dot(n, L) - face) * 0.55h) * smoothstep(-0.16h, 0.20h, face); // on a slope that turns away, each crown stands in the shade of the next
+        half3 sun = _MainLightColor.rgb * (TownSun(i.v.positionWS, i.v.uv.zw, i.v.light.a) * max(bright, 0.0h));
         return half4(TownFog(t * (sun + TownAround(i.v.light.rgb)), length(way), i.v.positionCS, TownHaze(way.xz)), 1.0h);
     }
     half rough = relief.b, level = track.r * _WaterLies.x;

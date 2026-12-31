@@ -26,7 +26,7 @@ import carsun  # noqa: E402
 import rays  # noqa: E402
 from evening import SKY, SUN, SUNLIGHT, heaven  # noqa: E402
 from foliage import turned  # noqa: E402
-from light import RANGE, _edges, _linear  # noqa: E402
+from light import RANGE, _edges, _linear, _soften  # noqa: E402
 
 GAME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../unity/Assets/Slipline/Resources/Slipline/")
 AROUND = 230.0   # m: what stands farther from the track than this throws no light and no shade on it
@@ -96,7 +96,8 @@ class Scene:
     def plant(self, which):
         """The cards of trees as triangles: wood, leaves with their places in the picture, and whose they are."""
         t = self.trees
-        wood, leaves, uv, owner = [], [], [], []
+        none = np.zeros((0, 3, 3), np.float32)
+        wood, leaves, uv, owner = [none], [none], [none[..., :2]], [which[:0]]
         base = np.stack([t["x"], t["y"], t["z"]], 1)
         k = [[0, 1, 2], [0, 2, 3]]
         for m in np.unique(t["model"][which]).astype(int):
@@ -199,6 +200,7 @@ def strip(S, R, row):
     j = np.flatnonzero(_edges(value, np.ones(len(value), bool), *size))
     spots = rays.spread(12) * 2 - 1
     value[j] = lit(R, at[j], n[j], su[j], sv[j], rays.sun_ways(12)[np.random.default_rng(1).permutation(12)], spots, 0.09)
+    _soften(value, *size)
     return value.reshape(2 * STRIP, WIDTH), len(j)
 
 

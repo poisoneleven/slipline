@@ -20,11 +20,11 @@ namespace Slipline
         /// <summary>The middle of the piece: so far ahead of the camera, and so high above the road (m).</summary>
         const float Ahead = 42f, Up = 5f;
         /// <summary>How much light there is; how much of a beam is seen, against wide and against narrow surroundings; how bright it gets at most.</summary>
-        const float Strength = 0.035f, AgainstWide = 3f, AgainstNarrow = 8f, Limit = 0.3f;
+        const float Strength = 0.028f, AgainstWide = 3f, AgainstNarrow = 8f, Limit = 0.3f;
         /// <summary>Smoothing towards the sun: places from one look to the next.</summary>
         const float Smooth = 1.5f;
         /// <summary>Colour of the light in the air; alpha: how much of it shows before the sky.</summary>
-        static readonly Vector4 Colour = new Vector4(1f, 0.86f, 0.66f, 0.55f);
+        static readonly Vector4 Colour = new Vector4(1f, 0.79f, 0.50f, 0.55f);
 
         static readonly int EyeId = Shader.PropertyToID("_AirEye"), ColourId = Shader.PropertyToID("_AirColour"), InsetId = Shader.PropertyToID("_AirInset"), PictureId = Shader.PropertyToID("_Air"),
             ShadeId = Shader.PropertyToID("_AirShade"), RoughId = Shader.PropertyToID("_AirRough"), SizeId = Shader.PropertyToID("_AirSize"), CornerId = Shader.PropertyToID("_AirCorner"), RightId = Shader.PropertyToID("_AirRight"),

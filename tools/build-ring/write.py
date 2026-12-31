@@ -23,6 +23,7 @@ import numpy as np
 import shapely
 from scipy.ndimage import minimum_filter1d
 
+from ground import columns
 from lap import ACROSS, HEIGHT, INNER, INNER_TEXELS, LEVEL, MARGIN, ORIGIN, OUTER_TEXELS, PIECE, RAMP, ROWS, STRIP, WIDTH, lap
 from survey import WORK
 
@@ -228,12 +229,26 @@ def picture(L):
     return p
 
 
+def felt(L):
+    """The road's heights across, as the car feels them: straight from corner to corner, as the road is drawn (ground.py). It only
+    makes a difference in the Karussell, where the ground is hollow under the slabs."""
+    s = np.arange(L.n, dtype=float)
+    u, _ = columns(L, s)
+    z, out = L.aside(s[:, None], u), L.profile.copy()
+    for i, half in enumerate(u[:, 0]):
+        k = np.abs(ACROSS) <= half
+        out[i, k] = np.interp(ACROSS[k], u[i, ::-1], z[i, ::-1])
+    log = np.abs(out - L.profile)
+    print("  the road as it is drawn: up to %.0f cm from the survey, 99 %% below %.1f cm" % (100 * log.max(), 100 * np.percentile(log.max(1), 99)))
+    return out
+
+
 def main(target=TARGET):
     t0 = time.time()
     log = lambda *a: print("%5.1f s" % (time.time() - t0), *a, flush=True)
     L = lap()
     blocks = [(LAP, road(L), (0, 0, 0))]
-    cm = np.round(L.profile * 100).astype(int)
+    cm = np.round(felt(L) * 100).astype(int)
     blocks.append((PROFILE, b"".join(chapters._planes(cm[:, j], 2) for j in range(len(ACROSS))), (len(ACROSS), 500, 0)))
     p = picture(L)
     data = eac.encode(p / 255.0).tobytes()
