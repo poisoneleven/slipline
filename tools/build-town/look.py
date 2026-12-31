@@ -80,9 +80,9 @@ class Look:
         T, S, L = self.town, self.town.solid, self.light
         eye = np.broadcast_to(np.asarray(eye, np.float32), d.shape)
         what, far = self.R.first(eye, d, 900.0)
-        for _ in range(6):  # like the game it shows surfaces from their front only
+        for _ in range(6):  # like the game it shows surfaces from their front only, and none that a driver never gets to see: these have no light
             q = np.flatnonzero((what >= 0) & (what < len(self.ids)))
-            q = q[(self.face[what[q]] * d[q]).sum(1) > 0]
+            q = q[((self.face[what[q]] * d[q]).sum(1) > 0) | (self.row[self.ids[what[q]]] < 0)]
             if not len(q):
                 break
             w, f = self.R.first(eye[q] + d[q] * (far[q] + 0.002)[:, None], d[q], 900.0)
