@@ -64,8 +64,8 @@ done here instead of on the phone:
 - **Photographed fronts come later.** `town.bytes` holds a small copy of every page, so the game can start with it. The pages
   themselves (2.5 MB each, compressed for the graphics chip) are fetched one after the other while the game already runs.
 - **The light is ready (light baking).** Nothing in the town moves, so its shadows and the light that surfaces throw onto each
-  other are worked out once. Only the car casts a live shadow. After a change of the sun or the sky in `SceneLook.cs`, the town
-  has to be built again.
+  other are worked out once. Only the car casts a live shadow. Sun and sky are those of `tools/build-sky/evening.json`
+  (`evening.py` reads it): after a change there, the town has to be built again.
 
 **What is real and what is not:** with the survey data, the walls, heights and roof shapes of all houses, the colours of their
 roofs, the ground, and place and height of every tree above 2.6 m are real. So are streets, waters, railways, bus stops and

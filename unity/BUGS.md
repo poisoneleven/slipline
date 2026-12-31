@@ -301,6 +301,23 @@ light, color grading.
    no more textures. So it is on at every setting of "Graphics". The display and the menus lie on top and keep their colours; the
    garage is graded too.
 
+## Evening light and clouds (31 Dec 2026)
+
+Asked for by the owner. The sun stands 15 degrees high in the west-south-west, in both maps, on the test map and in the menus.
+
+- **Sky:** clear air, streaks of ice and a field of cumulus clouds, calculated once as light goes through them
+  (`tools/build-sky`), in one picture for all directions (3.7 MB on the graphics chip). Drawing it costs two looks into pictures per pixel
+  of the sky. Puddles and the car mirror the same clouds. **Known:** the clouds stand still.
+- **Light on the maps:** calculated again for the low sun (`light.py`, `shine.py`). About half of the driving lane lies in the sun.
+  Shadows are up to 3.7 times as long as things are tall, so the car's own shadow now reaches 8.5 m.
+- **Shade on the car:** a low ray that meets the roof comes down behind the next house. So the car now asks for the sun at two
+  heights, on the road and 1.1 m above it (`carsun.py`, `CarShade` in `Shaders/Car.hlsl`).
+- **Found on the way, on the Nordschleife:** a piece of the distant fields lay across half of the track at kilometre 9 (the ground
+  far away is made of large triangles, and one of them cut through a hollow); and the concrete slabs of the Karussell stood up to
+  25 cm above the height at which the car drives, so its wheels sank in. `tools/build-ring/ground.py` now presses the distant
+  ground under everything near the track, and the height the car feels is taken from the road as it is drawn (`write.py`).
+- **Not measured:** frames per second on phones. The new light needs no more draw calls than the old one.
+
 ## Speed: less to draw, the same picture (28 Dec 2026)
 
 Asked for by the owner: frustum culling, occlusion culling, draw call batching, level of detail, billboard impostors, light baking,

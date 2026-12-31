@@ -23,7 +23,7 @@ meshes come from there. No two scripts in both folders may have the same name, e
 | `paved.py`, `built.py` | roads and car parks beside the track; houses and the castle |
 | `paint.py` | what fans have painted on the track |
 | `ground.py`, `coarse.py` | the ground as triangles, near and far |
-| `shine.py`, `wet.py`, `lawns.py`, `beams.py` | sunlight and light from the sky; wet places; where grass stands up; how high up the air lies in the shade |
+| `shine.py`, `wet.py`, `lawns.py`, `beams.py` | sunlight and light from the sky (those of `tools/build-sky/evening.json`); wet places; where grass stands up; how high up the air lies in the shade |
 | `insight.py` | what can be seen from each 64 m of the lap: nothing else is drawn |
 | `squeeze.py`, `write.py` | textures as graphics cards read them; everything into one file |
 

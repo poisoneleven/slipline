@@ -52,6 +52,16 @@ def sheet(q, x, y):
     return (q[i, j] * (1 - a) + q[i1, j] * a) * (1 - b) + (q[i, j1] * (1 - a) + q[i1, j1] * a) * b
 
 
+@njit(cache=True)
+def between(q, iy, ix, ix1, i, col, gx, gy, c):
+    """One colour of the table q (row, column, distance, colour), blended from the eight entries around a place."""
+    here = (q[iy, ix, i, col] * (1 - gx) + q[iy, ix1, i, col] * gx) * (1 - gy) + (q[iy + 1, ix, i, col] * (1 - gx) + q[iy + 1, ix1, i, col] * gx) * gy
+    behind = (q[iy, ix, i + 1, col] * (1 - gx) + q[iy, ix1, i + 1, col] * gx) * (1 - gy) + (
+        q[iy + 1, ix, i + 1, col] * (1 - gx) + q[iy + 1, ix1, i + 1, col] * gx
+    ) * gy
+    return here * (1 - c) + behind * c
+
+
 @njit(cache=True, parallel=True, fastmath=True)
 def draw(
     W,
@@ -225,14 +235,8 @@ def draw(
                         g = np.zeros(3)
                         f3 = np.zeros(3)
                         for col in range(3):
-                            for A, B in ((left, g), (front, f3)):
-                                near = (A[iy, ix, i, col] * (1 - gx) + A[iy, ix1, i, col] * gx) * (1 - gy) + (
-                                    A[iy + 1, ix, i, col] * (1 - gx) + A[iy + 1, ix1, i, col] * gx
-                                ) * gy
-                                next_ = (A[iy, ix, i + 1, col] * (1 - gx) + A[iy, ix1, i + 1, col] * gx) * (1 - gy) + (
-                                    A[iy + 1, ix, i + 1, col] * (1 - gx) + A[iy + 1, ix1, i + 1, col] * gx
-                                ) * gy
-                                B[col] = near * (1 - c) + next_ * c
+                            g[col] = between(left, iy, ix, ix1, i, col, gx, gy, c)
+                            f3[col] = between(front, iy, ix, ix1, i, col, gx, gy, c)
                         c0 += g0 * g[0] + (was - clear) * f3[0]
                         c1 += g1 * g[1] + (was - clear) * f3[1]
                         c2 += g2 * g[2] + (was - clear) * f3[2]
