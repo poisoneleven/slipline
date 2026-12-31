@@ -10,7 +10,7 @@ nothing has to be copied while driving.
 Walls that wear a photograph (fronts.py) make up a group for each page of pictures. The pages themselves are files of their own,
 which the game fetches while one can play already; here are only small copies of them, to be seen until then.
 
-The file (little-endian, TownFile.cs reads it): "TOWN", version 7; the lap (one sample per metre); a text; where the road lies
+The file (little-endian, TownFile.cs reads it): "TOWN", version 8; the lap (one sample per metre); a text; where the road lies
 in the light map; the barriers; a table of blocks; the blocks, each compressed on its own (raw deflate). Inside, numbers are
 stored as differences: meshes as in pack.py, everything else to its predecessor, all lowest bytes first, then the higher ones.
 """
@@ -30,15 +30,16 @@ import light as baked
 import pack
 import rays
 import sight
+from evening import SUN, heaven
 from export import STEP, TILE, UV_WRAP
 from foliage import AIR, Shape
-from light import INNER, INNER_TEXELS, MARGIN, OUTER_TEXELS, RAMP, RANGE, ROWS, SKY, STRIP_HALF, WIDTH, _linear
+from light import INNER, INNER_TEXELS, MARGIN, OUTER_TEXELS, RAMP, RANGE, ROWS, STRIP_HALF, WIDTH, _linear
 from mesh import MATERIALS, triangulate
-from rays import LEAF, SUN
+from rays import LEAF
 from read import TREES, Town, _unpack
 from trees import BARK, KINDS
 
-VERSION = 7
+VERSION = 8
 CHAPTER = 64  # m
 EDGE = 1  # slices (8 m) before and after a chapter that count as well
 CORNERS = 65000  # per group: they are counted with 16 bits
@@ -54,7 +55,7 @@ AHEAD = 70.0  # what lies at most this many degrees to the side of the way the r
 EXTRA = 3  # see pack.merge
 SURFACES = ("asphalt", "paving", "grass", "roof")  # the layers of surfaces.png
 LAID = [(8.0, 0), (2.4, 0), (3.0, 0), (2.4, 0.6), (7.0, 0), (2.6, 0), (5.0, 0), (9.0, 0)]  # metres per texture, its turn (Town.hlsl)
-PROFILE, LIGHT, CROWNS, SHAPES, HORIZON, BARRIERS, WOODS, GROUND, HOUSES, HEDGES, CLOSED, FRONTS, PAGES = range(13)  # kinds of blocks
+PROFILE, LIGHT, CROWNS, SHAPES, HORIZON, BARRIERS, WOODS, GROUND, HOUSES, HEDGES, CLOSED, FRONTS, PAGES, CARSUN = range(14)  # kinds of blocks
 SHADOW = 0.62, (0.0, 0.10, 0.19)  # how much darker a barrier's shadow is than the sunny ground, and its colour
 
 
@@ -350,7 +351,7 @@ def barriers(town, textures, crowns, picture, log):
             sun = np.mean([R.free(o, np.broadcast_to(w, o.shape)) for w in ways], 0)
             d = rays.turned(dome, n3)
             what, _ = R.first(np.repeat(o + f3 * 0.02, len(dome), 0), d.reshape(-1, 3), 60.0)
-            around = np.where((what == -1)[:, None], SKY, 0.16).reshape(len(o), -1, 3).mean(1)
+            around = np.where((what == -1)[:, None], heaven(d.reshape(-1, 3)), 0.16).reshape(len(o), -1, 3).mean(1)
             k = np.zeros((len(P), 3, 19), np.int32)
             k[..., 0:3] = np.round(P / STEP)
             k[..., 3:6] = np.round(N * 127)
@@ -486,6 +487,7 @@ def main(source, sights, light, foliage, textures, target):
         words = [int(sum(1 << b for b in range(32) if w * 32 + b < chapters and mask[w * 32 + b])) for w in range(3)]
         blocks.append((kind, raw, words))
     blocks.append((PAGES, *fronts.small()))
+    blocks.append((CARSUN, L["car"].tobytes(), (L["car"].shape[1], L["car"].shape[0], 0)))
     all_ = total.sum(0)
     log("triangles per chapter without trees: %d (median), %d (most), ahead %d (median), %d (most); all lists: %.0f MB" % (np.median(all_), all_.max(), np.median(front.sum(0)), front.sum(0).max(), all_.sum() * 12 / 1e6))
 
@@ -510,7 +512,7 @@ def main(source, sights, light, foliage, textures, target):
     by = {}
     for (kind, raw, _), z in zip(blocks, packed):
         by[kind] = by.get(kind, 0) + len(z)
-    names = ("profile", "light map", "crowns", "tree shapes", "horizon", "barriers", "trees", "ground", "houses", "hedges", "closed streets", "photographed fronts", "small copies of the photographs")
+    names = ("profile", "light map", "crowns", "tree shapes", "horizon", "barriers", "trees", "ground", "houses", "hedges", "closed streets", "photographed fronts", "small copies of the photographs", "sun on the car")
     log("%.2f MB: %s" % (os.path.getsize(target) / 1e6, ", ".join("%s %.2f" % (names[k], v / 1e6) for k, v in sorted(by.items()))))
 
 

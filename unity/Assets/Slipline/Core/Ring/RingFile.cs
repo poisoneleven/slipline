@@ -4,7 +4,7 @@ using System.Text;
 namespace Slipline.Core
 {
     /// <summary>What a block of the ring's file holds, in the order in which the file numbers them.</summary>
-    public enum RingBlock { Lap, Profile, Light, Crowns, Shape, Floor, Woods, Cuts, Grass, Ground, Things, Nets, Paint, Houses, Air, LeafSheet, ThingsSheet, ThingsRelief, TreeSheet, PaintSheet }
+    public enum RingBlock { Lap, Profile, Light, Crowns, Shape, Floor, Woods, Cuts, Grass, Ground, Things, Nets, Paint, Houses, Air, LeafSheet, ThingsSheet, ThingsRelief, TreeSheet, PaintSheet, CarSun }
 
     /// <summary>
     /// The Nordschleife, written by tools/build-ring (write.py describes the format): the lap to drive, metre by metre, and
@@ -13,7 +13,7 @@ namespace Slipline.Core
     /// </summary>
     public sealed class RingFile : LapFile
     {
-        public const int Version = 1;
+        public const int Version = 2;
 
         const int Looks = TownFile.Kinds + 2;
         /// <summary>
@@ -84,6 +84,7 @@ namespace Slipline.Core
                 {
                     case RingBlock.Lap: Open(b); ReadLap(); break;
                     case RingBlock.Profile: Open(b); ReadProfile(b.a, b.b / 1000f); break;
+                    case RingBlock.CarSun: carSunRows = b.b / (2 * CarSunHalf); break;
                     case RingBlock.Woods: Open(b); trees = ReadTrees(out firstTree); break;
                     case RingBlock.Cuts:
                         Open(b);

@@ -128,6 +128,8 @@ namespace Slipline
             batches.Add(Build(parts, first, 1, parts[0].corners, lists, far));
             BuildGates(parts[0], barrier);
             BuildHorizon(parts[0]);
+            foreach (var b in file.blocks)
+                if (b.kind == TownBlock.CarSun) SunOnCar(file.Bytes(b).AsSpan(0, b.size).ToArray(), (int)b.a, (int)b.b);
             var lawns = Resources.Load<TextAsset>(Folder + "grass");
             Grow(lawns.bytes);
             Resources.UnloadAsset(lawns);

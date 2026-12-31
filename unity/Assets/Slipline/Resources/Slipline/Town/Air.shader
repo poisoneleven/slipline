@@ -53,14 +53,14 @@ Shader "Slipline/Air"
             SAMPLER(sampler_AirShade);
             float4 _AirCorner, _AirRight, _AirUp; // from the eye to the lower left corner of the picture, and along its sides; corner.w: how much light there is
             float4 _AirWay;    // xyz: towards the sun
-            float4 _AirSlant;  // xy: how far a ray of the sun gets on its way up by one metre; z: the level at which the picture counts them; w: height of the road
+            float4 _AirTurn;   // which ray goes through a place (AirFile.Ray): xy: to the side; zw: how much a ray rises on its way to the sun
             float4 _AirLies;   // x: from metres to the picture; y, z: from the picture to heights; w: where the picture ends (m from its middle)
-            float4 _AirMiddle; // xy: middle of the part that is known now
+            float4 _AirMiddle; // xy: middle of the part that is known now; z: height of the road
 
             // how high above the shade this place is (m)
             float Above(float3 p, float copy)
             {
-                float2 ray = p.xz - _AirSlant.xy * (p.y - _AirSlant.z), off = abs(ray - _AirMiddle.xy);
+                float2 ray = float2(dot(p.xz, _AirTurn.xy), p.y - dot(p.xz, _AirTurn.zw)), off = abs(ray - _AirMiddle.xy);
                 float shade = SAMPLE_TEXTURE2D_LOD(_AirShade, sampler_AirShade, ray * _AirLies.x, copy).r * _AirLies.y + _AirLies.z;
                 return p.y - shade + 200.0 * smoothstep(_AirLies.w - 7.0, _AirLies.w, max(off.x, off.y)); // unknown air is lit
             }
@@ -74,7 +74,7 @@ Shader "Slipline/Air"
                 float3 way = normalize(_AirCorner.xyz + _AirRight.xyz * at.x + _AirUp.xyz * at.y);
                 float4 until = AIR_FIRST + ((tile.x + tile.y * AIR_X) * 3.0 + float4(0.0, 1.0, 2.0, 3.0)) * AIR_STEP, light = 0.0;
                 // nobody sees what is under the road, however it falls and rises
-                float reach = min(until.w, (_AirEye.y - _AirSlant.w + 4.0) / max(-way.y - 0.05, 1e-3));
+                float reach = min(until.w, (_AirEye.y - _AirMiddle.z + 4.0) / max(-way.y - 0.05, 1e-3));
                 int steps = int(reach / PACE + 0.5);
                 float before = Above(_AirEye.xyz, 0.0);
                 UNITY_LOOP for (int k = 0; k < steps; k++)
@@ -86,7 +86,7 @@ Shader "Slipline/Air"
                     // before the edge or behind it: so nothing jumps while the car drives.
                     float lit = saturate((high + 0.5 * SOFT) / (high - min(now, before) + SOFT));
                     before = now;
-                    light += step(t, until) * (lit * smoothstep(0.0, NEAR, t) * exp(-max(p.y - _AirSlant.w, 0.0) / THINS - t * DIMS));
+                    light += step(t, until) * (lit * smoothstep(0.0, NEAR, t) * exp(-max(p.y - _AirMiddle.z, 0.0) / THINS - t * DIMS));
                 }
                 float g = TOWARDS, toward = 1.0 + g * g - 2.0 * g * dot(way, _AirWay.xyz);
                 return light * (_AirCorner.w * PACE * (1.0 - g * g) / (toward * sqrt(toward)));

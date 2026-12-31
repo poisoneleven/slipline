@@ -16,6 +16,7 @@ Shader "Slipline/Horizon"
             #pragma vertex HorizonVertex
             #pragma fragment HorizonFragment
             #include "Assets/Slipline/Shaders/Air.hlsl"
+            #include "Assets/Slipline/Shaders/Haze.hlsl"
 
             struct Attributes
             {
@@ -28,12 +29,15 @@ Shader "Slipline/Horizon"
             {
                 float4 positionCS : SV_POSITION;
                 half4 tint : TEXCOORD0;
+                float2 way : TEXCOORD1;
             };
 
             Varyings HorizonVertex(Attributes v)
             {
                 Varyings o;
-                o.positionCS = TransformWorldToHClip(GetCameraPositionWS() + TransformObjectToWorld(v.positionOS.xyz) * 4.0);
+                float3 way = TransformObjectToWorld(v.positionOS.xyz) * 4.0;
+                o.positionCS = TransformWorldToHClip(GetCameraPositionWS() + way);
+                o.way = way.xz;
                 // behind everything in the town, before the sky, and each layer before the farther ones
                 float before = (1.0 + 8.0 * v.uv.x) * 2e-6 * o.positionCS.w;
 #if UNITY_REVERSED_Z
@@ -47,7 +51,7 @@ Shader "Slipline/Horizon"
 
             half4 HorizonFragment(Varyings i) : SV_Target
             {
-                return half4(lerp(half3(unity_FogColor.rgb), i.tint.rgb, i.tint.a) + AirLight(i.positionCS, 1e3) * _AirColour.a, 1.0h);
+                return half4(lerp(TownHaze(i.way), i.tint.rgb, i.tint.a) + AirLight(i.positionCS, 1e3) * _AirColour.a, 1.0h);
             }
             ENDHLSL
         }

@@ -112,8 +112,10 @@ namespace Slipline
             look.Sun.transform.rotation = Quaternion.LookRotation(new Vector3(0.5f, -0.95f, 0.55f));
             look.Sun.color = new Color(1f, 0.97f, 0.93f);
             look.Sun.intensity = 1.25f;
+            look.Sun.shadowStrength = 0.85f;
             RenderSettings.skybox = wall;
             // the light of the lamps and of the room on dull surfaces, from above, from the side of the viewer and from below
+            RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.87f, 0.83f, 0.87f).gamma;
             RenderSettings.ambientEquatorColor = new Color(0.42f, 0.40f, 0.45f).gamma;
             RenderSettings.ambientGroundColor = new Color(0.075f, 0.055f, 0.087f).gamma;

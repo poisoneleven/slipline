@@ -32,9 +32,10 @@ import eac  # noqa: E402
 import pack  # noqa: E402
 from plants import KINDS  # noqa: E402
 
-VERSION = 1
+VERSION = 2
 LAP, PROFILE, LIGHT, CROWNS, SHAPES, FLOOR, WOODS, CUTS, GRASS, GROUND, THINGS, NETS, PAINT, HOUSES, AIR = range(15)
 SHEETS = {"leaf": 15, "things": 16, "things-relief": 17, "trees": 18, "paint": 19}  # pictures as graphics cards read them (squeeze.py)
+CARSUN = 20
 CORNERS = 62000
 STEP = 1 / 200
 FADE = 6.0
@@ -238,6 +239,8 @@ def main(target=TARGET):
     data = eac.encode(p / 255.0).tobytes()
     for a in range(0, len(data), chapters.PIECE):
         blocks.append((LIGHT, data[a : a + chapters.PIECE], (a, 0, 0)))
+    car = np.load(WORK + "/light_car.npy")
+    blocks.append((CARSUN, car.tobytes(), (car.shape[1], car.shape[0], 0)))
     shapes, looks = plants()
     blocks += shapes
     floor = WORK + "/floor.npy"
@@ -305,7 +308,7 @@ def main(target=TARGET):
     by = {}
     for (kind, *_), z in zip(blocks, packed):
         by[kind] = by.get(kind, 0) + len(z)
-    names = ("lap", "profile", "light map", "crowns", "tree shapes", "floor", "trees", "sight", "grass", "ground", "things", "nets", "paint", "houses", "sunbeams", "leaves", "sheet of things", "its relief", "pictures of trees", "sheet of paint")
+    names = ("lap", "profile", "light map", "crowns", "tree shapes", "floor", "trees", "sight", "grass", "ground", "things", "nets", "paint", "houses", "sunbeams", "leaves", "sheet of things", "its relief", "pictures of trees", "sheet of paint", "sun on the car")
     log("%.2f MB: %s" % (os.path.getsize(target) / 1e6, ", ".join("%s %.2f" % (names[k], v / 1e6) for k, v in sorted(by.items()))))
 
 

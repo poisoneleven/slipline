@@ -90,7 +90,7 @@ GrassVaryings GrassVertex(float3 corner : POSITION, uint tuft : SV_InstanceID)
     n = normalize(n * (n.y < 0.0 ? -1.0 : 1.0));
     n = normalize(n * 0.55 + float3(0.0, 0.8, 0.0)); // a lawn is lit much like the ground it stands on
 
-    float3 light = _MainLightPosition.xyz, sun = _MainLightColor.rgb * (TOWN_SHADE + (1.0 - TOWN_SHADE) * lit);
+    float3 light = _MainLightPosition.xyz, sun = _MainLightColor.rgb * (SUN_LEAK + (1.0 - SUN_LEAK) * lit);
     float glow = saturate(dot(e / d, light));
     float gain = saturate(dot(n, light)) * 0.95 + 0.6 * glow * glow * glow + 0.05; // some light shines through
     float3 around = TownAround(half3(fed.rgb / 255.0));
@@ -124,6 +124,6 @@ half4 GrassFragment(GrassVaryings i) : SV_Target
     float2 d = i.positionWS.xz - _TownCar.xz;
     UNITY_BRANCH if (dot(d, d) < TOWN_CAR_SHADOW * TOWN_CAR_SHADOW) sun *= MainLightRealtimeShadow(TransformWorldToShadowCoord(i.positionWS));
 #endif
-    return half4(TownFog(i.around.rgb + sun, i.around.a, i.positionCS), 1.0h);
+    return half4(TownFog(i.around.rgb + sun, i.around.a, i.positionCS, _HazeAway.rgb), 1.0h);
 }
 #endif

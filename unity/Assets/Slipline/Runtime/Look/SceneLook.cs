@@ -1,3 +1,4 @@
+using Slipline.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 #if SLIPLINE_URP
@@ -7,34 +8,23 @@ using UnityEngine.Rendering.Universal;
 namespace Slipline
 {
     /// <summary>
-    /// Light and air over the town, set up from code: a clear morning with the sun in the south-east, soft
-    /// shadows, a procedural sky (Resources/Slipline/Sky material), matching haze and light from the sky, and a
-    /// reflection probe so paint and glass reflect the street.
+    /// Light and air over the town, set up from code: an evening in September, with the sun low in the west, clouds that catch
+    /// its light, haze that glows towards it, and long shadows. The sky was calculated beforehand (tools/build-sky), and so were
+    /// the numbers for all this (<see cref="Evening"/>). A reflection probe lets paint and glass reflect the street.
     ///
     /// Mobile budget: the light in the town was worked out beforehand (tools/build-town/light.py), only the car casts a live
     /// shadow; the probe renders once at start. The only effects over the finished picture are the glow of what is brighter than
-    /// white, except at the lowest quality, and the setting of the colours (FinalPicture.cs). Whoever changes the colours of sun
-    /// or sky here has to bake the town again.
+    /// white, except at the lowest quality, and the setting of the colours (FinalPicture.cs). Whoever changes sun or sky has to
+    /// bake town and ring again.
     /// </summary>
     [DefaultExecutionOrder(1100)] // after RoadWorld: the probe has to see what is drawn in this frame
     public class SceneLook : MonoBehaviour
     {
-        public const string SkyMaterialPath = "Slipline/Sky";
+        /// <summary>The sky's shader and its two pictures: the clouds, and the air behind them.</summary>
+        public const string SkyShader = "Slipline/Look/Sky", Clouds = "Slipline/Look/sky-clouds", Air = "Slipline/Look/sky-air";
+        /// <summary>How much of the sunlight a shadow takes away (SUN_LEAK in Shaders/Haze.hlsl is the rest).</summary>
+        const float ShadowStrength = 0.95f;
 
-        [Header("Sun")]
-        [Tooltip("38° high, in the direction 128° (from north, clockwise). North is +z.")]
-        public Vector3 sunEuler = new Vector3(38f, 128f - 180f, 0f);
-        public Color sunColor = new Color(1f, 0.95f, 0.86f);
-        public float sunIntensity = 2.2f;
-
-        [Header("Sky and fog")]
-        public Color horizon = new Color(0.78f, 0.84f, 0.9f);
-        [Tooltip("The sky straight above, as windows reflect it.")]
-        public Color zenith = new Color(0.44f, 0.61f, 0.83f);
-        [Tooltip("Light from above, from the sides and from below.")]
-        public Color skyAmbient = new Color(0.72f, 0.80f, 0.92f);
-        public Color equatorAmbient = new Color(0.66f, 0.69f, 0.72f);
-        public Color groundAmbient = new Color(0.46f, 0.44f, 0.40f);
         public float fogStart = 150f, fogEnd = 620f;
 
         public Light Sun { get; private set; }
@@ -50,33 +40,29 @@ namespace Slipline
                 Sun = new GameObject("Sun").AddComponent<Light>();
             Sun.type = LightType.Directional;
             Sun.shadows = LightShadows.Soft;
-            Sun.shadowStrength = 0.85f;
             Sun.shadowBias = 0.05f;
             Sun.shadowNormalBias = 0.4f;
             RenderSettings.sun = Sun;
 
-            // sky
-            sky = Resources.Load<Material>(SkyMaterialPath);
-            if (sky != null)
-            {
-                if (cam != null) cam.clearFlags = CameraClearFlags.Skybox;
-            }
-            else if (cam != null)
-            {
-                cam.clearFlags = CameraClearFlags.SolidColor;
-                cam.backgroundColor = horizon;
-            }
+            // sky and haze (Shaders/Sky.hlsl, Haze.hlsl)
+            sky = new Material(Resources.Load<Shader>(SkyShader)) { name = "Sky" };
+            Shader.SetGlobalTexture("_SkyClouds", Resources.Load<Texture2D>(Clouds));
+            Shader.SetGlobalTexture("_SkyAir", Resources.Load<Texture2D>(Air));
+            float up = Evening.Height * Mathf.Deg2Rad, way = Evening.Azimuth * Mathf.Deg2Rad;
+            Shader.SetGlobalVector("_HazeWay", new Vector4(Mathf.Sin(way), Mathf.Cos(way), Mathf.Sin(up), Mathf.Cos(up)));
+            Shader.SetGlobalVector("_HazeAway", Linear(Evening.HazeAway));
+            Shader.SetGlobalVector("_HazeSun", Linear(Evening.HazeTowards));
+            Shader.SetGlobalVector("_TownSky", Linear(Evening.Sky));
+            Shader.SetGlobalVector("_TownZenith", Linear(Evening.Zenith));
+            if (cam != null) cam.clearFlags = CameraClearFlags.Skybox;
 
-            // ambient: a three-colour gradient is predictable on every device (no baked lighting needed)
-            RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientIntensity = 1f;
-            // the town's own shader (Shaders/Town.hlsl) takes the same colours directly
-            Shader.SetGlobalVector("_TownSky", skyAmbient.linear);
-            Shader.SetGlobalVector("_TownZenith", zenith.linear);
+            for (int c = 0; c < 3; c++)
+                for (int i = 0; i < 9; i++) around[c, i] = Evening.Around[c * 9 + i];
 
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = horizon;
+            RenderSettings.fogColor = Linear(Evening.HazeAway).gamma;
             Day();
 
             // reflections: one realtime probe covering the whole world, rendered once by Reflect()
@@ -114,16 +100,21 @@ namespace Slipline
         void OnDestroy() => RenderPipelineManager.beginCameraRendering -= AddFinal;
 #endif
 
-        /// <summary>The morning over the town: at the start, and after the garage, which has its own light.</summary>
+        static Color Linear(float[] c) => new Color(c[0], c[1], c[2], 1f);
+
+        SphericalHarmonicsL2 around; // the light from all around on a car between houses
+
+        /// <summary>The evening over the town: at the start, and after the garage, which has its own light.</summary>
         public void Day()
         {
-            Sun.color = sunColor;
-            Sun.intensity = sunIntensity;
-            Sun.transform.rotation = Quaternion.Euler(sunEuler);
-            if (sky != null) RenderSettings.skybox = sky;
-            RenderSettings.ambientSkyColor = skyAmbient;
-            RenderSettings.ambientEquatorColor = equatorAmbient;
-            RenderSettings.ambientGroundColor = groundAmbient;
+            Color light = Linear(Evening.Sunlight);
+            Sun.intensity = light.maxColorComponent;
+            Sun.color = (light / light.maxColorComponent).gamma;
+            Sun.transform.rotation = Quaternion.Euler(Evening.Height, Evening.Azimuth - 180f, 0f); // north is +z
+            Sun.shadowStrength = ShadowStrength;
+            RenderSettings.skybox = sky;
+            RenderSettings.ambientMode = AmbientMode.Custom;
+            RenderSettings.ambientProbe = around;
             RenderSettings.fogStartDistance = fogStart;
             RenderSettings.fogEndDistance = fogEnd;
             TownShadows();

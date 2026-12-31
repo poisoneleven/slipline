@@ -12,6 +12,7 @@ Sky: every corner knows how much light it gets from the sky and from everything 
 
 Takes about five minutes on four cores.
 """
+
 import os
 import sys
 import time
@@ -21,11 +22,13 @@ import numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
 
+import carsun
 import rays
 import sight
+from evening import SKY, SUN, SUNLIGHT, heaven
 from export import STEP
 from mesh import MATERIALS
-from rays import LEAF, SUN
+from rays import LEAF
 from read import Town, uv_steps
 
 WIDTH = 4096
@@ -38,10 +41,7 @@ INNER, OUTER, INNER_TEXELS, OUTER_TEXELS = 6.0, 14.6, 10.0, 6.25  # m from the m
 STRIP_HALF = int(np.ceil(INNER * INNER_TEXELS + (OUTER - INNER) * OUTER_TEXELS)) + 2
 FINE = 0.10  # m per texel on the road
 FAR = 120.0  # from here on (m from the lap) corners are enough
-# light as the game's shaders count it (linear; SceneLook.cs)
 _linear = lambda c: np.where(np.asarray(c) <= 0.04045, np.asarray(c) / 12.92, ((np.asarray(c) + 0.055) / 1.055) ** 2.4)
-SUNLIGHT = 2.2 * _linear((1.0, 0.95, 0.86))
-SKY = _linear((0.72, 0.80, 0.92))  # what a place under the open sky gets from it
 RANGE = 1.6  # the brightest light from around that can be stored
 
 
@@ -127,7 +127,9 @@ def unroll(lap, points, near):
 def strip_texels(length, s, left, row):
     """Where a place beside the road lies in its row (texels)."""
     inner = np.clip(left, -INNER, INNER)
-    return np.stack([MARGIN + (s - row * length / ROWS) * (WIDTH - 2 * MARGIN) * ROWS / length, STRIP_HALF + inner * INNER_TEXELS + (left - inner) * OUTER_TEXELS], -1)
+    return np.stack(
+        [MARGIN + (s - row * length / ROWS) * (WIDTH - 2 * MARGIN) * ROWS / length, STRIP_HALF + inner * INNER_TEXELS + (left - inner) * OUTER_TEXELS], -1
+    )
 
 
 class Charts:
@@ -340,6 +342,7 @@ def _pack(w, h, order, width):
 
 def lit(R, at, normal, su, sv, ways, spots):
     """Mean over the ways: each starts from another spot of the texel (su, sv: its half sides)."""
+
     def work(a, b):
         out = np.zeros(b - a, np.float32)
         for w, (i, j) in zip(ways, spots):
@@ -390,7 +393,10 @@ def main(source, sights, textures, target):
     C = Charts(town, solid)
     n = C.w * C.h
     start = np.r_[0, np.cumsum(n)]
-    log("%d triangles in sight; strips with %.1f and %d rectangles with %.1f million texels" % (len(solid), n[:ROWS].sum() / 1e6, len(n) - ROWS, n[ROWS:].sum() / 1e6))
+    log(
+        "%d triangles in sight; strips with %.1f and %d rectangles with %.1f million texels"
+        % (len(solid), n[:ROWS].sum() / 1e6, len(n) - ROWS, n[ROWS:].sum() / 1e6)
+    )
     cover = np.asarray(Image.open(os.path.join(textures, "leaf.png")).convert("RGBA"))[..., 3] > 127
     R, solid_ids, owner = rays.of_town(town, np.arange(len(town.trees)), cover)
     log("ready for rays")
@@ -442,6 +448,15 @@ def main(source, sights, textures, target):
     for i in keep:
         picture[y[i] : y[i] + C.h[i], x[i] : x[i] + C.w[i]] = value[start[i] : start[i + 1]].reshape(C.h[i], C.w[i])
 
+    car = car_sun(town, R)
+    log(
+        "sun on the car: %.0f %% of the lanes, %.0f %% of the road below"
+        % (
+            100 * car[:, abs(np.arange(car.shape[1]) - carsun.HALF + 0.5) < 3 * carsun.TEXELS].mean() / 255,
+            100 * value[: start[ROWS]].reshape(ROWS, -1, WIDTH)[:, abs(np.arange(2 * STRIP_HALF) - STRIP_HALF + 0.5) < 3 * INNER_TEXELS].mean(),
+        )
+    )
+
     # ---- the sun on the corners of everything else
     s = town.solid
     P = s.pos[s.tri[tri]] * STEP
@@ -477,8 +492,33 @@ def main(source, sights, textures, target):
     # ---- light from the sky and from everything around
     colour = average_colours(town, textures)
     around = gather(town, R, solid_ids, owner, colour, tri, inside, N, flat, leaf, log)
-    np.savez(target, tri=tri, place=place / (WIDTH, height), share=share, around=np.sqrt(np.clip(around / RANGE, 0, 1)).astype(np.float32), mapped=mapped, picture=np.round(picture * 255).astype(np.uint8), rows=y[:ROWS] + STRIP_HALF)
+    np.savez(
+        target,
+        tri=tri,
+        place=place / (WIDTH, height),
+        share=share,
+        around=np.sqrt(np.clip(around / RANGE, 0, 1)).astype(np.float32),
+        mapped=mapped,
+        picture=np.round(picture * 255).astype(np.uint8),
+        rows=y[:ROWS] + STRIP_HALF,
+        car=car.reshape(-1, WIDTH),
+    )
     log("written")
+
+
+def car_sun(town, R):
+    """What reaches the upper half of a car: (rows, texels across, texels along)."""
+    n, lap = town.length, town.lap
+    s, step = carsun.metres(n)
+
+    def point(s, left):
+        i = np.floor(s).astype(int)
+        f, i, j = s - i, i % n, (i + 1) % n
+        x, y, z = (lap[k][i] * (1 - f) + lap[k][j] * f for k in "xyz")
+        return np.stack(np.broadcast_arrays(x - np.sin(lap["heading"][i]) * left, y + np.cos(lap["heading"][i]) * left, z), -1)
+
+    work = lambda a, b: carsun.sun(R, point, s.ravel()[a:b], step)
+    return np.concatenate(rays.share(work, s.size, 1024), 1).reshape(2 * carsun.HALF, len(s), WIDTH).transpose(1, 0, 2)
 
 
 @numba.njit(cache=True)
@@ -528,15 +568,17 @@ def gather(town, R, solid_ids, owner, colour, tri, inside, N, flat, leaf, log, f
     def meet(a, b):
         d = rays.turned(ways, n[a:b])
         o = np.repeat(c[a:b] + n[a:b] * 0.02, few, 0)
-        return R.first(o, d.reshape(-1, 3), 250.0)[0].astype(np.int32).reshape(-1, few)
+        m = R.first(o, d.reshape(-1, 3), 250.0)[0].astype(np.int32).reshape(-1, few)
+        return m, (heaven(d) * (m == -1)[..., None]).mean(1)
 
-    met = np.concatenate(rays.share(meet, len(c), 20000))
+    met, above = (np.concatenate(v) for v in zip(*rays.share(meet, len(c), 20000)))
     log("surroundings of all surfaces")
     gives = np.zeros((len(c) + 1, 3))  # the last one: trunks and what else has no number
     base = own * (sun[:, None] * SUNLIGHT)
 
     def light_of(met, gives):
-        out = np.where((met == -1)[..., None], SKY, 0.0)
+        """Without that of the sky."""
+        out = np.zeros(met.shape + (3,))
         w = met <= -2
         out[w] = green[-2 - met[w]]
         q = met >= 0
@@ -546,7 +588,7 @@ def gather(town, R, solid_ids, owner, colour, tri, inside, N, flat, leaf, log, f
     gives[:-1] = base + own * SKY * 0.5
     gives[-1] = 0.12
     for _ in range(3):
-        got = np.concatenate([light_of(met[a : a + 100000], gives).mean(1) for a in range(0, len(met), 100000)])
+        got = above + np.concatenate([light_of(met[a : a + 100000], gives).mean(1) for a in range(0, len(met), 100000)])
         gives[:-1] = base + own * got
     log("three bounces; surfaces give off %.2f on average" % gives.mean())
 
@@ -563,7 +605,8 @@ def gather(town, R, solid_ids, owner, colour, tri, inside, N, flat, leaf, log, f
         i = f[a:b]
         d = rays.turned(ways, nn[i])
         start = np.repeat(o[i] + ff[i] * 0.02 + nn[i] * 0.01, many, 0)
-        return light_of(R.first(start, d.reshape(-1, 3), 250.0)[0].reshape(-1, many), gives).mean(1).astype(np.float32)
+        m = R.first(start, d.reshape(-1, 3), 250.0)[0].reshape(-1, many)
+        return (light_of(m, gives) + heaven(d) * (m == -1)[..., None]).mean(1).astype(np.float32)
 
     got = np.concatenate(rays.share(collect, len(f), 6000))
     log("light from around at %.2f million corners: %.2f on average" % (len(f) / 1e6, got.mean()))

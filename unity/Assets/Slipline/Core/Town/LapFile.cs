@@ -65,6 +65,24 @@ namespace Slipline.Core
         /// <summary>How far one metre to the left goes in the light map, up to <see cref="inner"/> metres from the middle.</summary>
         public float PerMetreAcross => innerTexels / lightHeight;
 
+        // How much of the sun reaches the upper half of a car, a metre above the road: a picture of its own, in which the lap is
+        // rolled out as well, but coarser (tools/build-town/carsun.py)
+        protected const int CarSunHalf = 18;
+        const int CarSunWidth = 4096, CarSunMargin = 48;
+        const float CarSunTexels = 2.25f;
+        protected int carSunRows = 1;
+
+        /// <summary>Where a place above the middle of the road lies in that picture, and how far a metre along the road goes there.</summary>
+        public void InCarSun(float metre, out float u, out float v, out float perMetre)
+        {
+            double each = (double)length / carSunRows; int row = Math.Max(0, Math.Min(carSunRows - 1, (int)(metre / each)));
+            perMetre = (float)((CarSunWidth - 2 * CarSunMargin) / each / CarSunWidth);
+            u = (float)((double)CarSunMargin / CarSunWidth + (metre - row * each) * perMetre);
+            v = (row + 0.5f) / carSunRows;
+        }
+        /// <summary>How far a metre to the left goes there.</summary>
+        public float CarSunAcross => CarSunTexels / (2 * CarSunHalf * carSunRows);
+
         protected void InRow(int row, double metre, double left, out double u, out double v)
         {
             double near = Math.Max(-inner, Math.Min(inner, left));

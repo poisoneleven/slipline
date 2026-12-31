@@ -26,7 +26,7 @@ from scipy.spatial import cKDTree
 from export import STEP
 from light import RANGE
 from mesh import MATERIALS
-from rays import LEAF, SUN, share
+from rays import LEAF, share
 from read import Town
 
 REACH = 46.0  # blades are drawn up to this distance (m): Grass.hlsl

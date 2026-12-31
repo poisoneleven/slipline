@@ -102,7 +102,8 @@ half4 RingLit(RingVaryings i, half4 track, half3 t, half3 relief, half bump, flo
     UNITY_BRANCH if (wood) // the roof of a wood: crowns catch the sun whichever way the slope faces, nothing shines
     {
         half3 sun = _MainLightColor.rgb * (TownSun(i.v.positionWS, i.v.uv.zw, i.v.light.a) * saturate(dot(n, half3(_MainLightPosition.xyz)) * 0.55h + 0.40h));
-        return half4(TownFog(t * (sun + TownAround(i.v.light.rgb)), distance(_WorldSpaceCameraPos, i.v.positionWS), i.v.positionCS), 1.0h);
+        float3 way = i.v.positionWS - _WorldSpaceCameraPos;
+        return half4(TownFog(t * (sun + TownAround(i.v.light.rgb)), length(way), i.v.positionCS, TownHaze(way.xz)), 1.0h);
     }
     half rough = relief.b, level = track.r * _WaterLies.x;
     half4 mirrored = TOWN_UNKNOWN;

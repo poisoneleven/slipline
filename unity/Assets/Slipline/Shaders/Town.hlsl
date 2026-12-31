@@ -17,6 +17,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "Assets/Slipline/Shaders/Shine.hlsl"
+#include "Assets/Slipline/Shaders/Sky.hlsl"
 #include "Assets/Slipline/Shaders/Air.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
@@ -38,22 +39,17 @@ SAMPLER(sampler_Water);     // strips of the light map
 TEXTURE2D(_Mirror);         // what stands above the road, seen from below, half as bright; alpha: anything but the sky
 SAMPLER(sampler_Mirror);
 
-// set by SceneLook for the whole scene (linear colours)
-half4 _TownSky;    // light from above
-half4 _TownZenith; // colour of the sky straight above, for reflections
 float4 _TownCar;   // where the car is (set by GameManager)
 // set by RoadMirror
 float4x4 _MirrorView; // from a place in the world to its place in the mirror's picture
 float4 _MirrorEye;    // the camera the picture was made for (other cameras can't use it); w: how blurred it can be had
-half4 _MirrorAir;     // colour of the haze in that picture; it is drawn before the game's haze is known
 float4 _MirrorHaze;   // clearness of the air: x times the distance plus y
 // set by TownWorld and RingWorld
 float4 _WaterLies;    // y: from the light map to the picture of the water; x: how wet it is all in all (0: not at all)
 float _TownThin;      // 0: the haze thickens evenly with the distance, 1: ever more slowly, as over open country
 
-#define TOWN_SHADE 0.15h         // this share of the sunlight gets into the shade as well (Sun.shadowStrength in SceneLook.cs)
 #define TOWN_RANGE 1.6h          // the brightest light from around that a corner can hold (light.py)
-#define TOWN_CAR_SHADOW 5.5      // the car's shadow lies within this distance of it (m)
+#define TOWN_CAR_SHADOW 8.5      // the car's shadow lies within this distance of it (m): long, in the evening
 #define TOWN_LAWN float3(0.80, 0.97, 0.50) // lawns are a little greener than their texture and their tint
 #define TOWN_FADE 6.0            // over this distance a tree turns into its picture (m; chapters.py)
 
@@ -107,10 +103,11 @@ half TownClear(float distance)
 }
 
 // What the eye gets of a place's light: the haze swallows some, and the light in the air in front of it comes on top.
-half3 TownFog(half3 color, float distance, float4 pixel)
+// haze: its colour in that direction (TownHaze)
+half3 TownFog(half3 color, float distance, float4 pixel, half3 haze)
 {
     half clear = TownClear(distance);
-    return Shine(max(lerp(half3(unity_FogColor.rgb), color, clear) + AirLight(pixel, distance) * lerp(_AirColour.a, 1.0h, clear), 0.0h));
+    return Shine(max(lerp(haze, color, clear) + AirLight(pixel, distance) * lerp(_AirColour.a, 1.0h, clear), 0.0h));
 }
 
 // Nothing may stand between the camera and the car: 0 = cut away, 1 = to be seen.
@@ -126,7 +123,7 @@ half TownSeen(float3 positionWS)
 // How much sunlight reaches a place: what the light map says, but no more than the car lets through.
 half TownSun(float3 positionWS, float2 place, half share)
 {
-    half sun = TOWN_SHADE + (1.0h - TOWN_SHADE) * share * SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, place).r;
+    half sun = SUN_LEAK + (1.0h - SUN_LEAK) * share * SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, place).r;
 #if defined(MAIN_LIGHT_CALCULATE_SHADOWS)
     float2 d = positionWS.xz - _TownCar.xz;
     UNITY_BRANCH if (dot(d, d) < TOWN_CAR_SHADOW * TOWN_CAR_SHADOW) sun = min(sun, MainLightRealtimeShadow(TransformWorldToShadowCoord(positionWS)));
@@ -149,8 +146,6 @@ half3 TownFacing(float3 p, half3 n, float2 uv, half3 relief)
     return half3(normalize(slope + n * sqrt(max(1.0 - dot(bump, bump), 0.05))));
 }
 
-
-half3 TownHeaven(half up) { return lerp(half3(unity_FogColor.rgb), _TownZenith.rgb, pow(max(up, 0.001h), 0.55h)); }
 
 // What the eye gets from a place of this colour, facing this way, as rough as this: light that is scattered, the sun mirrored in
 // it (GGX), and what stands and shines around mirrored in it (after Brian Karis, "Physically based shading on mobile").
@@ -178,19 +173,19 @@ half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass, half4
     half4 k = rough * half4(-1.0, -0.0275, -0.572, 0.022) + half4(1.0, 0.0425, 1.04, -0.04);
     half edge = min(k.x * k.x, exp2(-9.28h * nv)) * k.x + k.y;
     half mirror = base * (k.z - 1.04h * edge) + (k.w + 1.04h * edge);
-    half3 sky = TownHeaven(r.y);
-    half3 there = mirrored.a < 0.0h ? lerp(around * 0.35h, sky, smoothstep(-rough, rough, r.y) * open) // the street below, or the sky as far as it is open
-                                    : mirrored.rgb + TownHeaven(abs(r.y)) * (1.0h - mirrored.a);
+    half3 there;
+    UNITY_BRANCH if (mirrored.a < 0.0h) there = lerp(around * 0.35h, TownHeaven(r), smoothstep(-rough, rough, r.y) * open); // the street below, or the sky as far as it is open
+    else there = mirrored.rgb + SkyMirrored(half3(r.x, abs(r.y), r.z), saturate(rough * 2.2h - 0.1h) * 7.0h) * (1.0h - mirrored.a);
     c += (sun * glint + there * mirror) * (1.0h - glass);
 
-    if (glass > 0.01h) // panes show the sky, or the dark street
+    UNITY_BRANCH if (glass > 0.01h) // panes show the sky, or the dark street
     {
         half edge2 = (1.0h - nv) * (1.0h - nv), fresnel = edge2 * edge2 * (1.0h - nv);
-        half3 seen = r.y > 0.0h ? lerp(half3(0.16, 0.17, 0.17), sky, smoothstep(0.02h, 0.3h, r.y)) : half3(0.12, 0.12, 0.12);
+        half3 seen = r.y > 0.0h ? lerp(half3(0.16, 0.17, 0.17), SkyMirrored(r, 2.0), smoothstep(0.02h, 0.3h, r.y)) : half3(0.12, 0.12, 0.12);
         half spark = pow(saturate(dot(r, l)), 400.0h) * 6.0h;
         c = lerp(c, c * 0.6h + seen * ((0.24h + 0.92h * fresnel) * open) + sun * spark, glass);
     }
-    return half4(TownFog(c, d, i.positionCS), 1.0h);
+    return half4(TownFog(c, d, i.positionCS, TownHaze(-eye.xz)), 1.0h);
 }
 
 #define TOWN_UNKNOWN half4(0, 0, 0, -1)
@@ -315,7 +310,8 @@ half4 LeafFragment(Varyings i) : SV_Target
     half3 sun = _MainLightColor.rgb * TownSun(i.positionWS, i.uv.zw, i.light.a);
     half facing = dot(normalize(i.normalWS), half3(_MainLightPosition.xyz));
     half3 c = t.rgb * i.tint.rgb * (sun * (saturate(facing) + 0.25h * saturate(-facing)) + TownAround(i.light.rgb)); // some light shines through
-    return half4(TownFog(c, length(_WorldSpaceCameraPos - i.positionWS), i.positionCS), cover);
+    float3 way = i.positionWS - _WorldSpaceCameraPos;
+    return half4(TownFog(c, length(way), i.positionCS, TownHaze(way.xz)), cover);
 }
 
 // ---- pictures of trees (foliage.py)
@@ -326,7 +322,7 @@ half4 LeafFragment(Varyings i) : SV_Target
 #define TOWN_VIEWS 8.0
 #define TOWN_TALL (1.08 / 128.0 * 2048.0) // width of the whole sheet, in heights of the tree
 #define TOWN_FOOT 0.04                    // the picture begins this far below the foot, in heights
-#define TOWN_AIR half3(0.4434, 0.5358, 0.6873) // colour of the light from the sky as leaves get it (AIR in foliage.py)
+#define TOWN_AIR half3(0.4323, 0.4755, 0.5979) // colour of the light from the sky as leaves get it (AIR in tools/build-town/evening.py)
 
 half4 _TownBarks[7], _TownLeaves[7]; // linear colours of the kinds
 
@@ -337,6 +333,7 @@ struct TreeVaryings
     half4 leaf : TEXCOORD1;   // colour of the leaves; how much of the picture is to be seen
     half4 wood : TEXCOORD2;   // colour of the wood; how much of the second picture to take
     half3 light : TEXCOORD3;  // sun, light from the sky, distance (m; in the mirror: clearness of the air)
+    half3 haze : TEXCOORD4;
 };
 
 TreeVaryings TreeVertex(Attributes v)
@@ -344,6 +341,7 @@ TreeVaryings TreeVertex(Attributes v)
     TreeVaryings o = (TreeVaryings)0;
     float2 way = v.at.xz - _WorldSpaceCameraPos.xz;
     float far = max(length(way), 0.01), height = v.uv.y * (65535.0 / 200.0);
+    o.haze = TownHaze(way);
     way /= far;
     half shown = half(saturate((far - v.color.a * 510.0) / TOWN_FADE + 1.0));
 
@@ -363,7 +361,7 @@ TreeVaryings TreeVertex(Attributes v)
     o.leaf = half4(TownLinear(v.color.rgb) * _TownLeaves[kind].rgb, shown);
     o.wood = half4(_TownBarks[kind].rgb, smoothstep(0.3, 0.7, side - first));
     // what leaks into the shade is already in the picture, but the more of the tree lies in the shade, the more it counts
-    o.light = half3(0.24h + 0.76h * lerp(v.light.r, v.light.g, half(up)), v.light.b * v.light.b, far);
+    o.light = half3(0.09h + 0.91h * lerp(v.light.r, v.light.g, half(up)), v.light.b * v.light.b, far);
     return o;
 }
 
@@ -378,19 +376,19 @@ half4 TreeFragment(TreeVaryings i) : SV_Target
 {
     half4 c = TreeStuff(i);
     clip(c.a - 0.02h);
-    return half4(TownFog(c.rgb, i.light.z, i.positionCS), c.a);
+    return half4(TownFog(c.rgb, i.light.z, i.positionCS, i.haze), c.a);
 }
 
 // ---- what the wet road mirrors (RoadMirror.cs)
 // The town once more, seen from under the road, in a small picture. Nobody can see details in it, so the light is plainer.
 
-half4 MirrorTone(half3 c, float clear) { return half4(lerp(_MirrorAir.rgb, c, half(saturate(clear))) * 0.5h, 1.0h); }
+half4 MirrorTone(half3 c, float clear, half3 haze) { return half4(lerp(haze, c, half(saturate(clear))) * 0.5h, 1.0h); }
 
-half4 MirrorTone(half3 c, float3 p) { return MirrorTone(c, distance(p, _WorldSpaceCameraPos) * _MirrorHaze.x + _MirrorHaze.y); }
+half4 MirrorTone(half3 c, float3 p) { return MirrorTone(c, distance(p, _WorldSpaceCameraPos) * _MirrorHaze.x + _MirrorHaze.y, TownHaze(p.xz - _WorldSpaceCameraPos.xz)); }
 
 half3 MirrorLight(Varyings i)
 {
-    half sun = TOWN_SHADE + (1.0h - TOWN_SHADE) * i.light.a * SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, i.uv.zw).r;
+    half sun = SUN_LEAK + (1.0h - SUN_LEAK) * i.light.a * SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, i.uv.zw).r;
     return _MainLightColor.rgb * (sun * saturate(dot(normalize(i.normalWS), half3(_MainLightPosition.xyz)))) + TownAround(i.light.rgb);
 }
 
@@ -431,6 +429,6 @@ half4 TreeMirrorFragment(TreeVaryings i) : SV_Target
 {
     half4 c = TreeStuff(i);
     clip(c.a - 0.4h);
-    return MirrorTone(c.rgb, i.light.z);
+    return MirrorTone(c.rgb, i.light.z, i.haze);
 }
 #endif

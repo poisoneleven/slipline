@@ -27,9 +27,9 @@ static class AirTests
         var clock = Stopwatch.StartNew();
         var air = new AirFile(bytes);
         double read = clock.Elapsed.TotalMilliseconds;
-        // the sun of SceneLook.cs: 38 degrees high, in the direction 128 degrees
-        double up = Math.Sin(38 * Math.PI / 180), flat = Math.Cos(38 * Math.PI / 180);
-        float sx = (float)(Math.Sin(128 * Math.PI / 180) * flat / up), sy = (float)(Math.Cos(128 * Math.PI / 180) * flat / up);
+        double high = Evening.Height * Math.PI / 180, way = Evening.Azimuth * Math.PI / 180;
+        check(name + ": the shade belongs to the evening's sun", Math.Abs(air.riseX - Math.Sin(way) * Math.Tan(high)) < 1e-4 && Math.Abs(air.riseY - Math.Cos(way) * Math.Tan(high)) < 1e-4,
+            $"it stands {Math.Atan(Math.Sqrt(air.riseX * air.riseX + air.riseY * air.riseY)) * 180 / Math.PI:F1} degrees high");
 
         // On the road, the air and the light map have to agree about where the sun shines: they were worked out separately.
         int w = town.lightWidth, h = town.lightHeight;
@@ -42,7 +42,7 @@ static class AirTests
                 town.InLight(m, left, out float u, out float v, out _);
                 int value = light[Math.Clamp((int)(v * h), 0, h - 1) * w + Math.Clamp((int)(u * w), 0, w - 1)];
                 if (value > 40 && value < 215) continue; // the edge of a shadow
-                bool shaded = air.Shade(x, y, town.height[m], sx, sy) > town.height[m] + 0.6f;
+                bool shaded = air.Shade(x, y, town.height[m]) > town.height[m] + 0.25f;
                 if (value >= 215) lit++; else dark++;
                 if (shaded == value >= 215) wrong++;
             }
@@ -57,7 +57,7 @@ static class AirTests
                     for (float z = 0f; z <= 12f; z += 4f)
                     {
                         var q = town.lap[m]; float turn = q.heading + a * 0.13f;
-                        places++; if (air.Shade(q.x + MathF.Cos(turn) * far, q.y + MathF.Sin(turn) * far, town.height[m] + z, sx, sy) <= air.low) missing++;
+                        places++; if (air.Shade(q.x + MathF.Cos(turn) * far, q.y + MathF.Sin(turn) * far, town.height[m] + z) <= air.low) missing++;
                     }
         check(name + ": the whole view along the lap is known", missing < places / 500, $"{missing} of {places} places are not");
 
@@ -67,7 +67,8 @@ static class AirTests
         int off = 0, side = Window * air.texels, known = 0; long made = 0; double took = 0; int turns = 0;
         for (int m = 0; m < town.length; m += 97 * step, turns++)
         {
-            var q = town.lap[m]; int x = (int)MathF.Floor(q.x / air.Side) - Window / 2, y = (int)MathF.Floor(q.y / air.Side) - Window / 2;
+            var q = town.lap[m]; air.Ray(q.x, q.y, town.height[m], out float side_, out float up);
+            int x = (int)MathF.Floor(side_ / air.Side) - Window / 2, y = (int)MathF.Floor(up / air.Side) - Window / 2;
             clock.Restart(); long before = GC.GetAllocatedBytesForCurrentThread();
             int begin = air.Begin(town.height[m]); float lowest = air.low + begin * air.Step;
             known += air.Fill(x, y, Window, begin, piece);
@@ -75,8 +76,8 @@ static class AirTests
             for (int j = 0; j < side; j += 5)
                 for (int i = 0; i < side; i += 3)
                 {
-                    int tx = x * air.texels + i, ty = y * air.texels + j; // counted from the middle of the town
-                    float want = Math.Clamp(air.Shade((tx + 0.5f) * air.texel, (ty + 0.5f) * air.texel, air.level, sx, sy), lowest, lowest + air.range);
+                    int tx = x * air.texels + i, ty = y * air.texels + j; // a place on this ray: on the wall itself
+                    float want = Math.Clamp(air.Shade((tx + 0.5f) * air.texel * air.sideX, (tx + 0.5f) * air.texel * air.sideY, (ty + 0.5f) * air.texel), lowest, lowest + air.range);
                     float is_ = lowest + piece[0][((ty % side) + side) % side * side + ((tx % side) + side) % side] / 255f * air.range;
                     if (MathF.Abs(want - is_) > 0.01f) off++;
                 }

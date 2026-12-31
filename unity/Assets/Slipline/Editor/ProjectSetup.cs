@@ -16,7 +16,7 @@ namespace Slipline.EditorTools
     /// hand-edited settings files:
     ///  - portrait-only, iPhone-only, full-screen iOS player settings, linear colour;
     ///  - a mobile URP pipeline asset (MSAA 4x, HDR, soft shadows);
-    ///  - the materials of sky, smoke and skid marks under Resources (keeps their shaders in device builds);
+    ///  - the materials of smoke and skid marks under Resources (keeps their shaders in device builds);
     ///  - the vehicle tuning asset and the physics test scene, registered in Build Settings.
     /// Runs automatically the first time the project is opened, and from Slipline → Set Up Project.
     /// </summary>
@@ -40,7 +40,6 @@ namespace Slipline.EditorTools
         {
             ConfigurePlayer();
             ConfigureRenderPipeline();
-            EnsureSkyMaterial();
             EnsureEffectMaterials();
             var tuning = EnsureTuning();
             EnsureScene(tuning);
@@ -176,7 +175,9 @@ namespace Slipline.EditorTools
             GameTextures.Check(dir + "leaf.png");
             GameTextures.Check(dir + "trees.png");
             GameTextures.Check(GameTextures.Smoke);
-            CheckShaders("Town/Town", "Town/TownGround", "Town/TownFront", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Grass", "Town/Horizon", "Town/Air", "Look/Picture", "Look/Smoke", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car", "Car/CarDrive");
+            GameTextures.Check(GameTextures.Clouds);
+            GameTextures.Check(GameTextures.Air);
+            CheckShaders("Town/Town", "Town/TownGround", "Town/TownFront", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Grass", "Town/Horizon", "Town/Air", "Look/Picture", "Look/Smoke", "Look/Sky", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car", "Car/CarDrive");
             for (int i = 0; i < town.pages.Length; i++)
             {
                 string page = "Assets/StreamingAssets/" + Slipline.Core.TownFile.PageFile(i);
@@ -236,28 +237,6 @@ namespace Slipline.EditorTools
         }
 
         /// <summary>Procedural sky (built-in shader, works in URP). Saved under Resources so it ships.</summary>
-        static void EnsureSkyMaterial()
-        {
-            Directory.CreateDirectory(ResourcesDir);
-            string path = ResourcesDir + "/Sky.mat";
-            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (mat == null)
-            {
-                var shader = Shader.Find("Skybox/Procedural");
-                if (shader == null) { Debug.LogWarning("Slipline: Skybox/Procedural shader not found."); return; }
-                mat = new Material(shader) { name = "Sky" };
-                AssetDatabase.CreateAsset(mat, path);
-            }
-            mat.SetFloat("_SunDisk", 2f);          // high quality sun disk
-            mat.SetFloat("_SunSize", 0.035f);
-            mat.SetFloat("_SunSizeConvergence", 6f);
-            mat.SetFloat("_AtmosphereThickness", 0.85f);
-            mat.SetColor("_SkyTint", new Color(0.46f, 0.55f, 0.68f));
-            mat.SetColor("_GroundColor", new Color(0.42f, 0.45f, 0.4f));
-            mat.SetFloat("_Exposure", 1.15f);
-            EditorUtility.SetDirty(mat);
-        }
-
         /// <summary>
         /// Transparent, unlit, vertex-coloured materials for tyre smoke and skid marks. Made here (not at
         /// runtime) so the shader variant with these keywords is included in device builds.

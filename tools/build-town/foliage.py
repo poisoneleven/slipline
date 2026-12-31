@@ -17,20 +17,18 @@ import numpy as np
 from PIL import Image
 
 import rays
+from evening import AIR, BELOW, SIDES, SKY, SUN
 from export import UV
-from light import RAMP, SKY, _linear
-from rays import SUN
+from light import RAMP, _linear
 from read import TREES, Town
 
 WIDTH, SIDE = 1024, (24, 12, 6)  # of the picture; of a card of a detailed tree, of a simple one, of wood (texels)
 VIEWS, WAYS, TALL = 8, 4, 128
 _over = 4  # rays per texel, each way
 MARGIN = 0.04  # room around a tree in its picture, in tree heights
-WALLSIDE, BELOW = _linear((0.66, 0.69, 0.72)), _linear((0.46, 0.44, 0.40))  # light from the sides and from below (SceneLook.cs)
-AIR = 0.6 * SKY + 0.4 * WALLSIDE  # colour of the light from the sky as leaves get it
 bright = lambda c: c @ np.array([0.2126, 0.7152, 0.0722])
 SEE_THROUGH = 0.25  # this share of the sunlight goes through a leaf (Town.hlsl)
-LEAK = 0.15  # and this share gets into the shade (Town.hlsl)
+LEAK = 0.05  # and this share gets into the shade (Haze.hlsl)
 
 
 class Shape:
@@ -53,7 +51,7 @@ class Shape:
     def sky(self):
         """Light from the sky at each corner, as a share of what an open place gets."""
         z = self.normal[..., 2:]
-        e = np.where(z > 0, WALLSIDE + (SKY - WALLSIDE) * z, WALLSIDE + (BELOW - WALLSIDE) * -z)
+        e = np.where(z > 0, SIDES + (SKY - SIDES) * z, SIDES + (BELOW - SIDES) * -z)
         return bright(e) / bright(AIR) * self.colour[..., 3]
 
     def rays(self, cover):

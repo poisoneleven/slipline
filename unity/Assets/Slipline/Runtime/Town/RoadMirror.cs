@@ -13,7 +13,7 @@ namespace Slipline
     {
         const int Copies = 5; // each half as large as the one before
         static readonly int PictureId = Shader.PropertyToID("_Mirror"), ViewId = Shader.PropertyToID("_MirrorView"), EyeId = Shader.PropertyToID("_MirrorEye"),
-                            AirId = Shader.PropertyToID("_MirrorAir"), HazeId = Shader.PropertyToID("_MirrorHaze"), CameraId = Shader.PropertyToID("_WorldSpaceCameraPos");
+                            HazeId = Shader.PropertyToID("_MirrorHaze"), CameraId = Shader.PropertyToID("_WorldSpaceCameraPos");
 
         readonly CommandBuffer todo = new CommandBuffer { name = "Road mirror" };
         RenderTexture picture;
@@ -46,7 +46,6 @@ namespace Slipline
             Turn(view.worldToCameraMatrix, view.projectionMatrix, at, up, out var from, out var lens, out var see);
             Shader.SetGlobalMatrix(ViewId, see);
             Shader.SetGlobalVector(EyeId, new Vector4(eye.x, eye.y, eye.z, Copies));
-            Shader.SetGlobalVector(AirId, RenderSettings.fogColor.linear);
             float clear = 1f / Mathf.Max(1f, RenderSettings.fogEndDistance - RenderSettings.fogStartDistance);
             Shader.SetGlobalVector(HazeId, new Vector4(-clear, RenderSettings.fogEndDistance * clear, 0f, 0f));
 

@@ -4,12 +4,11 @@ import os
 
 import numpy as np
 
+from evening import SUN
 from export import STEP, UV
 from mesh import MATERIALS
 
 LEAF = MATERIALS.index("leaf")
-SUN = np.radians([38.0, 128.0])  # height and direction from north, clockwise (SceneLook.cs)
-SUN = np.array([np.sin(SUN[1]) * np.cos(SUN[0]), np.cos(SUN[1]) * np.cos(SUN[0]), np.sin(SUN[0])])
 DISC = np.radians(0.27)  # the sun is no point: that is what makes shadows soft
 _A = np.cross(SUN, (0, 0, 1.0))
 _A /= np.linalg.norm(_A)

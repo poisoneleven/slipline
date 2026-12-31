@@ -18,6 +18,7 @@ import zlib
 
 import numpy as np
 
+from evening import SUN
 from export import STEP
 from mesh import MATERIALS
 from read import Town
@@ -29,8 +30,7 @@ NEAR = 110.0  # shadows are drawn up to 100 m away (SceneLook.cs)
 FAR = 700.0  # the camera sees no farther
 POINTS = 16  # places on a tree, hedge or fence that are looked for
 CELL = 4.0  # hedges and fences are cut into pieces of this size (m)
-SUN = np.radians([38.0, 128.0])  # height and direction from north, clockwise (SceneLook.cs)
-SUN = np.array([np.sin(SUN[1]) * np.cos(SUN[0]), np.cos(SUN[1]) * np.cos(SUN[0]), np.sin(SUN[0])], np.float32)
+SUN = SUN.astype(np.float32)
 LEAF = MATERIALS.index("leaf")
 
 

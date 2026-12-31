@@ -50,13 +50,15 @@ namespace Slipline
         SunAir air;
         /// <summary>How much of the sun reaches the ground.</summary>
         protected Texture2D light;
+        /// <summary>And how much a car, a metre above the road.</summary>
+        Texture2D carSun;
         /// <summary>How the picture that says where the road is wet lies on that one.</summary>
         Vector4 waterLies;
         readonly Vector4[] barks = new Vector4[TownFile.Kinds], leaves = new Vector4[TownFile.Kinds];
         protected float at; // metre of the lap where the car is
         Vector3 car, road = Vector3.up; // where the car stands, and the way the road faces there
 
-        static readonly int StripId = Shader.PropertyToID("_TownStrip"), StripAtId = Shader.PropertyToID("_TownStripAt"), StripWayId = Shader.PropertyToID("_TownStripWay"), ThinId = Shader.PropertyToID("_TownThin");
+        static readonly int StripId = Shader.PropertyToID("_TownStrip"), StripAtId = Shader.PropertyToID("_TownStripAt"), StripWayId = Shader.PropertyToID("_TownStripWay"), ThinId = Shader.PropertyToID("_TownThin"), CarSunId = Shader.PropertyToID("_CarSunAt");
 
         // ------------------------------------------------------------------------------------
         // Building
@@ -73,6 +75,13 @@ namespace Slipline
                 barks[i] = ((Color)new Color32(l.r, l.g, l.b, 255)).linear;
                 leaves[i] = new Vector4(l.leafR, l.leafG, l.leafB, 0f) / 200f;
             }
+        }
+
+        protected void SunOnCar(byte[] shares, int width, int height)
+        {
+            carSun = new Texture2D(width, height, TextureFormat.R8, false, true) { name = "Sun on the car", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            carSun.SetPixelData(shares, 0);
+            carSun.Apply(false, true);
         }
 
         protected void Grow(byte[] lawns) { grass = new Grass(lawns, Resources.Load<Shader>(TownWorld.Folder + "Grass")) { density = density }; }
@@ -206,6 +215,8 @@ namespace Slipline
             Shader.SetGlobalVector(StripId, new Vector4(u, v, along, 1f));
             Shader.SetGlobalVector(StripAtId, new Vector4(car.x, car.y, car.z, left));
             Shader.SetGlobalVector(StripWayId, new Vector4(Mathf.Cos(heading), Mathf.Sin(heading), k, file.PerMetreAcross));
+            file.InCarSun(Road.InLap(s), out u, out v, out along);
+            Shader.SetGlobalVector(CarSunId, new Vector4(u, v, along, file.CarSunAcross));
         }
 
         /// <summary>Everything is built.</summary>
@@ -216,6 +227,7 @@ namespace Slipline
         {
             if (!ready) return;
             Shader.SetGlobalTexture("_TownLight", light); // for the car, see ShadeCar
+            Shader.SetGlobalTexture("_CarSun", carSun);
             Shader.SetGlobalVector("_WaterLies", waterLies);
             Shader.SetGlobalVectorArray("_TownBarks", barks);
             Shader.SetGlobalVectorArray("_TownLeaves", leaves);

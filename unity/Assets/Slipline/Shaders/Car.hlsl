@@ -14,6 +14,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "Assets/Slipline/Shaders/Shine.hlsl"
+#include "Assets/Slipline/Shaders/Haze.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
     half4 _BaseColor;
@@ -102,24 +103,41 @@ Varyings CarVertex(Attributes v)
 TEXTURE2D(_TownLight);
 SAMPLER(sampler_TownLight);
 float4 _TownStrip, _TownStripAt, _TownStripWay;
+// The same for the picture that says how much sun there is CAR_UP metres above the road (tools/build-town/carsun.py): where the car
+// is in it, how much of it a metre along the road is, and how much a metre to the left.
+TEXTURE2D(_CarSun);
+SAMPLER(sampler_CarSun);
+float4 _CarSunAt;
+#define CAR_UP 1.1
 
-// How much sun the town lets through to a place on the car: as much as reaches the spot on the road towards which the light goes
-// on from there.
-half CarShade(float3 positionWS)
+// Metres along the road and to the left of its middle, for a place as far away from the car as d (east, north)
+float2 CarPlace(float2 d)
 {
-    float3 l = _MainLightPosition.xyz, d = positionWS - _TownStripAt.xyz;
-    float2 at = d.xz - l.xz * (d.y / max(l.y, 0.1)), way = _TownStripWay.xy;
-    float along = dot(at, way), left = _TownStripAt.w + at.y * way.x - at.x * way.y - 0.5 * _TownStripWay.z * along * along;
-    along /= max(1.0 - _TownStripWay.z * left, 0.5);
-    float inner = clamp(left, -6.0, 6.0); // farther out the light map is coarser (light.py)
-    float2 place = _TownStrip.xy + float2(along * _TownStrip.z, (inner + (left - inner) * 0.625) * _TownStripWay.w);
-    return half(lerp(1.0, SAMPLE_TEXTURE2D_LOD(_TownLight, sampler_TownLight, place, 0).r, _TownStrip.w));
+    float2 way = _TownStripWay.xy;
+    float along = dot(d, way), left = _TownStripAt.w + d.y * way.x - d.x * way.y - 0.5 * _TownStripWay.z * along * along;
+    return float2(along / max(1.0 - _TownStripWay.z * left, 0.5), left);
 }
+
+// How much sun the town lets through to a place on the car, "up" metres above the road: as much as reaches the spot where the same
+// ray comes down on the road. The evening's sun is low: a ray that meets the roof comes down behind the next house; so for the
+// upper half of the car it is the spot where the ray is CAR_UP metres above the road.
+half CarShade(float3 positionWS, float up)
+{
+    float3 l = _MainLightPosition.xyz;
+    float2 d = positionWS.xz - _TownStripAt.xz, sun = l.xz / max(l.y, 0.1), low = CarPlace(d - sun * up), high = CarPlace(d + sun * (CAR_UP - up));
+    float inner = clamp(low.y, -6.0, 6.0); // farther out the light map is coarser (light.py)
+    float2 place = _TownStrip.xy + float2(low.x * _TownStrip.z, (inner + (low.y - inner) * 0.625) * _TownStripWay.w);
+    half road = SAMPLE_TEXTURE2D_LOD(_TownLight, sampler_TownLight, place, 0).r;
+    half above = SAMPLE_TEXTURE2D_LOD(_CarSun, sampler_CarSun, _CarSunAt.xy + float2(high.x, clamp(high.y, -7.7, 7.7)) * _CarSunAt.zw, 0).r;
+    return half(lerp(1.0, lerp(road, above, smoothstep(0.2, 0.7, up)), _TownStrip.w));
+}
+
+half CarShade(float3 positionWS) { return CarShade(positionWS, positionWS.y - _TownStripAt.y); }
 
 half CarShadow(float3 positionWS)
 {
     half s = MainLightRealtimeShadow(TransformWorldToShadowCoord(positionWS));
-    return min(lerp(s, half(1.0), GetMainLightShadowFade(positionWS)), 0.15h + 0.85h * CarShade(positionWS));
+    return min(lerp(s, half(1.0), GetMainLightShadowFade(positionWS)), SUN_LEAK + (1.0h - SUN_LEAK) * CarShade(positionWS));
 }
 
 // Roughness of a surface that turns by "spread" within a pixel (Tokuyoshi and Kaplanyan 2019)
@@ -195,9 +213,6 @@ half4 CarFragment(Varyings i, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_T
 // ---- as the wet road mirrors it (RoadMirror.cs): plain light, glass that one can't look through. The model is open from below
 // here and there: the insides of its sheets are drawn, too, all black.
 
-half4 _TownSky, _TownZenith;            // see Town.hlsl
-half4 _MirrorAir;
-
 half4 CarMirrorFragment(Varyings i, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target
 {
     half4 tint = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv) * _BaseColor;
@@ -205,7 +220,7 @@ half4 CarMirrorFragment(Varyings i, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) 
     half3 n = half3(normalize(i.normalWS)), v = half3(normalize(_WorldSpaceCameraPos - i.positionWS)), r = reflect(-v, n);
     half away = 1.0h - saturate(dot(n, v)), away2 = away * away;
     half3 c = tint.rgb * tint.a * (1.0h - metal) * (_MainLightColor.rgb * (CarShade(i.positionWS) * saturate(dot(n, half3(_MainLightPosition.xyz)))) + _TownSky.rgb * (0.7h + 0.3h * n.y));
-    half3 sky = lerp(half3(0.12, 0.12, 0.12), lerp(_MirrorAir.rgb, _TownZenith.rgb, saturate(r.y)), smoothstep(-0.1h, 0.25h, r.y));
+    half3 sky = lerp(half3(0.12, 0.12, 0.12), TownHeaven(r), smoothstep(-0.1h, 0.25h, r.y));
     c += sky * lerp((0.04h + 0.96h * away2 * away2 * away).xxx, tint.rgb, metal);
     c += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionColor.rgb;
     return half4(min(c, 1.9h) * IS_FRONT_VFACE(face, 0.5h, 0.004h), 1.0h);

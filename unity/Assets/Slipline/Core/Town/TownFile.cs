@@ -4,7 +4,7 @@ using System.Text;
 namespace Slipline.Core
 {
     /// <summary>What a block of the town file holds, in the order in which the file numbers them.</summary>
-    public enum TownBlock { Profile, Light, Crowns, Shape, Horizon, Barriers, Woods, Ground, Houses, Hedges, Closed, Fronts, Pages }
+    public enum TownBlock { Profile, Light, Crowns, Shape, Horizon, Barriers, Woods, Ground, Houses, Hedges, Closed, Fronts, Pages, CarSun }
 
     /// <summary>
     /// Corners and triangles, unpacked. The arrays are used again for the next mesh, so they can be longer than their
@@ -165,7 +165,7 @@ namespace Slipline.Core
     /// </summary>
     public sealed class TownFile : LapFile
     {
-        public const int Version = 7;
+        public const int Version = 8;
         /// <summary>Trees are stored this tall (m); the seven detailed ones first, then the same seven in simple.</summary>
         public const float ShapeHeight = 64f;
         public const int Shapes = 14, Kinds = 7;
@@ -270,7 +270,8 @@ namespace Slipline.Core
 
             foreach (var b in blocks)
             {
-                if (b.kind == TownBlock.Profile)
+                if (b.kind == TownBlock.CarSun) carSunRows = (int)b.b / (2 * CarSunHalf);
+                else if (b.kind == TownBlock.Profile)
                 {
                     Open(b);
                     across = (int)b.a; acrossStep = b.b / 1000f;

@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 namespace Slipline
 {
     /// <summary>
-    /// Light in the air (volumetric light). Where the morning sun gets between houses and trees, the haze shines; behind them it
+    /// Light in the air (volumetric light). Where the low sun gets between houses and trees, the haze shines; behind them it
     /// doesn't, and that makes beams. Which parts of the air lie in the shade was worked out beforehand (<see cref="AirFile"/>).
     /// The piece of it in front of the camera goes to the graphics card. There the light is added up along the ways into the
     /// picture, for a coarse grid of places on the screen and a few distances (Air.shader), and every surface looks up what lies
@@ -28,7 +28,7 @@ namespace Slipline
 
         static readonly int EyeId = Shader.PropertyToID("_AirEye"), ColourId = Shader.PropertyToID("_AirColour"), InsetId = Shader.PropertyToID("_AirInset"), PictureId = Shader.PropertyToID("_Air"),
             ShadeId = Shader.PropertyToID("_AirShade"), RoughId = Shader.PropertyToID("_AirRough"), SizeId = Shader.PropertyToID("_AirSize"), CornerId = Shader.PropertyToID("_AirCorner"), RightId = Shader.PropertyToID("_AirRight"),
-            UpId = Shader.PropertyToID("_AirUp"), WayId = Shader.PropertyToID("_AirWay"), SlantId = Shader.PropertyToID("_AirSlant"), LiesId = Shader.PropertyToID("_AirLies"), MiddleId = Shader.PropertyToID("_AirMiddle"),
+            UpId = Shader.PropertyToID("_AirUp"), WayId = Shader.PropertyToID("_AirWay"), TurnId = Shader.PropertyToID("_AirTurn"), LiesId = Shader.PropertyToID("_AirLies"), MiddleId = Shader.PropertyToID("_AirMiddle"),
             SunId = Shader.PropertyToID("_AirSun"), GainId = Shader.PropertyToID("_AirGain");
 
         readonly AirFile file;
@@ -38,7 +38,7 @@ namespace Slipline
         readonly Texture2D shade;
         readonly Mesh sky;
         readonly RenderParams overSky;
-        int west = int.MinValue, south, begin;
+        int first = int.MinValue, lowest, begin;
         RenderTexture picture, spare;
         bool on;
 
@@ -78,32 +78,31 @@ namespace Slipline
         {
             if (!on) return;
             var cam = view.transform; Vector3 eye = cam.position, ahead = cam.forward, right = cam.right, up = cam.up;
-            var slant = new Vector2(sun.x, sun.z) / Mathf.Max(sun.y, 0.05f);
 
             // the piece of the shade that is needed: it moves on tile by tile
             var flat = new Vector2(ahead.x, ahead.z).normalized;
-            var middle = new Vector2(eye.x, eye.z) + flat * Ahead - slant * (road + Up - file.level);
-            int x = Mathf.FloorToInt(middle.x / file.Side + 0.5f) - Tiles / 2, y = Mathf.FloorToInt(middle.y / file.Side + 0.5f) - Tiles / 2;
-            if (x != west || y != south)
+            file.Ray(eye.x + flat.x * Ahead, eye.z + flat.y * Ahead, road + Up, out float side, out float high);
+            int x = Mathf.FloorToInt(side / file.Side + 0.5f) - Tiles / 2, y = Mathf.FloorToInt(high / file.Side + 0.5f) - Tiles / 2;
+            if (x != first || y != lowest)
             {
-                west = x; south = y; begin = file.Begin(road);
+                first = x; lowest = y; begin = file.Begin(road);
                 Known = file.Fill(x, y, Tiles, begin, piece);
                 for (int k = 0; k < piece.Length; k++) shade.SetPixelData(piece[k], k);
                 shade.Apply(false);
             }
 
             if (picture == null) { picture = Make("Light in the air"); spare = Make("Light in the air, rough"); }
-            float high = Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad), wide = high * view.aspect;
-            Vector4 corner = ahead - right * wide - up * high; corner.w = Strength;
+            float tall = Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad), wide = tall * view.aspect;
+            Vector4 corner = ahead - right * wide - up * tall; corner.w = Strength;
             look.SetVector(CornerId, corner);
             look.SetVector(RightId, right * (2f * wide));
-            look.SetVector(UpId, up * (2f * high));
+            look.SetVector(UpId, up * (2f * tall));
             look.SetVector(WayId, sun);
-            look.SetVector(SlantId, new Vector4(slant.x, slant.y, file.level, road));
+            look.SetVector(TurnId, new Vector4(file.sideX, file.sideY, file.riseX, file.riseY));
             look.SetVector(LiesId, new Vector4(1f / (Tiles * file.Side), file.range, file.low + begin * file.Step, (Tiles - 1) * 0.5f * file.Side));
-            look.SetVector(MiddleId, middle);
+            look.SetVector(MiddleId, new Vector4(side, high, road, 0f));
             float deep = Vector3.Dot(sun, ahead);
-            look.SetVector(SunId, new Vector4((Vector3.Dot(sun, right) / wide + deep) * 0.5f, (Vector3.Dot(sun, up) / high + deep) * 0.5f, deep, Smooth));
+            look.SetVector(SunId, new Vector4((Vector3.Dot(sun, right) / wide + deep) * 0.5f, (Vector3.Dot(sun, up) / tall + deep) * 0.5f, deep, Smooth));
             Shader.SetGlobalVector(EyeId, eye);
             Shader.SetGlobalVector(ColourId, Colour);
             Shader.SetGlobalVector(InsetId, new Vector4(0.5f / Wide, 0.5f / High, 0f, 0f));

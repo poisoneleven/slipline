@@ -1,9 +1,10 @@
 """The light on the ring, worked out beforehand as tools/build-town/light.py does it for the town.
 
-    shine.py [row ...]   writes work/light_map.npy, work/light_ground.npz, work/light_trees.npz; with rows only those (a test)
+    shine.py [row ...]   writes work/light_map.npy, work/light_car.npy, work/light_ground.npz, work/light_trees.npz; with rows only
+                         those (a test)
 
 Sun: the track and what lies within 14.6 m of its middle is rolled out into the light map, which says how much of the sun reaches
-each spot; everything else knows it at its corners. Sky: every corner knows how much light arrives from the sky and from all that
+each spot; a second picture says it for the upper half of a car (carsun.py); everything else knows it at its corners. Sky: every corner knows how much light arrives from the sky and from all that
 stands around, in colour, after two bounces. Trees know both for the lower and the upper part of their crowns; the shade within a
 crown is in the pictures that plants.py makes. The lap is worked through in the rows of the light map, each on its own.
 """
@@ -21,14 +22,16 @@ from lap import HEIGHT, INNER, INNER_TEXELS, MARGIN, OUTER, OUTER_TEXELS, PIECE,
 from survey import WORK
 
 sys.path.insert(1, sys.path[0] + "/../build-town")
+import carsun  # noqa: E402
 import rays  # noqa: E402
+from evening import SKY, SUN, SUNLIGHT, heaven  # noqa: E402
 from foliage import turned  # noqa: E402
-from light import RANGE, SKY, SUNLIGHT, _edges, _linear  # noqa: E402
-from rays import SUN  # noqa: E402
+from light import RANGE, _edges, _linear  # noqa: E402
 
 GAME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../unity/Assets/Slipline/Resources/Slipline/")
 AROUND = 230.0   # m: what stands farther from the track than this throws no light and no shade on it
-TREES = 75.0     # m: the same for single trees
+TREES = 95.0     # m: the same for single trees
+HILLS = 1000.0   # m: from so far away hills and woods may stand before the sun
 SINGLE = 14      # models below this one are single trees
 LAWN, BARE = np.array([0.80, 0.97, 0.50]), np.array([1.0, 0.94, 0.80])  # as in Ring.hlsl
 FREE = np.round(np.array(FREE_LIT) * 65535)
@@ -78,6 +81,18 @@ class Scene:
         self.wide = np.array([np.linalg.norm(s.at[..., :2], axis=2).max() for s in self.shapes] + [0.43, 0.43])
         self.cover = np.asarray(Image.open(WORK + "/sheets/leaf.png").convert("RGBA"))[..., 3] > 127
 
+    def before_sun(self, path):
+        """The land that may stand between the sun and places on the lap: which of the triangles."""
+        flat, up = SUN[:2] / np.hypot(*SUN[:2]), SUN[2] / np.hypot(*SUN[:2])
+        k = np.flatnonzero(self.land)
+        c, out = self.middle[k], np.zeros(len(k), bool)
+        s, u, _ = self.L.find(path)
+        for (x, y), z in zip(path, self.L.surface(s, u)):
+            way = (c[:, 0] - x) * flat[0] + (c[:, 1] - y) * flat[1]
+            aside = (c[:, 0] - x) * flat[1] - (c[:, 1] - y) * flat[0]
+            out |= (way > 0) & (way < HILLS) & (np.abs(aside) < 45) & (c[:, 2] > z + way * up - 25)
+        return k[out]
+
     def plant(self, which):
         """The cards of trees as triangles: wood, leaves with their places in the picture, and whose they are."""
         t = self.trees
@@ -116,6 +131,7 @@ class Light:
     def __init__(self, S, path, few=16):
         near = lambda q, r: np.flatnonzero(np.isfinite(cKDTree(path).query(q, distance_upper_bound=r)[0]))
         pick = np.union1d(near(S.middle[:, :2], AROUND), np.flatnonzero(S.land[-len(S.far) :]) + len(S.P) - len(S.far))
+        pick = np.union1d(pick, S.before_sun(path[::4]))
         t = S.trees
         single = np.flatnonzero(t["model"] < SINGLE)
         single = single[near(np.stack([t["x"], t["y"]], 1)[single], TREES)]
@@ -153,7 +169,7 @@ class Light:
             if spread is not None:  # from places around the corner
                 o = o + rng.uniform(-1, 1, (len(o), 3)) * np.array([1, 1, 0]) * np.repeat(spread[a : a + step], many)[:, None]
             met = self.R.first(o, d, limit)[0]
-            v = np.where((met == -1)[:, None], SKY, 0.0)
+            v = heaven(d) * (met == -1)[:, None]
             w = met <= -2
             v[w] = self.green[-2 - met[w]]
             q = met >= 0
@@ -184,6 +200,14 @@ def strip(S, R, row):
     spots = rays.spread(12) * 2 - 1
     value[j] = lit(R, at[j], n[j], su[j], sv[j], rays.sun_ways(12)[np.random.default_rng(1).permutation(12)], spots, 0.09)
     return value.reshape(2 * STRIP, WIDTH), len(j)
+
+
+def car(S, R, row):
+    """The sun on the upper half of a car, for the columns of that picture that belong to this row of the light map: which, and what."""
+    L = S.L
+    s, step = carsun.metres(L.n)
+    which = np.flatnonzero((s.ravel() * ROWS / L.n).astype(int).clip(0, ROWS - 1) == row)
+    return which, carsun.sun(R, L.point, s.ravel()[which], step)
 
 
 def corners(light, tri, kind):
@@ -308,11 +332,12 @@ def one(row):
             got[k] = which, np.round(v).astype(np.uint16)
         got["far"] = None, np.round(out[back.ravel()].reshape(-1, 3, 7)).astype(np.uint16)
         print("%5.0f s  far country: %.2f of the sky, sun on %.0f %%" % (time.time() - t0, free.mean(), 100 * sun.mean()), flush=True)
-        return row, None, got, None
+        return row, None, got, None, None
     s = np.arange(row * L.n / ROWS - 14, (row + 1) * L.n / ROWS + 14, 6.0)
     light = Light(S, L.place(s, 0 * s))
     t1 = time.time()
     picture, edges = strip(S, light.R, row)
+    above = car(S, light.R, row)
     t2 = time.time()
     count = 0
     for k, (tri, piece) in S.parts.items():
@@ -323,9 +348,9 @@ def one(row):
     t3 = time.time()
     which = np.flatnonzero(np.minimum(S.trees["metre"] * ROWS / L.n, ROWS - 1).astype(int) == row)
     around = crowns(S, light, which)
-    print("%5.0f s  row %2d: %d surfaces, sun on %.0f %% of the track (%d edges, %.0f s), %d corners (%.0f s), %d trees: %.2f below, %.2f above, sky %.2f" % (
-        time.time() - t0, row, light.few, 100 * picture[STRIP - 24 : STRIP + 24].mean(), edges, t2 - t1, count, t3 - t2, len(which), *around.mean(0)), flush=True)
-    return row, np.round(picture * 255).astype(np.uint8), got, (which, around)
+    print("%5.0f s  row %2d: %d surfaces, sun on %.0f %% of the track and %.0f %% of the car (%d edges, %.0f s), %d corners (%.0f s), %d trees: %.2f below, %.2f above, sky %.2f" % (
+        time.time() - t0, row, light.few, 100 * picture[STRIP - 24 : STRIP + 24].mean(), 100 / 255 * above[1][12:-12].mean(), edges, t2 - t1, count, t3 - t2, len(which), *around.mean(0)), flush=True)
+    return row, np.round(picture * 255).astype(np.uint8), got, (which, around), above
 
 
 def main(only):
@@ -343,8 +368,11 @@ def main(only):
     image[-RAMP:, :256] = np.round(np.clip((np.arange(256) + 0.5 - 8) / 240, 0, 1) * 255)
     ground = {k: np.zeros(t.shape[:2] + (7,), np.uint16) for k, (t, _) in S.parts.items()}
     around = np.zeros((len(S.trees["x"]), 3), np.float32)
-    for row, p, got, trees in done:
+    s, _ = carsun.metres(S.L.n)
+    high = np.zeros((2 * carsun.HALF, s.size), np.uint8)
+    for row, p, got, trees, above in done:
         if p is not None:
+            high[:, above[0]] = above[1]
             image[2 * STRIP * row : 2 * STRIP * (row + 1)] = p
             around[trees[0]] = trees[1]
         for k, (which, v) in got.items():
@@ -353,6 +381,7 @@ def main(only):
             else:
                 ground[k][which] = v
     np.save(WORK + "/light_map.npy", image)
+    np.save(WORK + "/light_car.npy", high.reshape(2 * carsun.HALF, len(s), -1).transpose(1, 0, 2).reshape(-1, carsun.WIDTH))
     np.savez(WORK + "/light_ground.npz", **ground)
     np.savez(WORK + "/light_trees.npz", low=around[:, 0], high=around[:, 1], sky=around[:, 2])
     print("%5.0f s  written; sky at the corners %s" % (time.time() - t0, {k: round(float(v[..., 0].mean() / 255), 2) for k, v in ground.items()}))

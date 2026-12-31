@@ -52,7 +52,7 @@ SmokeVaryings SmokeVertex(SmokeAttributes v)
     o.state = v.state;
     o.sun = half3(v.sun);
     half3 sun = _MainLightColor.rgb;
-    o.light = lerp(dot(sun, half3(0.3, 0.6, 0.1)).xxx, sun, 0.55h) * (0.12h + 0.88h * CarShade(v.at)); // light that is scattered again and again in white smoke ends up whiter
+    o.light = lerp(dot(sun, half3(0.3, 0.6, 0.1)).xxx, sun, 0.55h) * (SUN_LEAK + (1.0h - SUN_LEAK) * CarShade(v.at, v.state.z)); // light that is scattered again and again in white smoke ends up whiter
     o.sky = half3(SampleSH(half3(0.0, 0.25, 0.0)));
     float3 d = v.at - _SmokeCar.xyz;
     o.car = float3(dot(d.xz, _SmokeCarWay.xy), d.y, dot(d.xz, float2(-_SmokeCarWay.y, _SmokeCarWay.x)));

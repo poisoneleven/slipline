@@ -97,8 +97,8 @@ class Kit:
         row = L.row(middle)
         place = L.texel(s, u, row[:, None]) / [WIDTH, HEIGHT]
         beside = (np.abs(u) < OUTER - 0.4).all(1) & (np.abs(s - middle[:, None]).max(1) < 6)
-        # not under a bridge, and not high above the ground: there the light map says nothing about them
-        low = t[..., 2].max(1) - L.surface(middle, np.clip(u.mean(1), -14, 14)) < 2.6
+        # not under a bridge, and not high above the ground: there the light map says nothing about them, the less the lower the sun is
+        low = t[..., 2].max(1) - L.surface(middle, np.clip(u.mean(1), -14, 14)) < 1.3
         place[~(beside & low)] = FREE_LIT
         return key(t[..., :3], t[..., 3:6], sway, t[..., 6:8], t[..., 8:11], place), (middle // PIECE).astype(int).clip(0, L.pieces - 1)
 

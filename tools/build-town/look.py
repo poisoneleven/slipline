@@ -9,10 +9,11 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import rays
+from evening import SKY, SUN, SUNLIGHT
 from export import STEP
-from light import RANGE, SKY, SUNLIGHT, _linear
+from light import RANGE, _linear
 from mesh import MATERIALS
-from rays import LEAF, SUN
+from rays import LEAF
 from read import Town, uv_steps
 
 SIDE, GROUND = _linear((0.66, 0.69, 0.72)), _linear((0.46, 0.44, 0.40))

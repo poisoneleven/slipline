@@ -5,6 +5,7 @@ stretched upwards a little, because on a phone's small picture hills look flatte
 model of directions (100 m long): the game draws it as far away as the sky. Its shade says how much of its own
 colour is left in the haze; the texture coordinate says which layers lie in front of others (0 = farthest).
 """
+
 import json
 import math
 import os
@@ -13,15 +14,21 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
 from common import PLACE, WORK, local
+from evening import SUN
 from mesh import Bag
 from terrain import free_heights
 
 TALLER = 1.4  # how much higher everything is shown
 BANDS = [(14000, 45000), (7500, 14000), (3600, 7500), (1500, 3600)]  # distances of the layers (m), farthest first
 HAZE = 12000.0  # after this distance a third of a thing's own colour is left (m)
-FOREST = (0.29, 0.39, 0.45)
+FOREST, SUNNY = np.array([0.29, 0.34, 0.40]), np.array([0.47, 0.43, 0.33])  # hills that show us their shady side, or their sunny one
 EARTH = 2 * 6371000 / 0.87  # the ground falls away by d^2 / EARTH, as light bends (m)
 AZ = np.radians(np.arange(0, 360, 0.5))  # from east, counter-clockwise
+
+
+def hills(az):
+    """The colour of hills in the directions az: towards the sun we see their shady side."""
+    return FOREST + (SUNNY - FOREST) * ((0.5 - 0.5 * np.cos(np.atleast_1d(az) - math.atan2(SUN[1], SUN[0]))) ** 1.5)[:, None]
 
 
 def clear(d, most=0.5):
@@ -41,7 +48,7 @@ def horizon(level, eye, middle=(0.0, 0.0)):
     # everything below the horizon is haze
     ring = np.array([(math.cos(a), math.sin(a)) for a in np.r_[AZ, AZ[:1]]]) * 100
     low, zero = np.c_[ring, np.full(n + 1, -14.0)], np.c_[ring, np.zeros(n + 1)]
-    lay(bag, low, zero, 0.0, 0.0, FOREST, 0)
+    lay(bag, low, zero, 0.0, 0.0, tuple(FOREST), 0)
     under = np.full(n, -1.0)
     layers = []
     for k, (d0, d1) in list(enumerate(BANDS))[::-1]:  # from near to far: what hides behind something nearer is left out
@@ -61,7 +68,7 @@ def horizon(level, eye, middle=(0.0, 0.0)):
         own = np.array([clear(v) for v in dist]) * np.clip(t / 0.006, 0, 1)
         j = np.flatnonzero((seen & np.roll(seen, -1)) & (np.maximum(t, np.roll(t, -1)) > 0))
         q = (j + 1) % n
-        bag.quads("atlas", hi[j], hi[q], lo[q], lo[j], [[(k / 8, 0)] * 4], FOREST, np.c_[own[j], own[q], own[q] * 0.4, own[j] * 0.4], (0, 0, 1))
+        bag.quads("atlas", hi[j], hi[q], lo[q], lo[j], [[(k / 8, 0)] * 4], hills(AZ[j]), np.c_[own[j], own[q], own[q] * 0.4, own[j] * 0.4], (0, 0, 1))
     towers(bag, sea, mid)
     return bag
 
@@ -76,7 +83,7 @@ def towers(bag, sea, mid):
     if not os.path.exists(f):
         return
     shapes = PLACE.get("towers", {})
-    sun = math.radians(90 - 128)  # as in SceneLook
+    sun = math.atan2(SUN[1], SUN[0])
     todo = []
     for t in json.load(open(f)):
         ring = local(t["ring"])[:-1] - mid
@@ -98,7 +105,7 @@ def towers(bag, sea, mid):
                 if out @ (a + b) >= 0:
                     continue  # turned away from us
                 lit = max(0.0, out @ (math.cos(sun), math.sin(sun)))
-                col = np.clip(np.array([0.33, 0.40, 0.49]) * (0.82 + 0.9 * lit) * bright, 0, 1)
+                col = np.clip((np.array([0.27, 0.31, 0.37]) + np.array([0.55, 0.42, 0.27]) * lit) * bright, 0, 1)
                 A, B = c + (a - c) * narrow, c + (b - c) * narrow
                 z = [max(0.0, up(h0)), up(h1)]
                 P = [corner(math.atan2(*p[::-1]), v, k) for p, v in ((a, z[0]), (b, z[0]), (B, z[1]), (A, z[1]))]

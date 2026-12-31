@@ -161,6 +161,9 @@ namespace Slipline
             var floor = Floor(f);
             Look(file.looks, f.b);
             Did(f.size);
+            file.Find(RingBlock.CarSun, out var s);
+            SunOnCar(file.Bytes(s).AsSpan(0, s.size).ToArray(), s.a, s.b);
+            Did(s.size);
             yield return null;
 
             const string town = TownWorld.Folder;
