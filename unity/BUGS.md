@@ -171,7 +171,7 @@ Updated with every milestone. Newest first within each section.
   its beginning each time; none from the start of a run until the player is back in the menu (owner's wishes, 26 and 27 Dec 2026).
   The page fetches it after the game has started, so it does not lengthen loading, and it is only unpacked while it plays.
   The owner supplied the song and says we may use it. Nothing else in this project gives anybody the right to pass it on; get that
-  permission in writing before the game is sold or put in a store. `MusicPlayer.Credits` names its maker in the settings.
+  permission in writing before the game is sold or put in a store. `MusicPlayer.Credits` names its maker in the credits.
 - Menu buttons click (confirm for Play/Retry/Resume/Select, a lower note for Back/Menu).
 - Settings: Music and Sound, each Off / Quiet / Full.
 - Walls and kerbs: a thud, and a scraping loop as long as the car rubs along a wall.
@@ -213,7 +213,7 @@ Updated with every milestone. Newest first within each section.
   the ground, and 8,700 trees where they really stand. It replaced the four generated levels at the owner's request; their code is
   in the history up to `ff5e317`.
 - **Real house fronts (asked for by the owner, 30 Dec 2026).** 238 walls along the lap wear street photos of themselves, put
-  together from 640 public photos (Mapillary, CC BY-SA 4.0, credited in Settings). The lap was shortened from 6.1 km to where
+  together from 640 public photos (Mapillary, CC BY-SA 4.0, credited under Settings, Credits). The lap was shortened from 6.1 km to where
   such photos exist, and one street without photos was kept at the owner's wish. **Known:** what cars, hedges or other houses
   hide on the photos is filled in with the colour of the wall; houses without photos have made-up windows and doors; the light
   on the photos is that of the day they were taken, evened out; writing, faces and number plates are unreadable on purpose.

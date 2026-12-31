@@ -16,7 +16,7 @@ namespace Slipline
         GameManager gm;
         Canvas canvas;
         RectTransform safe, backFull, backVignette;
-        RectTransform menu, maps, loading, garage, settings, records, pause, results;
+        RectTransform menu, maps, loading, garage, settings, credits, records, pause, results;
         Image fade;
         HudView hud;
         RectTransform returnTo; // screen to go back to from settings
@@ -40,6 +40,7 @@ namespace Slipline
             BuildLoading();
             BuildGarage();
             BuildSettings();
+            BuildCredits();
             BuildRecords();
             BuildPause();
             BuildResults();
@@ -61,10 +62,10 @@ namespace Slipline
 
         void ShowOnly(RectTransform screen, bool dim)
         {
-            foreach (var s in new[] { menu, maps, loading, garage, settings, records, pause, results })
+            foreach (var s in new[] { menu, maps, loading, garage, settings, credits, records, pause, results })
                 if (s != null) s.gameObject.SetActive(s == screen);
             if (gm.Ring != null) gm.Ring.wanted = screen == loading;
-            bool full = dim || (screen != null && (screen == maps || screen == loading || screen == settings || screen == records));
+            bool full = dim || (screen != null && (screen == maps || screen == loading || screen == settings || screen == credits || screen == records));
             backFull.gameObject.SetActive(full);
             backVignette.gameObject.SetActive(!full && screen == menu);
         }
@@ -443,6 +444,7 @@ namespace Slipline
                 if (resetTaps == 2) SaveSystem.ResetRecords();
                 if (resetTaps > 2) resetTaps = 0;
             });
+            AddSetting("Credits", ref y, () => "Show", () => ShowOnly(credits, returnTo == pause));
 
             var help = UIKit.Label(settings,
                 "STEER  Slide a thumb sideways on the lower screen: the further from the centre, the faster the car turns.\n" +
@@ -453,10 +455,17 @@ namespace Slipline
             help.fontStyle = FontStyle.Normal;
             help.lineSpacing = 1.1f;
             UIKit.Row(help.rectTransform, true, y + 8f, 90f, 24f);
+        }
 
-            string credits = string.Join("\n", Array.ConvertAll(EngineProfile.All, x => x.engine.credits));
-            var notes = UIKit.Label(settings, gm.MapNotes + "\n" + credits + "\n" + MusicPlayer.Credits, 10, UIKit.Muted, TextAnchor.LowerCenter, FontStyle.Normal);
-            UIKit.Row(notes.rectTransform, false, 10f, 58f, 24f);
+        /// <summary>Who made what the game is built from. Their licences ask for this, so it has to be readable on every phone.</summary>
+        void BuildCredits()
+        {
+            credits = MakeScreen("Credits");
+            Title(credits, "CREDITS", () => ShowOnly(settings, returnTo == pause));
+            string sounds = string.Join("\n", Array.ConvertAll(EngineProfile.All, x => x.engine.credits));
+            var text = UIKit.Label(credits, (gm.MapNotes + "\n" + sounds + "\n" + MusicPlayer.Credits).Replace("\n", "\n\n"), 13, UIKit.Muted, TextAnchor.UpperLeft, FontStyle.Normal);
+            text.lineSpacing = 1.1f;
+            UIKit.Row(text.rectTransform, true, 74f, 560f, 24f);
         }
 
         void AddSetting(string label, ref float y, Func<string> get, Action cycle)

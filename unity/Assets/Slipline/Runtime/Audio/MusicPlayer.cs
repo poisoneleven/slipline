@@ -8,7 +8,7 @@ namespace Slipline
     /// </summary>
     public class MusicPlayer : MonoBehaviour
     {
-        /// <summary>Who made the song; shown in the settings.</summary>
+        /// <summary>Who made the song; shown in the credits.</summary>
         public const string Credits = "Menu theme: Iceman Drizzy by TheTrappLab";
 
         public bool on;

@@ -62,5 +62,5 @@ nine cracks, one at every second or third cylinder. Beside the Audi's they are s
 | The BMW's engine | [BMWM3_02.wav](https://freesound.org/s/415275/): a BMW M3 at full throttle, coasting and idling; the original file, as used in [a game of GMTK Jam 2021](https://github.com/boateye/GMTKJam2021-JoinedTogether) | ikbenraar | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Raw material of the bangs (Audi and BMW) | [Freesound 117615](https://freesound.org/s/117615/), as cut for [ESC-50](https://github.com/karolpiczak/ESC-50) | soundmary | CC0 |
 
-All but the last ask for credit, which the game gives in its settings (`EngineProfile.credits`). All were cut, filtered and rearranged.
+All but the last ask for credit, which the game gives in its credits (`EngineProfile.credits`). All were cut, filtered and rearranged.
 The recordings themselves stay out of the repository.

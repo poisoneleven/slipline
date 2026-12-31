@@ -55,4 +55,4 @@ its picture (bricks, a plinth, a second window like the first).
 ## Licence
 
 The photos are under CC BY-SA 4.0. The pictures made from them are, too, and the photographers must be named; `give.py`
-prints who they are, and the credit belongs into `notes` of the town's `place.json`, which the game shows in its settings.
+prints who they are, and the credit belongs into `notes` of the town's `place.json`, which the game shows in its credits.

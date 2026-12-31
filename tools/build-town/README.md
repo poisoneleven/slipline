@@ -20,7 +20,7 @@ it the finished map in the game still works; only rebuilding needs it.
 | `slow` | names of streets in a 30 km/h zone |
 | `title` | name on the start gantry and on the town sign |
 | `towers` | names of buildings on the horizon that have a shape of their own: `tv`, `pyramid` or `mast` |
-| `notes` | credits for the map data; the game shows them in Settings |
+| `notes` | credits for the map data; the game shows them under Settings, Credits |
 | `survey` | optional: where the state survey keeps its data: `dgm1`, `dom1` and `dop`: `[address, name]` of a web coverage; `lod2`: `[address of the list of downloads, name, name, …]` |
 
 | Script | Does |

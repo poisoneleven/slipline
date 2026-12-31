@@ -166,11 +166,11 @@ try {
     await swipe([[220, 480, 220, 300]]); await swipe([[190, 380, 90, 380], [250, 380, 350, 380]]); await look("garage-near");
     await tap(346, 825, 6); await look("garage-black"); await tap(220, 894, 8);
     await look("menu-after-garage");
-    await open("settings", 6); await look("settings"); await tap(65, 37, 5);
+    await open("settings", 6); await look("settings"); await tap(338, 593, 5); await look("credits"); await tap(65, 37, 5); await tap(65, 37, 5);
     await open("records", 6); await look("records"); await tap(325, 96, 5); await look("records-ring"); await tap(65, 37, 5);
     await open("play", 5); await look("maps"); await tap(65, 37, 5); await play("town", 9); await look("countdown");
     await drawn(20); await tap(40, 37, 5); await look("pause"); await tap(220, 470, 3);
-    for (let i = 0; i < 9; i++) { await drawn(8); await look("unsteered-" + i); } // nobody steers: into the first wall
+    for (let i = 0; i < 16; i++) { await drawn(8); await look("unsteered-" + i); } // nobody steers: into the first wall
   } else if (what === "cars") {
     await open("garage", 12); let shown = await look("car-0"); const n = +(from || 2);
     for (let i = 1; i <= n; i++) {

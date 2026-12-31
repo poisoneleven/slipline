@@ -54,6 +54,6 @@ other asphalt joins the track, where walls of tyres begin and end, bridges, and 
 | Rails, fences, walls, roads, names | © OpenStreetMap contributors, Overture Maps Foundation | ODbL |
 | Hills beyond the survey's tiles | terrain tiles by Mapzen (SRTM and others) | see `NOTES` in `write.py` |
 
-The game shows these credits in Settings. "Nürburgring" and "Nordschleife" are names of the circuit's owner; the map carries its
+The game shows these credits under Settings, Credits. "Nürburgring" and "Nordschleife" are names of the circuit's owner; the map carries its
 name at the wish of this game's owner (a private project). For a public release ask the circuit, or rename the map
 (`Runtime/Game/Map.cs`, `NOTES` in `write.py`, the banner in `sheet.py`). No sponsor's or car maker's sign is shown.
