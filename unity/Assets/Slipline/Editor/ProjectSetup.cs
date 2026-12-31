@@ -175,7 +175,8 @@ namespace Slipline.EditorTools
             GameTextures.Check(dir + "water.png");
             GameTextures.Check(dir + "leaf.png");
             GameTextures.Check(dir + "trees.png");
-            CheckShaders("Town/Town", "Town/TownGround", "Town/TownFront", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Grass", "Town/Horizon", "Town/Air", "Look/Picture", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car", "Car/CarDrive");
+            GameTextures.Check(GameTextures.Smoke);
+            CheckShaders("Town/Town", "Town/TownGround", "Town/TownFront", "Town/TownBarrier", "Town/TownLeaf", "Town/TownTree", "Town/Grass", "Town/Horizon", "Town/Air", "Look/Picture", "Look/Smoke", "Test/Ground", "Studio/StudioWall", "Studio/StudioFloor", "Car/Car", "Car/CarDrive");
             for (int i = 0; i < town.pages.Length; i++)
             {
                 string page = "Assets/StreamingAssets/" + Slipline.Core.TownFile.PageFile(i);

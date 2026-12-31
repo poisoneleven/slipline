@@ -34,6 +34,7 @@ static class Program
         }
         if (args.Contains("--ring")) { RingTests.Run(p, Check, args.Contains("--laps")); foreach (var line in report) Console.WriteLine(line); return failures == 0 ? 0 : 1; }
         if (args.Contains("--town")) { TownTests.Explore(p, args); return 0; }
+        if (args.Contains("--smoke")) { SmokeTests.Run(Check); foreach (var line in report) Console.WriteLine(line); return failures == 0 ? 0 : 1; }
         if (args.Contains("--scenes")) { TownTests.Scenes(p); return 0; }
         if (args.Contains("--show")) { TownTests.Show(p, args.SkipWhile(a => a != "--show").Skip(1).FirstOrDefault()); return 0; }
         var drifto = p.Clone(); drifto.acceleration = 1f; // the game's cars gain speed slower than Drifto's, on purpose
@@ -52,6 +53,7 @@ static class Program
         CarFileTests.Run(Check);
         GrassTests.Run(Check);
         AirTests.Run(Check);
+        SmokeTests.Run(Check);
         TurntableTests.Run(Check);
         TownTests.Run(p, Check);
         RingTests.Run(p, Check);

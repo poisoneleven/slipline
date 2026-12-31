@@ -184,7 +184,7 @@ namespace Slipline
             look.Haze(haze.HazeFrom, haze.HazeTo, haze.Farthest);
             chase.hills = world == ring && ring != null ? ring.Road : null;
             if (other) Reflect();
-            if (fx == null) fx = TyreEffects.Create(car);
+            if (fx == null) fx = TyreEffects.Create(car, look, chase.GetComponent<Camera>());
             fx.gameObject.SetActive(true);
             fx.Clear();
             chase.Snap();

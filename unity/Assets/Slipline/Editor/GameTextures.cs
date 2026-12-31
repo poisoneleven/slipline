@@ -8,19 +8,19 @@ namespace Slipline.EditorTools
     /// .meta files are needed: compressed for phones, with smaller copies for the distance, and sharp at the flat angle at
     /// which a driver sees the street. The picture of the town's four surfaces, which lie side by side in it, becomes a stack
     /// of four textures, so that everything made of them can be drawn at once. The pictures of the trees hold light and shape
-    /// instead of colours, the reliefs ("-relief") which way each place faces and how rough it is, and
-    /// water.png how wet the road is.
+    /// instead of colours, the reliefs ("-relief") which way each place faces and how rough it is,
+    /// water.png how wet the road is, and the pictures of the smoke (made by tools/build-smoke) light and thickness.
     /// </summary>
     public sealed class GameTextures : AssetPostprocessor
     {
-        public const string Town = ProjectSetup.Root + "/Resources/Slipline/Town/", Cars = ProjectSetup.Root + "/Resources/Slipline/Cars/";
+        public const string Town = ProjectSetup.Root + "/Resources/Slipline/Town/", Cars = ProjectSetup.Root + "/Resources/Slipline/Cars/", Smoke = ProjectSetup.Root + "/Resources/Slipline/Look/smoke-puffs.png";
         /// <summary>Asphalt, paving, grass, roof tiles, from left to right.</summary>
         public const string Surfaces = Town + "surfaces.png", Reliefs = Town + "surfaces-relief.png";
         const int Layers = 4;
         /// <summary>The platforms the game is built for, as the importer calls them.</summary>
         static readonly string[] Platforms = { "WebGL", "iPhone" };
 
-        public override uint GetVersion() => 6;
+        public override uint GetVersion() => 7;
 
         static bool Stack(string path) => path == Surfaces || path == Reliefs;
         static bool Relief(string path) => path.EndsWith("-relief.png");
@@ -33,25 +33,25 @@ namespace Slipline.EditorTools
         static TextureImporterFormat Format(string path) =>
             Water(path) ? TextureImporterFormat.R8 : // the shores of the puddles are lines of equal value in it
             path.StartsWith(Cars) || path.EndsWith("/trees.png") ? TextureImporterFormat.ASTC_5x5 :
-            path.EndsWith("/atlas.png") || path.EndsWith("/leaf.png") || Relief(path) ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8;
+            path.EndsWith("/atlas.png") || path.EndsWith("/leaf.png") || Relief(path) || path == Smoke ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8;
 
         void OnPreprocessTexture()
         {
-            if (!assetPath.StartsWith(Town) && !assetPath.StartsWith(Cars)) return;
+            if (!assetPath.StartsWith(Town) && !assetPath.StartsWith(Cars) && assetPath != Smoke) return;
             var t = (TextureImporter)assetImporter;
-            bool trees = assetPath.EndsWith("/trees.png"), leaves = trees || assetPath.EndsWith("/leaf.png");
+            bool trees = assetPath.EndsWith("/trees.png"), smoke = assetPath == Smoke, leaves = trees || assetPath.EndsWith("/leaf.png");
             t.textureType = TextureImporterType.Default;
-            t.sRGBTexture = !trees && !Relief(assetPath) && !Water(assetPath);
+            t.sRGBTexture = !trees && !Relief(assetPath) && !Water(assetPath) && !smoke;
             t.alphaSource = TextureImporterAlphaSource.FromInput;
             t.alphaIsTransparency = false; // the colours under the holes are already painted
             t.mipmapEnabled = true;
             t.mipmapFilter = TextureImporterMipFilter.KaiserFilter;
             t.mipMapsPreserveCoverage = leaves; // or trees and fences would thin out in the distance
             t.alphaTestReferenceValue = 0.5f;
-            t.wrapMode = trees || Water(assetPath) ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+            t.wrapMode = trees || smoke || Water(assetPath) ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
             t.npotScale = TextureImporterNPOTScale.None;
             t.filterMode = FilterMode.Trilinear;
-            t.anisoLevel = leaves ? 2 : 8;
+            t.anisoLevel = smoke ? 1 : leaves ? 2 : 8;
             int size = 2048;
             if (Stack(assetPath))
             {

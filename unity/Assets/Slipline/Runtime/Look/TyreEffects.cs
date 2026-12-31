@@ -1,27 +1,23 @@
+using Slipline.Core;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Slipline
 {
     /// <summary>
     /// Tyre smoke and skid marks from the rear wheels, driven by how hard the rear tyres slide.
-    ///  - Smoke: one world-space particle system, emitted per wheel (billowing, rising, fading puffs).
-    ///    Brown dust instead when the car is on the grass, and grey dust while it scrapes along a wall.
+    ///  - Smoke: <see cref="TyreSmoke"/> moves the puffs; here they become one mesh, which Smoke.shader lights. Their pictures come
+    ///    from a real simulation of smoke (tools/build-smoke). Brown dust instead when the car is on the grass, and grey dust
+    ///    while it scrapes along a wall.
     ///  - Skid marks: quads laid along each rear wheel's path. They lie in a few meshes that take turns; the oldest is cleared
     ///    and used again. So only a small mesh changes while the tyres mark the road, and those out of sight are not drawn.
     /// All of it is made once and used for every run (<see cref="Clear"/>): nothing is created or thrown away while driving.
-    /// Materials come from Resources (Smoke, Skid), made by Slipline → Set Up Project.
+    /// The material of the marks comes from Resources (Skid), made by Slipline → Set Up Project.
     /// </summary>
+    [DefaultExecutionOrder(200)] // after the camera has moved: the smoke is sorted and turned as seen from it
     public class TyreEffects : MonoBehaviour
     {
         public VehicleController car;
-
-        [Header("Smoke")]
-        public int maxParticles = 360;
-        [Tooltip("Puffs per second per wheel at full slide.")]
-        public float smokeRate = 38f;
-        public Color smokeColor = new Color(0.9f, 0.9f, 0.92f, 0.6f);
-        public Color dustColor = new Color(0.55f, 0.47f, 0.34f, 0.55f);
-        public Color plasterColor = new Color(0.74f, 0.72f, 0.68f, 0.6f);
 
         [Header("Skid marks")]
         public int sheets = 8;
@@ -31,8 +27,23 @@ namespace Slipline
         public float segmentLength = 0.35f;
         [Range(0f, 1f)] public float markOpacity = 0.75f;
 
-        ParticleSystem smoke;
-        readonly float[] emitAcc = new float[2];
+        SceneLook look;
+        Camera cam;
+        readonly TyreSmoke smoke = new TyreSmoke();
+        Mesh cloud;
+        MeshRenderer cloudShown;
+        static readonly int CarId = Shader.PropertyToID("_SmokeCar"), CarWayId = Shader.PropertyToID("_SmokeCarWay");
+        /// <summary>What a <see cref="SmokeCorner"/> holds.</summary>
+        static readonly VertexAttributeDescriptor[] Layout =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 3),
+        };
+        const MeshUpdateFlags Quick = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
+        const int PerPuff = (TyreSmoke.Corners - 2) * 3;
 
         class Sheet { public Mesh mesh; public MeshRenderer shown; public Vector3[] at; public Color32[] colours; public Bounds box; public int used; }
         Sheet[] marks;
@@ -43,69 +54,46 @@ namespace Slipline
         readonly bool[] marking = new bool[2];
         readonly byte[] lastAlpha = new byte[2];
 
-        public static TyreEffects Create(VehicleController car)
+        public static TyreEffects Create(VehicleController car, SceneLook look, Camera cam)
         {
             var go = new GameObject("TyreEffects");
             var fx = go.AddComponent<TyreEffects>();
-            fx.car = car;
+            fx.car = car; fx.look = look; fx.cam = cam;
             fx.Build();
             return fx;
         }
 
         void Build()
         {
-            // ---- smoke
+            // ---- smoke: every puff is a fan of triangles
+            var list = new ushort[TyreSmoke.MostShapes * PerPuff];
+            for (int i = 0, at = 0; i < TyreSmoke.MostShapes; i++)
+                for (int k = 1; k < TyreSmoke.Corners - 1; k++)
+                {
+                    int first = i * TyreSmoke.Corners;
+                    list[at++] = (ushort)first; list[at++] = (ushort)(first + k); list[at++] = (ushort)(first + k + 1);
+                }
+            cloud = new Mesh { name = "Smoke" };
+            cloud.MarkDynamic();
+            cloud.SetVertexBufferParams(TyreSmoke.MostShapes * TyreSmoke.Corners, Layout);
+            cloud.SetIndexBufferParams(list.Length, IndexFormat.UInt16);
+            cloud.SetIndexBufferData(list, 0, 0, list.Length, Quick);
             var smokeGo = new GameObject("Smoke");
             smokeGo.transform.SetParent(transform, false);
-            smoke = smokeGo.AddComponent<ParticleSystem>();
-            smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            var main = smoke.main;
-            main.playOnAwake = false;
-            main.loop = true;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.maxParticles = maxParticles;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(1.3f, 2.2f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.7f, 1.2f);
-            main.startSpeed = 0f;
-            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-            main.gravityModifier = -0.03f;
-            var emission = smoke.emission; emission.enabled = false; // emitted from code
-            var shape = smoke.shape; shape.enabled = false;
-
-            var col = smoke.colorOverLifetime; col.enabled = true;
-            var grad = new Gradient();
-            grad.SetKeys(
-                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.08f), new GradientAlphaKey(0.55f, 0.45f), new GradientAlphaKey(0f, 1f) });
-            col.color = grad;
-
-            var size = smoke.sizeOverLifetime; size.enabled = true;
-            // small while it passes close to the camera, billowing once it has drifted off to the side
-            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.4f), new Keyframe(0.2f, 0.8f), new Keyframe(0.5f, 1.9f), new Keyframe(1f, 3.4f)));
-
-            var rot = smoke.rotationOverLifetime; rot.enabled = true;
-            rot.z = new ParticleSystem.MinMaxCurve(-0.7f, 0.7f);
-
-            var drag = smoke.limitVelocityOverLifetime; drag.enabled = true;
-            drag.drag = 1.6f;
-            drag.limit = 50f;
-
-            var pr = smokeGo.GetComponent<ParticleSystemRenderer>();
-            pr.renderMode = ParticleSystemRenderMode.Billboard;
-            pr.sortMode = ParticleSystemSortMode.YoungestInFront;
-            pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            pr.receiveShadows = false;
-            var smokeMat = Resources.Load<Material>("Slipline/Smoke");
-            if (smokeMat != null)
+            smokeGo.AddComponent<MeshFilter>().sharedMesh = cloud;
+            cloudShown = smokeGo.AddComponent<MeshRenderer>();
+            cloudShown.shadowCastingMode = ShadowCastingMode.Off;
+            cloudShown.receiveShadows = false;
+            cloudShown.enabled = false;
+            var shader = Resources.Load<Shader>("Slipline/Look/Smoke");
+            var sheet = Resources.Load<Texture2D>("Slipline/Look/smoke-puffs");
+            if (shader != null && sheet != null)
             {
-                smokeMat = new Material(smokeMat);
-                var puff = ProceduralTextures.Puff();
-                if (smokeMat.HasProperty("_BaseMap")) smokeMat.SetTexture("_BaseMap", puff);
-                smokeMat.mainTexture = puff;
-                pr.sharedMaterial = smokeMat;
+                var m = new Material(shader) { name = "Smoke" };
+                m.SetTexture("_Puffs", sheet);
+                cloudShown.sharedMaterial = m;
             }
-            else Debug.LogWarning("Slipline: Resources/Slipline/Smoke material missing; run Slipline → Set Up Project.");
-            smoke.Play();
+            else Debug.LogWarning("Slipline: Resources/Slipline/Look: smoke shader or its pictures missing.");
 
             // ---- skid marks
             var suv = new Vector2[perSheet * 4];
@@ -140,9 +128,9 @@ namespace Slipline
         public void Clear()
         {
             smoke.Clear();
+            cloudShown.enabled = false;
             for (int i = 0; i < sheets; i++) Wipe(marks[i]);
             sheet = 0;
-            emitAcc[0] = emitAcc[1] = 0f;
             marking[0] = marking[1] = skidDirty = false;
         }
 
@@ -160,32 +148,44 @@ namespace Slipline
             var sim = car.Sim;
             float dt = Time.deltaTime;
             bool grass = car.Session.onGrass, scraping = car.Session.touching;
-            // slide intensity from the drift angle (Drifto's smoke starts at 5–6°) and the speed
-            float slide = Mathf.Clamp01((sim.DriftDeg - 5f) / 25f);
-            float speedK = Mathf.Clamp01((sim.speed - 4f) / 10f);
-            float intensity = slide * speedK;
-            var vel = new Vector3(sim.vx, 0f, sim.vy);
+            float intensity = TyreSmoke.Slide(sim.DriftDeg, sim.speed);
+            smoke.amount = look.Quality == 2 ? 1f : look.Quality == 1 ? 0.8f : 0.55f;
+            smoke.Step(dt);
 
+            // how much the ground rises to the east and to the north: the Nordschleife climbs, falls and leans
+            var at = car.RenderPosition;
+            float east = (car.GroundAt(at + Vector3.right) - car.GroundAt(at + Vector3.left)) * 0.5f, north = (car.GroundAt(at + Vector3.forward) - car.GroundAt(at + Vector3.back)) * 0.5f;
             for (int w = 0; w < 2; w++)
             {
                 var p = RearWheel(w);
-                float rate = scraping ? 30f * Mathf.Clamp01(sim.speed / 8f) : grass ? speedK * 22f : intensity * smokeRate;
-                emitAcc[w] += rate * dt;
-                while (emitAcc[w] >= 1f)
-                {
-                    emitAcc[w] -= 1f;
-                    var ep = new ParticleSystem.EmitParams
-                    {
-                        position = p + new Vector3(Random.Range(-0.2f, 0.2f), 0.35f, Random.Range(-0.2f, 0.2f)),
-                        velocity = vel * 0.18f + new Vector3(Random.Range(-0.8f, 0.8f), Random.Range(0.3f, 0.9f), Random.Range(-0.8f, 0.8f)),
-                        startColor = scraping ? plasterColor : grass ? dustColor : smokeColor,
-                        applyShapeToPosition = false,
-                    };
-                    smoke.Emit(ep, 1);
-                }
+                var kind = scraping ? TyreSmoke.Kind.Plaster : grass ? TyreSmoke.Kind.Dust : TyreSmoke.Kind.Smoke;
+                float hard = scraping ? 0.8f * Mathf.Clamp01(sim.speed / 8f) : grass ? 0.6f * Mathf.Clamp01((sim.speed - 4f) / 10f) : intensity;
+                smoke.Emit(w, p.x, p.z, p.y, sim.vx, sim.vy, east, north, hard, kind, dt);
                 Skid(w, p, grass ? 0f : intensity);
             }
+            ShowSmoke();
             if (skidDirty) Show(marks[sheet]);
+        }
+
+        /// <summary>Gives the graphics card the puffs that are in the picture.</summary>
+        void ShowSmoke()
+        {
+            var t = cam.transform; Vector3 at = t.position, f = t.forward, r = t.right, u = t.up, sun = -look.Sun.transform.forward;
+            float high = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            int n = smoke.List(new SmokeView // the simulation counts y to the north and z up
+            {
+                x = at.x, y = at.z, z = at.y, forwardX = f.x, forwardY = f.z, forwardZ = f.y, rightX = r.x, rightY = r.z, rightZ = r.y,
+                upX = u.x, upY = u.z, upZ = u.y, high = high, wide = high * cam.aspect, sunX = sun.x, sunY = sun.z, sunZ = sun.y,
+            });
+            cloudShown.enabled = n > 0;
+            if (n == 0) return;
+            cloud.SetVertexBufferData(smoke.corners, 0, 0, n * TyreSmoke.Corners, 0, Quick);
+            cloud.SetSubMesh(0, new SubMeshDescriptor(0, n * PerPuff) { firstVertex = 0, vertexCount = n * TyreSmoke.Corners }, Quick);
+            cloud.bounds = new Bounds(car.RenderPosition, new Vector3(160f, 60f, 160f));
+
+            var nose = car.transform.forward; var c = car.RenderPosition;
+            Shader.SetGlobalVector(CarId, new Vector4(c.x, c.y, c.z, 1f / 0.45f));
+            Shader.SetGlobalVector(CarWayId, new Vector4(nose.x, nose.z, car.tuning.bodyLength * 0.5f - 0.2f, car.tuning.bodyWidth * 0.5f - 0.14f));
         }
 
         void Show(Sheet s)
