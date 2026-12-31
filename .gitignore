@@ -25,6 +25,7 @@ unity/CoreTests/obj/
 __pycache__/
 tools/build-car/work/
 tools/build-town/work
+tools/build-fronts/work
 tools/build-ring/work
 tools/build-town/place.json
 tools/build-sound/work
