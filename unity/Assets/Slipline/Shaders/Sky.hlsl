@@ -14,7 +14,7 @@ TEXTURE2D(_SkyAir); // from the sun's direction half way round: the other side i
 SAMPLER(sampler_SkyAir);
 
 #define SKY_WIDE 4096.0 // texels of a half
-#define SKY_HIGH 768.0
+#define SKY_HIGH 1024.0 // the picture has three quarters of that, but Unity only compresses sides that are powers of two
 #define SKY_ENDS 8.0    // of them at both ends: a piece of the other half
 
 float SkyRow(float up) { float e = 1.0 - asin(saturate(up)) * 0.63661977; return 1.0 - e * e * e; }

@@ -306,8 +306,11 @@ light, color grading.
 Asked for by the owner. The sun stands 15 degrees high in the west-south-west, in both maps, on the test map and in the menus.
 
 - **Sky:** clear air, streaks of ice and a field of cumulus clouds, calculated once as light goes through them
-  (`tools/build-sky`), in one picture for all directions (3.7 MB on the graphics chip). Drawing it costs two looks into pictures per pixel
+  (`tools/build-sky`), in one picture for all directions (5 MB on the graphics chip). Drawing it costs two looks into pictures per pixel
   of the sky. Puddles and the car mirror the same clouds. **Known:** the clouds stand still.
+- **Pictures that Unity does not compress:** it leaves those whose sides are no powers of two as they are, without a word: the
+  clouds took 33 MB and the Opel's tail lamps 10 MB. The build now scales such pictures up (`Editor/GameTextures.cs`) and stops if
+  one is still not compressed.
 - **Light on the maps:** calculated again for the low sun (`light.py`, `shine.py`). About half of the driving lane lies in the sun.
   Shadows are up to 3.7 times as long as things are tall, so the car's own shadow now reaches 8.5 m.
 - **Shade on the car:** a low ray that meets the roof comes down behind the next house. So the car now asks for the sun at two

@@ -22,7 +22,7 @@ namespace Slipline.EditorTools
         /// <summary>The platforms the game is built for, as the importer calls them.</summary>
         static readonly string[] Platforms = { "WebGL", "iPhone" };
 
-        public override uint GetVersion() => 8;
+        public override uint GetVersion() => 9;
 
         static bool Stack(string path) => path == Surfaces || path == Reliefs;
         static bool Relief(string path) => path.EndsWith("-relief.png");
@@ -52,7 +52,8 @@ namespace Slipline.EditorTools
             t.mipMapsPreserveCoverage = leaves; // or trees and fences would thin out in the distance
             t.alphaTestReferenceValue = 0.5f;
             t.wrapMode = trees || smoke || sky || Water(assetPath) ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
-            t.npotScale = TextureImporterNPOTScale.None;
+            // Unity only compresses pictures whose sides are powers of two. Where a place is counted in texels, nothing may be moved.
+            t.npotScale = Water(assetPath) ? TextureImporterNPOTScale.None : TextureImporterNPOTScale.ToLarger;
             t.filterMode = FilterMode.Trilinear;
             t.anisoLevel = smoke || sky ? 1 : leaves ? 2 : 8;
             int size = assetPath == Clouds ? 4096 : 2048;
@@ -74,7 +75,7 @@ namespace Slipline.EditorTools
                 });
         }
 
-        /// <summary>Stops the build if a texture is missing or cannot be imported with these settings.</summary>
+        /// <summary>Stops the build if a texture is missing, cannot be imported with these settings, or was not compressed.</summary>
         public static void Check(string path)
         {
             if (!Fits(path)) AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
@@ -85,21 +86,32 @@ namespace Slipline.EditorTools
                 var a = AssetDatabase.LoadAssetAtPath<Texture2DArray>(path);
                 if (a == null || a.depth != Layers || a.width != 1024 || a.height != 1024 || a.mipmapCount < 11)
                     throw new System.InvalidOperationException($"Slipline: {name} is no stack of {Layers} textures: {(a == null ? "none" : $"{a.width}x{a.height}x{a.depth}, {a.mipmapCount} mip level(s)")}");
+                Compressed(path, a.format);
                 Debug.Log($"Slipline: textures {name} {a.width}x{a.height}x{a.depth} {a.format}, {a.mipmapCount} mip level(s)");
                 return;
             }
             var t = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            Compressed(path, t.format);
             Debug.Log($"Slipline: texture {name} {t.width}x{t.height} {t.format}, {t.mipmapCount} mip level(s)");
         }
+
+        /// <summary>What Unity cannot compress it leaves as it is, and that takes ten times the room.</summary>
+        static void Compressed(string path, TextureFormat format)
+        {
+            bool raw = format == TextureFormat.RGBA32 || format == TextureFormat.ARGB32 || format == TextureFormat.RGB24;
+            if (ForPhones() && raw && Format(path) != TextureImporterFormat.RGBA32)
+                throw new System.InvalidOperationException($"Slipline: {System.IO.Path.GetFileName(path)} should be {Format(path)}, but it is {format}.");
+        }
+
+        static bool ForPhones() => EditorUserBuildSettings.activeBuildTarget == BuildTarget.WebGL || EditorUserBuildSettings.activeBuildTarget == BuildTarget.iOS;
 
         /// <summary>Whether a texture has been imported with these settings, for the platform being built.</summary>
         static bool Fits(string path)
         {
             if (!(AssetImporter.GetAtPath(path) is TextureImporter t) || t.mipmapEnabled == (path == Air)) return false;
             if (Stack(path) && t.textureShape != TextureImporterShape.Texture2DArray) return false;
-            var target = EditorUserBuildSettings.activeBuildTarget;
-            if (target != BuildTarget.WebGL && target != BuildTarget.iOS) return true;
-            var s = t.GetPlatformTextureSettings(target == BuildTarget.iOS ? "iPhone" : "WebGL");
+            if (!ForPhones()) return true;
+            var s = t.GetPlatformTextureSettings(EditorUserBuildSettings.activeBuildTarget == BuildTarget.iOS ? "iPhone" : "WebGL");
             return s.overridden && s.format == Format(path);
         }
     }
