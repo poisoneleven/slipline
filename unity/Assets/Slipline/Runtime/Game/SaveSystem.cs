@@ -118,7 +118,7 @@ namespace Slipline
             PlayerPrefs.Save();
         }
 
-        /// <summary>The records of a map. Flat ground has none.</summary>
+        /// <summary>The records of a map.</summary>
         public static RunRecords RecordsOf(Map map)
         {
             LevelRecords of = null;
@@ -133,7 +133,7 @@ namespace Slipline
             get
             {
                 long best = 0;
-                foreach (var map in Map.All) if (!map.plain) best = Math.Max(best, RecordsOf(map).Best);
+                foreach (var map in Map.All) best = Math.Max(best, RecordsOf(map).Best);
                 return best;
             }
         }
@@ -144,7 +144,7 @@ namespace Slipline
             get
             {
                 int n = 0;
-                foreach (var map in Map.All) if (!map.plain) n += RecordsOf(map).runs;
+                foreach (var map in Map.All) n += RecordsOf(map).runs;
                 return n;
             }
         }

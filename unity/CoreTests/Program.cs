@@ -36,6 +36,7 @@ static class Program
         if (args.Contains("--town")) { TownTests.Explore(p, args); return 0; }
         if (args.Contains("--smoke")) { SmokeTests.Run(Check); foreach (var line in report) Console.WriteLine(line); return failures == 0 ? 0 : 1; }
         if (args.Contains("--pedal")) { PedalTests.Run(p, Check); foreach (var line in report) Console.WriteLine(line); return failures == 0 ? 0 : 1; }
+        if (args.Contains("--lines")) { MapLineTests.Write(); return 0; }
         if (args.Contains("--ghost")) { GhostTests.Run(p, Check); foreach (var line in report) Console.WriteLine(line); return failures == 0 ? 0 : 1; }
         if (args.Contains("--scenes")) { TownTests.Scenes(p); return 0; }
         if (args.Contains("--show")) { TownTests.Show(p, args.SkipWhile(a => a != "--show").Skip(1).FirstOrDefault()); return 0; }
@@ -51,7 +52,6 @@ static class Program
         FrameRateIndependence(p);
         ScorerRules();
         Rules(p);
-        FlatGround(p);
         PedalTests.Run(p, Check);
         GhostTests.Run(p, Check);
         CarFileTests.Run(Check);
@@ -61,6 +61,7 @@ static class Program
         TurntableTests.Run(Check);
         TownTests.Run(p, Check);
         RingTests.Run(p, Check);
+        MapLineTests.Run(Check);
         SoundTests.Run(p, Check);
         if (args.Contains("--wav")) SoundTests.Preview(args.SkipWhile(a => a != "--wav").Skip(1).First());
 
@@ -346,39 +347,5 @@ static class Program
         var run = new DriftRun(ses, 5f);
         for (int i = 0; i < (int)(2.5f / Dt); i++) { ses.StepOnce(default); run.Step(Dt); }
         Check("car waits during the countdown", run.phase == RunPhase.Countdown && ses.car.speed < 0.1f, $"{run.phase}, {ses.car.speed:F2} m/s");
-    }
-
-    /// <summary>
-    /// The map "Test": a quarter of an hour of circles, swerves and straights in every direction. Nothing may disturb the car
-    /// (it has to move exactly as it does without any map), end the run, or push the camera.
-    /// </summary>
-    static void FlatGround(VehicleParams p)
-    {
-        var ses = new DriveSession(new DriftVehicleSim(p), TrackPath.Plane());
-        ses.Respawn(0f, 0f);
-        var run = new DriftRun(ses, 0f);
-        run.SetBody(4.5f, 1.75f);
-        var alone = new DriftVehicleSim(p);
-        alone.Reset(ses.car.x, ses.car.y, ses.car.theta, 0f);
-        var arm = new CameraArm();
-        bool north = MathF.Abs(ses.car.theta - MathF.PI / 2f) < 1e-6f, same = true, free = true, seen = true;
-        float far = 0f, reached = 0f;
-        for (int i = 0; i < (int)(900f / Dt); i++)
-        {
-            float t = i * Dt, steer = ((int)(t / 9f) % 5) switch { 0 => 0f, 1 => 0.8f, 2 => 0.6f * MathF.Sin(t * 2f), 3 => -1f, _ => 0.03f };
-            var inp = run.phase == RunPhase.Countdown ? new VehicleInput { brake = 1f } : VehicleInput.Auto(steer);
-            ses.StepOnce(inp); run.Step(Dt); alone.Step(inp, Dt);
-            same &= alone.x == ses.car.x && alone.y == ses.car.y && alone.theta == ses.car.theta;
-            free &= !ses.onGrass && !ses.offRoad && !ses.touching && ses.track.Ground(ses.q.s, ses.q.lateral) == 0f && !run.Over;
-            far = MathF.Max(far, MathF.Sqrt(ses.car.x * ses.car.x + ses.car.y * ses.car.y));
-            reached = MathF.Max(reached, ses.car.DriftDeg);
-            if (i % 4 != 0) continue;
-            var car = ses.car;
-            arm.Update(ses.track, ses.q, car.x, car.y, car.vx, car.vy, car.theta, car.theta, 8.34f, 4f * Dt);
-            seen &= arm.Turn == 0f && arm.Share == 1f;
-        }
-        Check("flat map: starts facing north, and nothing disturbs the car", north && same && free, $"{run.phase} after {run.time:F0} s, up to {far:F0} m from the start");
-        Check("flat map: drifts count, and nobody finishes", run.scorer.total > 0 && reached > 25f && run.phase == RunPhase.Driving && run.laps == 0, $"{run.scorer.total} points, up to {reached:F0}\u00b0");
-        Check("flat map: the camera has room everywhere", seen, "full arm, not turned");
     }
 }

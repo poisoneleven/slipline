@@ -269,6 +269,54 @@ namespace Slipline
             return rt;
         }
 
+        /// <summary>The course of a lap as a thin line, north up and as large as fits, with a dot where it starts.</summary>
+        /// <param name="course">East and north of the start, corner after corner (m); the last one is joined to the first.</param>
+        /// <param name="size">Of the picture, in points.</param>
+        public static RectTransform Course(Transform parent, short[] course, Vector2 size)
+        {
+            const float scale = 4f, half = 0.9f * scale, dot = 2.9f * scale; // pixels per point; the line's and the dot's radius
+            int w = Mathf.RoundToInt(size.x * scale), h = Mathf.RoundToInt(size.y * scale), n = course.Length / 2;
+            Vector2 At(int i) => new Vector2(course[i % n * 2], course[i % n * 2 + 1]);
+            Vector2 low = At(0), high = low;
+            for (int i = 1; i < n; i++) { low = Vector2.Min(low, At(i)); high = Vector2.Max(high, At(i)); }
+            float fit = Mathf.Min((w - 2f * dot - 2f) / (high.x - low.x), (h - 2f * dot - 2f) / (high.y - low.y));
+            Vector2 In(int i) => new Vector2(w, h) * 0.5f + (At(i) - (low + high) * 0.5f) * fit;
+
+            var cover = new float[w * h];
+            // what lies within a radius of the way from a to b; where two ways meet, that makes the corner round
+            void Stroke(Vector2 a, Vector2 b, float radius, Action<int, float> paint)
+            {
+                Vector2 way = b - a; float len2 = Mathf.Max(way.sqrMagnitude, 1e-6f), far = radius + 1f;
+                int x0 = Mathf.Max(0, (int)(Mathf.Min(a.x, b.x) - far)), x1 = Mathf.Min(w - 1, (int)(Mathf.Max(a.x, b.x) + far));
+                int y0 = Mathf.Max(0, (int)(Mathf.Min(a.y, b.y) - far)), y1 = Mathf.Min(h - 1, (int)(Mathf.Max(a.y, b.y) + far));
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        var p = new Vector2(x + 0.5f, y + 0.5f);
+                        float off = (a + way * Mathf.Clamp01(Vector2.Dot(p - a, way) / len2) - p).magnitude;
+                        if (off < far) paint(y * w + x, radius - off);
+                    }
+            }
+            for (int i = 0; i < n; i++) Stroke(In(i), In(i + 1), half, (k, inside) => cover[k] = Mathf.Max(cover[k], Mathf.Clamp01(inside + 0.5f)));
+            var px = new Color32[w * h];
+            for (int i = 0; i < px.Length; i++) px[i] = new Color(Text.r, Text.g, Text.b, cover[i]);
+            Stroke(In(0), In(0), dot, (k, inside) =>
+            {
+                var c = Color.Lerp(Text, Accent, Mathf.Clamp01(inside + 1f));
+                c.a = Mathf.Max(cover[k], Mathf.Clamp01(inside + 0.5f));
+                px[k] = c;
+            });
+
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = "Course", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            var rt = Node(parent, "Course");
+            var img = rt.gameObject.AddComponent<RawImage>();
+            img.texture = tex;
+            img.raycastTarget = false;
+            return rt;
+        }
+
         public static Text Label(Transform parent, string text, int size, Color color, TextAnchor align = TextAnchor.MiddleCenter, FontStyle style = FontStyle.Bold, bool shadow = false)
         {
             var rt = Node(parent, "Label");

@@ -21,8 +21,7 @@ namespace Slipline
     /// <summary>
     /// The game: builds the scene at startup (the scene file only holds this component), and runs the
     /// flow menu → choice of map → countdown → run → results. The maps are closed roads, through a town and round the
-    /// Nordschleife, where a run goes on lap after lap until a crash, and flat ground without a road, for driving about as long as
-    /// one likes (<see cref="Map"/>).
+    /// Nordschleife, where a run goes on lap after lap until a crash (<see cref="Map"/>).
     /// Behind the menu the car drifts through the town on its own, in a series of scenes.
     /// </summary>
     public class GameManager : MonoBehaviour
@@ -56,9 +55,8 @@ namespace Slipline
         SceneLook look;
         TownWorld town;
         RingWorld ring;     // from the first time that somebody chooses it
-        RoadWorld world;    // the one on the screen; null: flat ground
+        RoadWorld world;    // the one on the screen
         RoadMirror mirror;
-        FlatGround plain;
         GhostCar ghost;     // from the first run on that has one
         readonly GhostRecorder recorder = new GhostRecorder();
         Showroom garage;
@@ -171,22 +169,18 @@ namespace Slipline
         {
             Run = null;
             if (ghost != null) ghost.gameObject.SetActive(false);
-            var next = on.plain ? null : on.fetched ? (RoadWorld)ring : town;
-            car.Init(next == null ? TrackPath.Plane() : next.Road.Drive(), s, speed);
+            var next = on.fetched ? (RoadWorld)ring : town;
+            car.Init(next.Road.Drive(), s, speed);
             var entry = CarCatalog.Get(CarIndex);
             car.Session.bodyLength = entry.length; car.Session.bodyWidth = entry.width;
-            bool other = map != on;
             map = on;
             // first the one before goes, then the other comes: both tell the shaders things
             if (world != null && world != next) world.gameObject.SetActive(false);
-            if (on.plain && plain == null) plain = FlatGround.Create();
-            if (plain != null) plain.gameObject.SetActive(on.plain);
             world = next;
-            if (world != null) { world.gameObject.SetActive(true); world.LookFrom(s); }
-            var haze = world != null ? world : town; // flat ground looks as the town does
-            look.Haze(haze.HazeFrom, haze.HazeTo, haze.Farthest);
-            chase.hills = world == ring && ring != null ? ring.Road : null;
-            if (other && on.plain) Reflect();
+            world.gameObject.SetActive(true);
+            world.LookFrom(s);
+            look.Haze(world.HazeFrom, world.HazeTo, world.Farthest);
+            chase.hills = on.fetched ? ring.Road : null;
             if (fx == null) fx = TyreEffects.Create(car, look, chase.GetComponent<Camera>());
             fx.gameObject.SetActive(true);
             fx.Clear();
@@ -194,22 +188,12 @@ namespace Slipline
             cutting = false; dark = 1f; // and fade in
         }
 
-        /// <summary>
-        /// What the paint reflects on the flat ground: the surroundings behind the car, so that the car itself is not in the
-        /// picture. On the other maps it mirrors what it drives past (<see cref="RoadWorld.ShadeCar"/>).
-        /// </summary>
-        void Reflect() => look.Reflect(car.RenderPosition - car.transform.forward * 14f + Vector3.up * 1.6f);
-
         void LateUpdate()
         {
             if (car == null || car.Session == null || InGarage) return; // in the garage nothing of the street falls on the car
-            if (world == null) plain.Follow(car.RenderPosition);
-            else
-            {
-                var q = car.Session.q; // where the car was at the last step of the physics, on the road and in the world
-                world.LookFrom(q.s);
-                world.ShadeCar(q.s, q.lateral, q.heading, q.k, new Vector3(car.Sim.x, car.RenderPosition.y, car.Sim.y));
-            }
+            var q = car.Session.q; // where the car was at the last step of the physics, on the road and in the world
+            world.LookFrom(q.s);
+            world.ShadeCar(q.s, q.lateral, q.heading, q.k, new Vector3(car.Sim.x, car.RenderPosition.y, car.Sim.y));
             Shader.SetGlobalVector("_TownCar", car.RenderPosition); // nothing may stand between it and the camera
             // the picture shows the car between its last two steps, and so the ghost
             if (ghost != null && ghost.isActiveAndEnabled) ghost.Follow(Run.Steps - 1, car.Session.Alpha, car.RenderPosition, chase.transform.position);
@@ -263,19 +247,18 @@ namespace Slipline
             SetState(State.Menu);
         }
 
-        /// <summary>Starts a run on a map: until a crash, on flat ground without an end. Everything it needs has to be there (<see cref="Fetch"/>).</summary>
+        /// <summary>Starts a run on a map. Everything it needs has to be there (<see cref="Fetch"/>).</summary>
         public void StartRun(Map on)
         {
             if (!Fetch(on)) return;
             Time.timeScale = 1f;
             sfx.ResetCountdown();
-            Place(on, on.plain ? 0f : StartS, 0f);
-            Run = world == null ? new DriftRun(car.Session, 0f) : new DriftRun(car.Session, StartS) { lapLength = world.Road.Lap, lineS = TownRoad.Line };
+            Place(on, StartS, 0f);
+            Run = new DriftRun(car.Session, StartS) { lapLength = world.Road.Lap, lineS = TownRoad.Line };
             var entry = CarCatalog.Get(CarIndex);
             Run.SetBody(entry.length, entry.width);
-            bool record = world != null; // flat ground has no records
             recorder.Start(entry.id);
-            car.Session.AfterStep = () => { Run.Step(DriveSession.Dt); if (record) recorder.Step(Run); };
+            car.Session.AfterStep = () => { Run.Step(DriveSession.Dt); recorder.Step(Run); };
             RaiseGhost();
             car.botDriving = car.showDriving = false;
             car.controlsEnabled = false;
@@ -454,15 +437,21 @@ namespace Slipline
         public void NextPaint() { if (car.visual != null) SetPaint(car.visual.PaintIndex + 1); }
 
         /// <summary>Puts the car further along the road.</summary>
-        public void Skip(float metres) { if (world != null) Jump(car.Session.q.s + metres); }
+        public void Skip(float metres) => Jump(car.Session.q.s + metres);
 
         /// <summary>A run in which the test driver goes on from a metre of the lap: of the map that is driven, or else the town's.</summary>
         [Preserve]
-        public void Visit(float s)
+        public void Visit(float s) => Go(s, true);
+
+        /// <summary>The same with nobody at the wheel: a thumb on the screen drives.</summary>
+        [Preserve]
+        public void Drive(float s) => Go(s, false);
+
+        void Go(float s, bool bot)
         {
-            if (state != State.Playing || map.plain) StartRun(Map.Town);
+            if (state != State.Playing) StartRun(Map.Town);
             Run.phase = RunPhase.Driving; Run.countdown = 0f;
-            car.botDriving = car.controlsEnabled = true;
+            car.controlsEnabled = true; car.botDriving = bot;
             Jump(s);
         }
 
@@ -472,7 +461,7 @@ namespace Slipline
 
         /// <summary>Says how the car is being driven at this moment, and where the ghost is.</summary>
         [Preserve]
-        public void Report(float _) => Debug.Log($"Slipline car: {car.Sim.speed * 3.6f:0} km/h, gas {car.LastThrottle:0.00}, brake {car.LastBrake:0.00}, lights {(car.brakeLights ? "on" : "off")}, {Run?.phase}; "
+        public void Report(float _) => Debug.Log($"Slipline car: {car.Sim.speed * 3.6f:0} km/h, gas {car.LastThrottle:0.00}, brake {car.LastBrake:0.00}, lights {(car.brakeLights ? "on" : "off")}, {Mathf.DeltaAngle(car.Session.q.heading * Mathf.Rad2Deg, car.Sim.theta * Mathf.Rad2Deg):0.0} degrees left of the road, {Run?.phase}; "
             + (ghost != null && ghost.isActiveAndEnabled ? $"ghost {Vector3.Distance(ghost.transform.position, car.RenderPosition):0.0} m away, {ghost.Seen:0.00} seen" : "no ghost"));
 
         /// <summary>One of the scenes behind the main menu.</summary>

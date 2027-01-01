@@ -3,13 +3,13 @@
 //   node tools/check-build.mjs <folder with index.html, or the address of a game that is online> [folder for pictures] [what to look at]
 //
 //   play              (default) it has to load, reach the menu, fetch its song, start a run and show a moving picture of the town
-//   test              the flat map: somebody steers, first to the right and then to the left, lifts off the gas, brakes, drives
-//                     on and leaves through the pause menu
+//   thumb             on a long straight of the town a thumb steers to the right and to the left, lifts off the gas, brakes and
+//                     drives on; then out through the pause menu
 //   screens           garage (the car has to stand still and to follow a finger), settings, records, choice of map, countdown,
 //                     pause, a crash and the results
 //   ghost             a run that ends with points has to drive along in the next one, and still after the page was loaded again,
 //                     until it is switched off in the settings
-//   cars:2            the garage's third car (0 is the first): from all sides, in another paint, behind the menu, driven on both maps
+//   cars:2            the garage's third car (0 is the first): from all sides, in another paint, behind the menu, sliding both ways
 //   menu              every scene behind the main menu
 //   tour:<metre>:<n>  n places along the lap, 400 m apart, with the test driver at the wheel
 //   ring:<metre>:<n>  the Nordschleife: it has to be fetched and built while a bar shows how far it is; then n places, 700 m apart
@@ -54,8 +54,8 @@ let fronts = 0; // the photographs of the town's houses come as files of their o
 page.on("console", (m) => { const t = /(\d+) pages of house fronts there/.exec(m.text()); if (t) fronts = +t[1]; });
 let car = null; // what the game says about the car and the ghost when it is asked
 page.on("console", (m) => {
-  const t = /Slipline car: (\d+) km\/h, gas ([\d.]+), brake ([\d.]+), lights (\w+)(?:.*ghost ([\d.]+) m away, ([\d.]+) seen)?/.exec(m.text());
-  if (t) car = { speed: +t[1], gas: +t[2], brake: +t[3], lights: t[4] === "on", ghost: t[5] ? { metres: +t[5], seen: +t[6] } : null };
+  const t = /Slipline car: (\d+) km\/h, gas ([\d.]+), brake ([\d.]+), lights (\w+), (-?[\d.]+) degrees left(?:.*ghost ([\d.]+) m away, ([\d.]+) seen)?/.exec(m.text());
+  if (t) car = { speed: +t[1], gas: +t[2], brake: +t[3], lights: t[4] === "on", left: +t[5], ghost: t[6] ? { metres: +t[6], seen: +t[7] } : null };
 });
 let song = false; // the menu's song comes as a file of its own, after the start
 page.on("response", (r) => { if (r.url().endsWith("/menu-theme.mp3")) song = r.ok(); if (r.status() >= 400) errors.push(`${r.status()} for ${new URL(r.url()).pathname}`); });
@@ -118,7 +118,7 @@ const swipe = async (fingers, steps = 8) => {
 const button = { play: 656, garage: 732, records: 801, settings: 871 };
 const open = (name, frames) => tap(220, button[name], frames);
 /** Play, and then a map. */
-const maps = { town: 147, ring: 287, test: 427 };
+const maps = { town: 147, ring: 287 };
 const play = async (map, frames) => { await open("play", 5); await tap(220, maps[map], frames); };
 /** Play, the Nordschleife, and wait until it is there. */
 const playRing = async (frames, name) => {
@@ -136,17 +136,15 @@ const report = async () => {
   if (!car) throw new Error("the game does not say how the car is driven");
   return car;
 };
-/** A thumb on the steering bar, held at one place for a while; pulled down, it works the pedals (then "held" says what the car did). */
-let held = null;
+/** A thumb on the steering bar, held at one place for a while; pulled down, it works the pedals. Returns what the car does then. */
 const steer = async (x, frames, name, down = 0) => {
   const cdp = await context.newCDPSession(page), at = (px, py = 0) => [{ id: 0, x: px, y: 765 + py }];
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(220) }); await drawn(2);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(x) }); await drawn(down ? 2 : frames);
   if (down) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(x, down) }); await drawn(frames); }
-  const seen = await look(name);
-  if (down) { held = await report(); console.log(`${name}: ${JSON.stringify(held)}`); }
+  const now = await report(); console.log(`${name}: ${JSON.stringify(now)}`); await look(name);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await drawn(2); await cdp.detach();
-  return seen;
+  return now;
 };
 
 const t0 = Date.now();
@@ -164,27 +162,31 @@ try {
   if (what === "play") {
     const menu = await look("menu"); await drawn(8);
     if (!moved(menu, await look("menu-later"))) errors.push("the menu's picture stands still");
-    await play("town", 16);
+    await open("play", 5); await look("maps"); await tap(220, maps.town, 16);
     const start = await look("run"); await drawn(14);
     if (!moved(start, await look("run-later"))) errors.push("the run's picture stands still");
     await sharp();
     if (!song) errors.push("the menu's song was not loaded");
     const sound = await page.evaluate(() => window.slipAudio && window.slipAudio.state);
     if (sound !== "running") errors.push("the sound is " + sound);
-  } else if (what === "test") {
-    await play("test", 8); const start = await look("test"); await drawn(40); // 3, 2, 1
-    if (!moved(start, await steer(340, 30, "test-right"))) errors.push("the car on the flat map stands still");
-    await steer(120, 40, "test-left"); await steer(222, 60, "test-later");
+  } else if (what === "thumb") {
+    await play("town", 8); await look("thumb"); // 3, 2, 1
+    let off = await report(); for (let i = 0; i < 40 && off.speed < 5; i++) { await drawn(4); off = await report(); }
+    console.log("thumb-off: " + JSON.stringify(off));
+    if (off.speed < 5 || off.gas < 0.95) errors.push("the car does not drive off after 3, 2, 1");
+    const straight = 1520; // from this metre on the town's road goes straight ahead for 700 m
+    await tell("Drive", straight); const right = await steer(240, 6, "thumb-right");
+    await tell("Drive", straight); const left = await steer(200, 6, "thumb-left");
+    if (right.left > -3 || left.left < 3) errors.push("the car does not turn to where the thumb goes");
     // the same thumb works the pedals: pulled down a little, off the gas; further, the brakes; up again, full gas
-    const fast = await report(); console.log("test-later: " + JSON.stringify(fast));
-    await steer(222, 6, "test-lift", 56); const lifted = held;
-    await steer(222, 12, "test-brake", 130); const braked = held;
-    await steer(330, 8, "test-brake-right", 95); await drawn(20); const again = await report(); console.log("test-again: " + JSON.stringify(again));
-    if (fast.gas < 0.95 || fast.brake > 0 || fast.lights) errors.push("the car is not on full gas while the thumb only steers");
+    await tell("Drive", straight); const fast = await steer(220, 50, "thumb-fast");
+    const lifted = await steer(220, 6, "thumb-lift", 56), braked = await steer(220, 12, "thumb-brake", 130);
+    await drawn(20); const again = await report(); console.log("thumb-again: " + JSON.stringify(again));
+    if (fast.gas < 0.95 || fast.brake > 0 || fast.lights || fast.speed < 70) errors.push("the car is not on full gas while the thumb only steers");
     if (lifted.gas > 0.05 || lifted.brake > 0.15 || lifted.lights) errors.push("a small pull does not just lift off the gas");
     if (braked.brake < 0.95 || !braked.lights || braked.speed > fast.speed - 25) errors.push("a long pull does not brake");
     if (again.gas < 0.95 || again.lights || again.speed < 20) errors.push("the car does not drive on after braking");
-    await tap(40, 37, 5); await look("test-pause"); await tap(220, 593, 14); await look("test-menu");
+    await tap(40, 37, 5); await look("thumb-pause"); await tap(220, 593, 14); await look("thumb-menu");
   } else if (what === "screens") {
     await open("garage", 12); const parked = await look("garage"); await drawn(8);
     if (moved(parked, await look("garage-later"))) errors.push("the car in the garage does not stand still");
@@ -227,9 +229,9 @@ try {
     await swipe([[220, 300, 220, 470]]); await look(`car-${n}-above`); await swipe([[220, 470, 220, 300]]);
     await swipe([[190, 380, 90, 380], [250, 380, 350, 380]]); await look(`car-${n}-near`);
     await tap(142, 822, 6); await look(`car-${n}-paint`); await tap(220, 894, 14); await look(`car-${n}-menu`);
-    await play("town", 30); await look(`car-${n}-run`); await tap(40, 37, 5); await tap(220, 593, 14); // the town, and back through the pause menu
-    await play("test", 48); // the flat map after 3, 2, 1: room to slide
-    await steer(340, 24, `car-${n}-right`); await steer(120, 30, `car-${n}-left`); await steer(300, 24, `car-${n}-right-again`);
+    await play("town", 30); await look(`car-${n}-run`);
+    await tell("Visit", 3000); await drawn(32); await look(`car-${n}-right`); // the test driver slides through two corners
+    await tell("Visit", 3630); await drawn(32); await look(`car-${n}-left`);
   } else if (what === "menu") {
     for (let i = 0; i < 7; i++) { await tell("ShowScene", i); await drawn(12); await look("scene-" + i); await drawn(9); await look("scene-" + i + "b"); }
   } else if (what === "speed") {

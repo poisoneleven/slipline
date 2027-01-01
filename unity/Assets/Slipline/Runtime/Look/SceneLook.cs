@@ -10,15 +10,13 @@ namespace Slipline
     /// <summary>
     /// Light and air over the town, set up from code: an evening in September, with the sun low in the west, clouds that catch
     /// its light, haze that glows towards it, and long shadows. The sky was calculated beforehand (tools/build-sky), and so were
-    /// the numbers for all this (<see cref="Evening"/>). What paint and glass mirror on the maps was recorded beforehand, too
-    /// (Shaders/Beside.hlsl); on the flat ground a reflection probe takes a picture of it.
+    /// the numbers for all this (<see cref="Evening"/>). What paint and glass mirror was recorded beforehand, too
+    /// (Shaders/Beside.hlsl).
     ///
     /// Mobile budget: the light in the town was worked out beforehand (tools/build-town/light.py), only the car casts a live
-    /// shadow; the probe renders once at start. The only effects over the finished picture are the glow of what is brighter than
-    /// white, except at the lowest quality, and the setting of the colours (FinalPicture.cs). Whoever changes sun or sky has to
-    /// bake town and ring again.
+    /// shadow. The only effects over the finished picture are the glow of what is brighter than white, except at the lowest
+    /// quality, and the setting of the colours (FinalPicture.cs). Whoever changes sun or sky has to bake town and ring again.
     /// </summary>
-    [DefaultExecutionOrder(1100)] // after the camera and all that draws
     public class SceneLook : MonoBehaviour
     {
         /// <summary>The sky's shader and its two pictures: the clouds, and the air behind them.</summary>
@@ -30,8 +28,6 @@ namespace Slipline
 
         public Light Sun { get; private set; }
         Material sky;
-        ReflectionProbe probe;
-        int probeFrames;
 
         public void Apply(Camera cam)
         {
@@ -65,21 +61,6 @@ namespace Slipline
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = Linear(Evening.HazeAway).gamma;
             Day();
-
-            // reflections on the flat ground: one realtime probe covering the whole world, rendered once by Reflect()
-            probe = new GameObject("SkyReflections").AddComponent<ReflectionProbe>();
-            probe.transform.SetParent(transform, false);
-            probe.mode = ReflectionProbeMode.Realtime;
-            probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
-            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
-            probe.resolution = 128;
-            probe.hdr = true;
-            probe.size = new Vector3(1e6f, 1e4f, 1e6f); // on the flat map one can drive as far as one likes
-            probe.boxProjection = false;
-            probe.importance = 0;
-            probe.nearClipPlane = 1f;
-            probe.farClipPlane = 800f;
-            probe.clearFlags = ReflectionProbeClearFlags.Skybox;
 
             this.cam = cam;
 #if SLIPLINE_URP
@@ -128,7 +109,6 @@ namespace Slipline
             RenderSettings.fogStartDistance = from;
             RenderSettings.fogEndDistance = to;
             if (cam != null) cam.farClipPlane = farthest;
-            if (probe != null) probe.farClipPlane = farthest + 100f;
         }
 
         /// <summary>One picture, just large enough for the car and its shadow in front of the camera.</summary>
@@ -148,19 +128,6 @@ namespace Slipline
             urp.shadowDistance = distance;
             if (pictures == 2) urp.cascade2Split = Mathf.Clamp(sharp, 0.02f, 0.98f);
 #endif
-        }
-
-        /// <summary>Takes the picture that paint, glass and chrome reflect: from here, in a few frames.</summary>
-        public void Reflect(Vector3 at)
-        {
-            if (probe == null) return;
-            probe.transform.position = at;
-            probeFrames = 3;
-        }
-
-        void LateUpdate()
-        {
-            if (probe != null && probeFrames > 0 && --probeFrames == 0) probe.RenderProbe();
         }
 
         Camera cam;

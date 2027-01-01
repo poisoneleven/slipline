@@ -81,7 +81,6 @@ namespace Slipline
             probe.resolution = 256;
             probe.hdr = true;
             probe.size = Vector3.one * 60f;
-            probe.importance = 10; // before the town's
             probe.nearClipPlane = 0.1f;
             probe.farClipPlane = 100f;
             probe.cullingMask = 1 << OnlyReflected;

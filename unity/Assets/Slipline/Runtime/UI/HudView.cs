@@ -133,7 +133,7 @@ namespace Slipline
             if (!on) return;
             while (popups.Count > 0) Retire(popups.Count - 1);
             pendingShown = 0f; laps = gm.Run != null ? gm.Run.laps : 0;
-            bestOf = gm.map.plain ? 0 : SaveSystem.RecordsOf(gm.map).Best;
+            bestOf = SaveSystem.RecordsOf(gm.map).Best;
             saidTotal = saidBest = saidPending = saidCount = -1;
         }
 
@@ -174,7 +174,7 @@ namespace Slipline
             if (saidBest != b || saidNew != beaten)
             {
                 saidBest = b; saidNew = beaten;
-                best.text = gm.map.plain ? "" : beaten ? "NEW BEST" : "BEST " + UIKit.Score(b);
+                best.text = beaten ? "NEW BEST" : "BEST " + UIKit.Score(b);
                 best.color = beaten ? UIKit.Accent : UIKit.Muted;
             }
             tagSpeed.text = Speeds[Mathf.Clamp(Mathf.RoundToInt(sim.speed * 3.6f), 0, Speeds.Length - 1)];

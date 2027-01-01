@@ -338,6 +338,14 @@ trigger of a gamepad.
 - **On the screen:** the steering bar fades off the gas, a red strip grows along it while braking, and its knob goes down with the thumb.
   The brake lights shine. The first three runs begin with a line that explains it.
 
+## Choice of map (1 Jan 2027)
+
+- **The map "Test"**, a flat surface without a road, is gone, as the owner wished, with everything that was only there for it. Its
+  number in the records, 5, stays unused. The browser check now tries steering, gas and brake on a long straight of the town.
+- **Each card shows the course of its lap**, north up, with a dot at the finishing line. The lines have few corners (Sulzbach 46,
+  Nordschleife 142) and are made from the maps themselves: `dotnet run --project unity/CoreTests -- --lines` writes
+  `Core/Track/MapLines.Generated.cs`. `CoreTests` stops a release if a lap changes and its line does not.
+
 ## The ghost car (1 Jan 2027)
 
 The best run on a map drives along in the next one, as a see-through car in pale blue. "Best" is what the records go by as well:
@@ -348,7 +356,7 @@ the most points. A switch in the settings, "Ghost car", turns it off; also in th
   (`CoreTests/GhostTests.cs`, `--ghost`). One file for each map in the game's own folder, which the browser stores
   (`autoSyncPersistentDataPath` in the page's template). Clearing the records clears them too.
 - **Scores from before 1 January 2027 have no ghost**, because those runs were never recorded. So the first ghost comes from the first run
-  after that with any points at all, and gives way to every better one. The flat map has no records and no ghost.
+  after that with any points at all, and gives way to every better one.
 - **On the road** (`Runtime/Cars/GhostCar.cs`): both start with "GO". It is the car the run was driven with, leans and steers as it did then,
   touches nothing, and throws no shadow, smoke or reflection. Within 4.5 m of the own car and 6.5 m of the camera it fades, so that it
   never hides the road; at the start, where both stand in the same place, there is nothing to be seen of it. In the last 0.8 s of
@@ -361,7 +369,7 @@ the most points. A switch in the settings, "Ghost car", turns it off; also in th
 ## Reflections on the car (31 Dec 2026)
 
 Asked for by the owner. On both maps houses, trees, rails and the road now glide over paint, chrome and windows as the car drives
-past them; before, it kept mirroring one picture taken at the start of the run. In the garage and on the test map that has stayed.
+past them; before, it kept mirroring one picture taken at the start of the run. In the garage that has stayed.
 
 - **How:** a phone cannot draw the surroundings again for every picture. So the lap was recorded beforehand as a scroll
   (`tools/build-town/beside.py`, `tools/build-ring/passing.py`): column by column, what is seen from 1 m above the middle of the
@@ -376,7 +384,7 @@ past them; before, it kept mirroring one picture taken at the start of the run. 
 
 ## Evening light and clouds (31 Dec 2026)
 
-Asked for by the owner. The sun stands 15 degrees high in the west-south-west, in both maps, on the test map and in the menus.
+Asked for by the owner. The sun stands 15 degrees high in the west-south-west, in both maps and in the menus.
 
 - **Sky:** clear air, streaks of ice and a field of cumulus clouds, calculated once as light goes through them
   (`tools/build-sky`), in one picture for all directions (5 MB on the graphics chip). Drawing it costs two looks into pictures per pixel
@@ -420,16 +428,6 @@ object pooling. Measured at fifteen places of the lap:
   paint): glTF counts the height in a picture from the top, Unity from the bottom, and the comparison outside of Unity made the
   same mistake twice. `CoreTests` now reads the number plates.
 - **Not measured:** frames per second on the owner's iPhone. "Show FPS" in the settings tells.
-
-## The map "Test" (26 Dec 2026)
-
-- Play leads to the choice of map again: the town, or a plain, flat surface without a road, an edge or anything standing on it.
-- There is nothing to crash into, so a run lasts until the player leaves through the pause menu. It is always free driving:
-  points only count for the display, and nothing is saved as a record.
-- For the rules it is a road wider than anybody can drive (`TrackPath.Plane`). `CoreTests` drives on it for a quarter of an hour:
-  the car moves exactly as it does without any map.
-- The ground is one mesh that moves along with the car in steps of its pattern (`Runtime/Look/FlatGround.cs`,
-  `Resources/Slipline/Test/Ground.shader`). The joints between the slabs are there to show speed and direction.
 
 ## Garage (26 Dec 2026)
 

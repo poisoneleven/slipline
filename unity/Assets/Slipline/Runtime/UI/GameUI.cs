@@ -156,24 +156,24 @@ namespace Slipline
         {
             maps = MakeScreen("Maps");
             Title(maps, "MAPS", ShowMenu);
+            var picture = new Vector2(68f, 86f); // of the course, between the text and the arrow
             for (int i = 0; i < Map.All.Length; i++)
             {
                 var map = Map.All[i];
-                var tint = map.plain ? new Color(0.62f, 0.55f, 1f) : UIKit.Accent;
                 var card = UIKit.Button(maps, "", new Color(0.1f, 0.06f, 0.18f, 0.72f), UIKit.Text, 14, () => Choose(map), UIKit.Rounded);
                 card.bg.pixelsPerUnitMultiplier = 0.8f;
                 UIKit.Row(card.rt, true, 74f + i * 124f, 112f, 22f);
-                var stripe = UIKit.Image(card.rt, "Stripe", tint, UIKit.PillSprite);
+                var stripe = UIKit.Image(card.rt, "Stripe", UIKit.Accent, UIKit.PillSprite);
                 stripe.gameObject.AddComponent<Pill>();
                 UIKit.Place(stripe.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(5f, 80f));
                 var name = UIKit.Label(card.rt, map.name, 24, UIKit.Text, TextAnchor.UpperLeft);
                 UIKit.Row(name.rectTransform, true, 16f, 30f, 30f);
                 var about = UIKit.Label(card.rt, map.about, 13, UIKit.Muted, TextAnchor.UpperLeft, FontStyle.Normal);
                 UIKit.Row(about.rectTransform, true, 50f, 20f, 30f);
-                var best = UIKit.Label(card.rt, "Drive about as long as you like", 13, tint, TextAnchor.LowerLeft, FontStyle.Normal);
-                UIKit.Row(best.rectTransform, false, 16f, 20f, 30f);
-                if (!map.plain) mapBest[i] = best;
-                var go = UIKit.Label(card.rt, "\u203a", 34, tint, TextAnchor.MiddleRight, FontStyle.Normal);
+                mapBest[i] = UIKit.Label(card.rt, "", 13, UIKit.Accent, TextAnchor.LowerLeft, FontStyle.Normal);
+                UIKit.Row(mapBest[i].rectTransform, false, 16f, 20f, 30f);
+                UIKit.Place(UIKit.Course(card.rt, map.course, picture), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-70f, 0f), picture);
+                var go = UIKit.Label(card.rt, "\u203a", 34, UIKit.Accent, TextAnchor.MiddleRight, FontStyle.Normal);
                 UIKit.Stretch(go.rectTransform, 0f, 0f, 20f, 6f);
             }
         }
@@ -183,7 +183,6 @@ namespace Slipline
             ShowOnly(maps, false);
             for (int i = 0; i < mapBest.Length; i++)
             {
-                if (mapBest[i] == null) continue;
                 long best = SaveSystem.RecordsOf(Map.All[i]).Best;
                 mapBest[i].text = best <= 0 ? "No runs yet" : "Best  " + UIKit.Score(best);
             }
@@ -520,7 +519,7 @@ namespace Slipline
         {
             records = MakeScreen("Records");
             Title(records, "RECORDS", ShowMenu);
-            var tabs = Array.FindAll(Map.All, m => !m.plain);
+            var tabs = Map.All;
             var bar = UIKit.Node(records, "Tabs");
             UIKit.Row(bar, true, 66f, 38f, 16f);
             for (int i = 0; i < tabs.Length; i++)
@@ -647,7 +646,7 @@ namespace Slipline
             ShowOnly(results, true);
             if (r == null) return;
             resReason.text = r.map.ToUpperInvariant() + "  \u00b7  " + r.reason;
-            if (!gm.map.plain) recordsOf = gm.map; // the records open with the map that was driven last
+            recordsOf = gm.map; // the records open with the map that was driven last
             resScore.text = UIKit.Score(r.score);
             bool newBest = r.rank == 1 && r.score > r.previousBest;
             resBest.text = newBest ? "NEW BEST!" : r.score == 0 && r.previousBest == 0 ? "Drift through corners to score" : "BEST " + UIKit.Score(Math.Max(r.previousBest, r.score));

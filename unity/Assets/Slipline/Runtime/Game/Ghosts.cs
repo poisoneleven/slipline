@@ -19,7 +19,6 @@ namespace Slipline
         /// <summary>The run to drive against on a map, or null if there is none yet.</summary>
         public static GhostRun Of(Map map)
         {
-            if (map.plain) return null;
             if (known.TryGetValue(map.id, out var run)) return run;
             try { if (File.Exists(PathOf(map))) run = new GhostRun(File.ReadAllBytes(PathOf(map))); }
             catch (Exception e) { Debug.LogWarning("Slipline: a recorded run can't be read: " + e.Message); }
@@ -29,7 +28,7 @@ namespace Slipline
         /// <summary>Keeps a run that is over, if none before it on this map had as many points.</summary>
         public static void Keep(Map map, GhostRecorder recorder, long score)
         {
-            if (map.plain || score <= (Of(map)?.score ?? 0)) return;
+            if (score <= (Of(map)?.score ?? 0)) return;
             var file = recorder.File(score);
             if (file == null) return;
             known[map.id] = new GhostRun(file);

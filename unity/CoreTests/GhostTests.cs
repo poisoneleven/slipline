@@ -65,11 +65,19 @@ static class GhostTests
         check($"ghost: small and quiet {where}", minute < 3600 && made < 1000, $"{file.Length} bytes, {minute / 1024:F1} KB a minute; {made} bytes of memory while driving");
     }
 
+    /// <summary>A road that is wider than anybody can drive, heading north: nothing gets in the way, and no run ends.</summary>
+    static TrackPath Open()
+    {
+        var road = new TrackPath(0f, 0f, MathF.PI / 2f, 1e6f);
+        road.Enqueue(new CurvePiece(10f, 0f, 0f, 1e6f, 0)); road.Ensure(10f);
+        return road;
+    }
+
     /// <summary>A file that was cut off or damaged is refused, in a way that the game can deal with, or read as something.</summary>
     static void Damaged(VehicleParams p, Action<string, bool, string> check)
     {
         var recorder = new GhostRecorder(); recorder.Start("osprey-95");
-        var ses = new DriveSession(new DriftVehicleSim(p), TrackPath.Plane()); ses.Respawn(0f, 0f);
+        var ses = new DriveSession(new DriftVehicleSim(p), Open()); ses.Respawn(0f, 0f);
         var run = new DriftRun(ses, 0f);
         for (int i = 0; i < 3000; i++) { ses.StepOnce(run.Controllable ? VehicleInput.Auto(MathF.Sin(i * 0.01f)) : default); run.Step(Dt); recorder.Step(run); }
         var good = recorder.File(1234);
@@ -90,7 +98,7 @@ static class GhostTests
     /// <summary>A heading that jumps from half a turn to minus half a turn is no turn at all; and a run's time is exact even after an hour.</summary>
     static void Around(Action<string, bool, string> check)
     {
-        var ses = new DriveSession(new DriftVehicleSim(new VehicleParams()), TrackPath.Plane());
+        var ses = new DriveSession(new DriftVehicleSim(new VehicleParams()), Open());
         var run = new DriftRun(ses, 0f) { phase = RunPhase.Driving };
         var recorder = new GhostRecorder(); recorder.Start("a");
         var way = new List<float>(); float h = 3f;
