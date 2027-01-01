@@ -218,11 +218,18 @@ half4 TownFragment(Varyings i) : SV_Target
 
 // A wall as a street photo shows it (fronts.py). What of it is rough or smooth is not known, only where its windows are: these
 // have no green in their colour (depth.py), and what is dark in them is glass.
-half4 FrontFragment(Varyings i) : SV_Target
+half3 FrontStuff(Varyings i, out half glass)
 {
     half3 t = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy).rgb;
-    half glass = (1.0h - i.tint.g) * (1.0h - smoothstep(0.05h, 0.3h, dot(t, half3(0.3h, 0.59h, 0.11h))));
-    return TownLight(i, t, normalize(i.normalWS), lerp(0.85h, 0.3h, glass), glass * 0.65h, TOWN_UNKNOWN);
+    glass = (1.0h - i.tint.g) * (1.0h - smoothstep(0.05h, 0.3h, dot(t, half3(0.3h, 0.59h, 0.11h))));
+    return t;
+}
+
+half4 FrontFragment(Varyings i) : SV_Target
+{
+    half glass;
+    half3 stuff = FrontStuff(i, glass);
+    return TownLight(i, stuff, normalize(i.normalWS), lerp(0.85h, 0.3h, glass), glass * 0.65h, TOWN_UNKNOWN);
 }
 
 // Barriers dissolve where they stand between the camera and the car. Their shadows, which come and go with them, are flat dark
@@ -408,6 +415,13 @@ half4 TownMirrorFragment(Varyings i) : SV_Target
     half glass;
     half3 stuff = TownStuff(i, glass);
     return MirrorTone(lerp(stuff * MirrorLight(i), half3(0.28, 0.32, 0.38), glass * 0.6h), i.positionWS);
+}
+
+half4 FrontMirrorFragment(Varyings i) : SV_Target
+{
+    half glass;
+    half3 stuff = FrontStuff(i, glass);
+    return MirrorTone(lerp(stuff * MirrorLight(i), half3(0.28, 0.32, 0.38), glass * 0.4h), i.positionWS);
 }
 
 half4 BarrierMirrorFragment(Varyings i) : SV_Target

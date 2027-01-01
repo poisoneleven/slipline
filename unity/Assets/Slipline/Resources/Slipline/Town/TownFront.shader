@@ -32,7 +32,7 @@ Shader "Slipline/TownFront"
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex TownVertex
-            #pragma fragment TownMirrorFragment
+            #pragma fragment FrontMirrorFragment
             #include "Assets/Slipline/Shaders/Town.hlsl"
             ENDHLSL
         }
