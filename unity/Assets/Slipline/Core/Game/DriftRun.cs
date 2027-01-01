@@ -32,6 +32,8 @@ namespace Slipline.Core
         public float countdown = CountdownTime;
         /// <summary>Driving time (s), from the end of the countdown.</summary>
         public float time;
+        /// <summary>Steps of the physics since then; they go on after the run is over.</summary>
+        public int Steps { get; private set; }
         public float topSpeed;
         public string endReason = "";
 
@@ -70,9 +72,10 @@ namespace Slipline.Core
                 if (countdown <= 0f) { countdown = 0f; phase = RunPhase.Driving; }
                 return;
             }
+            Steps++;
             if (phase != RunPhase.Driving) return;
 
-            time += dt;
+            time = Steps * dt; // adding up that many small numbers would be seconds off after a lap of the Nordschleife
             topSpeed = MathF.Max(topSpeed, car.speed);
             if (lapLength > 0f && session.q.s >= lineS + (laps + 1) * lapLength) { laps++; lapTime = time - lapStart; lapStart = time; }
             scorer.Update(dt, car.DriftDeg, car.speed, EdgeDistance(), !session.onGrass && !session.touching);

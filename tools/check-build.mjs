@@ -7,6 +7,8 @@
 //                     on and leaves through the pause menu
 //   screens           garage (the car has to stand still and to follow a finger), settings, records, choice of map, countdown,
 //                     pause, a crash and the results
+//   ghost             a run that ends with points has to drive along in the next one, and still after the page was loaded again,
+//                     until it is switched off in the settings
 //   cars:2            the garage's third car (0 is the first): from all sides, in another paint, behind the menu, driven on both maps
 //   menu              every scene behind the main menu
 //   tour:<metre>:<n>  n places along the lap, 400 m apart, with the test driver at the wheel
@@ -50,8 +52,11 @@ let ring = false; // the game says when the Nordschleife is there
 page.on("console", (m) => { if (/slipline: ring ready/i.test(m.text())) ring = true; });
 let fronts = 0; // the photographs of the town's houses come as files of their own, while one can play already
 page.on("console", (m) => { const t = /(\d+) pages of house fronts there/.exec(m.text()); if (t) fronts = +t[1]; });
-let car = null; // what the game says about the car when it is asked
-page.on("console", (m) => { const t = /Slipline car: (\d+) km\/h, gas ([\d.]+), brake ([\d.]+), lights (\w+)/.exec(m.text()); if (t) car = { speed: +t[1], gas: +t[2], brake: +t[3], lights: t[4] === "on" }; });
+let car = null; // what the game says about the car and the ghost when it is asked
+page.on("console", (m) => {
+  const t = /Slipline car: (\d+) km\/h, gas ([\d.]+), brake ([\d.]+), lights (\w+)(?:.*ghost ([\d.]+) m away, ([\d.]+) seen)?/.exec(m.text());
+  if (t) car = { speed: +t[1], gas: +t[2], brake: +t[3], lights: t[4] === "on", ghost: t[5] ? { metres: +t[5], seen: +t[6] } : null };
+});
 let song = false; // the menu's song comes as a file of its own, after the start
 page.on("response", (r) => { if (r.url().endsWith("/menu-theme.mp3")) song = r.ok(); if (r.status() >= 400) errors.push(`${r.status()} for ${new URL(r.url()).pathname}`); });
 await page.addInitScript(() => { // what the game asks the graphics card to draw, frame by frame
@@ -97,7 +102,7 @@ async function look(name) {
 /** Two pictures of a moving scene differ somewhere. */
 const moved = (a, b) => a.some((k, i) => k.some((v, j) => Math.abs(v - b[i][j]) > 1));
 /** Waits until the game has drawn n more frames: without a graphics card that takes far longer than on a phone. */
-const drawn = async (n, seconds = 90) => {
+const drawn = async (n, seconds = Math.max(90, 3 * n)) => {
   const end = (await page.evaluate(() => window.__drawn)) + n;
   await page.waitForFunction((k) => window.__drawn >= k, end, { timeout: seconds * 1000, polling: 100 }).catch(() => { throw new Error(`fewer than ${n} frames in ${seconds} s`); });
 };
@@ -146,12 +151,16 @@ const steer = async (x, frames, name, down = 0) => {
 
 const t0 = Date.now();
 try {
-  await page.goto(online || `http://127.0.0.1:${server.address().port}/`, { timeout: 60000 });
-  if (what === "play") await page.touchscreen.tap(220, 700); // a touch while loading must be enough for the sound
-  await page.waitForFunction(() => getComputedStyle(document.querySelector("#loading")).display === "none", null, { timeout: 240000 });
-  console.log(`loaded in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  await drawn(10);
-  await tap(220, 450, 6); // the first touch starts the sound
+  const load = async () => {
+    const t = Date.now();
+    await page.goto(online || `http://127.0.0.1:${server.address().port}/`, { timeout: 60000 });
+    if (what === "play") await page.touchscreen.tap(220, 700); // a touch while loading must be enough for the sound
+    await page.waitForFunction(() => getComputedStyle(document.querySelector("#loading")).display === "none", null, { timeout: 240000 });
+    console.log(`loaded in ${((Date.now() - t) / 1000).toFixed(1)} s`);
+    await drawn(10);
+    await tap(220, 450, 6); // the first touch starts the sound
+  };
+  await load();
   if (what === "play") {
     const menu = await look("menu"); await drawn(8);
     if (!moved(menu, await look("menu-later"))) errors.push("the menu's picture stands still");
@@ -188,11 +197,25 @@ try {
     await swipe([[220, 480, 220, 300]]); await swipe([[190, 380, 90, 380], [250, 380, 350, 380]]); await look("garage-near");
     await tap(346, 825, 6); await look("garage-black"); await tap(220, 894, 8);
     await look("menu-after-garage");
-    await open("settings", 6); await look("settings"); await tap(338, 633, 5); await look("credits"); await tap(65, 37, 5); await tap(65, 37, 5);
+    await open("settings", 6); await look("settings"); await tap(338, 692, 5); await look("credits"); await tap(65, 37, 5); await tap(65, 37, 5);
     await open("records", 6); await look("records"); await tap(325, 96, 5); await look("records-ring"); await tap(65, 37, 5);
     await open("play", 5); await look("maps"); await tap(65, 37, 5); await play("town", 9); await look("countdown");
     await drawn(20); await tap(40, 37, 5); await look("pause"); await tap(220, 470, 3);
     for (let i = 0; i < 16; i++) { await drawn(8); await look("unsteered-" + i); } // nobody steers: into the first wall
+  } else if (what === "ghost") {
+    const along = async (name) => { const r = await report(); console.log(`${name}: ${r.ghost ? `the ghost is ${r.ghost.metres} m away, ${r.ghost.seen} to be seen` : "no ghost"}`); return r.ghost; };
+    await play("town", 6); if (await along("first run")) errors.push("a ghost drives along although nobody has driven yet");
+    await tell("Visit", 330); await drawn(80); await look("ghost-first"); // the test driver slides through the first corner
+    await tell("Stop", 0); await drawn(24); await look("ghost-results");
+    await tap(292, 674, 34); await tell("Visit", 322); await drawn(24); // again: behind it
+    const second = await along("second run"); await look("ghost-second"); await drawn(20); await along("a little later"); await look("ghost-corner");
+    if (!second) errors.push("the first run does not drive along"); else if (second.seen < 0.2) errors.push("the ghost is not to be seen");
+    await new Promise((ok) => setTimeout(ok, 1500)); // the browser stores files a moment later
+    await load(); await play("town", 40); const third = await along("after loading the page again"); await look("ghost-reloaded");
+    if (!third) errors.push("the recorded run is gone after the page was loaded again");
+    await tap(40, 37, 5); await tap(220, 593, 14); // the pause menu, the main menu
+    await open("settings", 6); await tap(338, 395, 4); await look("ghost-off"); await tap(65, 37, 5);
+    await play("town", 40); if (await along("switched off")) errors.push("the ghost is still there after it was switched off");
   } else if (what === "cars") {
     await open("garage", 12); let shown = await look("car-0"); const n = +(from || 2);
     for (let i = 1; i <= n; i++) {
