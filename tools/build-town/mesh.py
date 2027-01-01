@@ -110,14 +110,31 @@ class Bag:
         """How much there is by now."""
         return {m: len(p) for m, p in self.parts.items()}
 
-    def weld(self, since, mats=("atlas", "front"), near=0.001):
+    def weld(self, piece, beside=(), mats=("atlas", "front"), near=0.001, other=0.006):
         """Pieces of a wall meet where one has a corner and the other only an edge. The edge gets that corner, too: otherwise one
-        sees through between them here and there, because corners are rounded to half centimetres, and the light would not fit."""
-        new = {m: np.concatenate(self.parts[m][since[m] :]) for m in mats if len(self.parts[m]) > since[m]}
+        sees through between them here and there, because corners are rounded to half centimetres, and the light would not fit.
+
+        piece: from where to where it is, two results of mark(); beside: others that may touch it; near, other: so far from an edge
+        (m) a corner of its own or of another one counts as on it. -> how many triangles were cut up"""
+        get = lambda p: {m: np.concatenate(self.parts[m][p[0][m] : p[1][m]]) for m in mats if p[1][m] > p[0][m]}
+        new = get(piece)
         if not new:
             return 0
-        V = np.concatenate([t[..., :3].reshape(-1, 3) for t in new.values()])
-        V = V[np.unique(np.round(V / FINE), axis=0, return_index=True)[1]]
+        corners = lambda parts: np.concatenate([t[..., :3].reshape(-1, 3) for t in parts.values()] + [np.zeros((0, 3))])
+        V = corners(new)
+        lo, hi = V.min(0) - 0.1, V.max(0) + 0.1
+        more = np.concatenate([np.zeros((0, 3))] + [corners(get(p)) for p in beside])
+        more = more[((more > lo) & (more < hi)).all(1)]
+        if len(more):
+            away, k = cKDTree(more).query(V)
+            V = np.where(away[:, None] < other, more[k], V)  # the same corner of both, but for a few millimetres
+            at = 0
+            for t in new.values():
+                t[..., :3] = V[at : at + 3 * len(t)].reshape(-1, 3, 3)
+                at += 3 * len(t)
+        keep = np.unique(np.round(np.concatenate([V, more]) / FINE), axis=0, return_index=True)[1]
+        reach = np.where(keep < len(V), near, other)
+        V = np.concatenate([V, more])[keep]
         tree, cut = cKDTree(V), 0
         for m, t in new.items():
             a, b = t[:, :, :3], t[:, [1, 2, 0], :3]
@@ -128,9 +145,8 @@ class Bag:
             v = np.concatenate([np.asarray(f, int) for f in found])
             off = V[v] - a.reshape(-1, 3)[edge]
             f = (off * way[edge]).sum(1) / np.maximum(length[edge], 1e-9) ** 2
-            on = (np.linalg.norm(off - way[edge] * f[:, None], axis=1) < near) & (f * length[edge] > 2 * near) & ((1 - f) * length[edge] > 2 * near)
-            if not on.any():
-                continue
+            aside = np.linalg.norm(off - way[edge] * f[:, None], axis=1)
+            on = (aside < reach[v]) & (f * length[edge] > 2 * near) & ((1 - f) * length[edge] > 2 * near)
             more, none = {}, set()
             for e, k, at in zip(edge[on], v[on], f[on]):
                 more.setdefault(e // 3, [[], [], []])[e % 3].append((at, k))
@@ -148,10 +164,11 @@ class Bag:
                         r[:3] = V[k]
                     rings.append([p, *own])
                 out.append(_split(rings))
-            new = np.concatenate([np.array(o).reshape(-1, 3, t.shape[2]) for o in out])
-            q = np.round(new[..., :3] / FINE)
+            t = np.concatenate([np.delete(t, list(more), 0)] + [np.array(o).reshape(-1, 3, t.shape[2]) for o in out])
+            q = np.round(t[..., :3] / FINE)
             flat = (q == q[:, [1, 2, 0]]).all(2).any(1)  # two of its corners end up in the same place
-            self.parts[m][since[m] :] = [np.delete(t, list(more), 0), new[~flat]]
+            a, b = piece[0][m], piece[1][m]
+            self.parts[m][a:b] = [t[~flat]] + [t[:0]] * (b - a - 1)  # as many as before
             cut += len(more)
         return cut
 

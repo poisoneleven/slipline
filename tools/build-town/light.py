@@ -623,7 +623,7 @@ def gather(town, R, solid_ids, owner, colour, tri, inside, N, flat, leaf, log, f
     far = np.full(len(f), 0.02, np.float32)
     wall = np.flatnonzero((np.abs(ff[f, 2]) < 0.3) & ~leaf[f // 3])
     side = np.c_[-ff[f[wall], 1], ff[f[wall], 0], np.zeros(len(wall))]
-    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9)
     up = np.cross(ff[f[wall]], side)
 
     def alone(a, b):

@@ -128,8 +128,8 @@ shops their awnings. Gutters with downpipes hang along the eaves. Further away a
 - **All measures into the depth are made up** to suit the kind of house: recesses of 5 to 20 cm, canopies of up to 1.3 m, and so on. On
   the photographed walls they were estimated from how much of a recess can be seen.
 - What stands out at the height of the camera leaves it at least 2.5 m beside the asphalt (`Face.jut`).
-- Pieces of wall next to each other have exactly the same corners along their common edge (`Bag.weld`), or the sky would glint
-  through between them. The light beside a sill or a shutter is measured 10 cm in front of the wall (`RELIEF` in `light.py`): right at the
+- Pieces of wall next to each other have exactly the same corners along their common edge (`Bag.weld`), also where two houses
+  touch, or the sky would glint through between them. The light beside a sill or a shutter is measured 10 cm in front of the wall (`RELIEF` in `light.py`): right at the
   corner it is always dark, and a triangle would carry that darkness across the wall.
 
 **Licences:** the map data is under the ODbL: © OpenStreetMap contributors, Overture Maps Foundation. The survey data used here

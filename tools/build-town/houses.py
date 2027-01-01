@@ -96,11 +96,18 @@ class Builder:
         return any(j != i and self.outlines[j].distance(q) < 0.25 for j in self.index.query(q.buffer(0.3)))
 
     def all(self, near=130.0):
+        walls = {}
         for i, s in enumerate(self.solids):
             d, j = self.loop_tree.query(np.asarray(s.outline.centroid.coords[0]))
-            self.one(i, s, d < near, float(self.terrain.ground(*self.loop["p"][j][:, None])[0]) + EYE)
+            own = self.one(i, s, d < near, float(self.terrain.ground(*self.loop["p"][j][:, None])[0]) + EYE)
+            if d < near:
+                walls[i] = own
+        for i, own in walls.items():
+            beside = [walls[j] for j in self.index.query(self.outlines[i], predicate="dwithin", distance=0.02) if j != i and j in walls]
+            self.welded += self.bag.weld(own, beside)
 
     def one(self, i, s, near, eye):
+        """-> from where to where its walls are in the bag"""
         rng = random.Random(self.seed * 100003 + i)
         c = np.asarray(s.outline.centroid.coords[0])
         area, height = s.outline.area, s.eaves - s.ground
@@ -126,9 +133,9 @@ class Builder:
         since = self.bag.mark()
         for k, ring in enumerate(s.walls):
             self.wall(i, ring, plan, k == plan["front"], self.pictures.get((s.name, k)), self.marks.get((s.name, k)))
-        if near:
-            self.welded += self.bag.weld(since)
+        walls = since, self.bag.mark()
         self.roof(i, s, plan, area)
+        return walls
 
     def front(self, s, c):
         """The wall that faces the nearest part of the loop: it gets the door."""
