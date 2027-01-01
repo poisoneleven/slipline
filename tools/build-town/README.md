@@ -30,6 +30,7 @@ it the finished map in the game still works; only rebuilding needs it.
 | `streets.py`, `space.py`, `regions.py` | the smooth lap, wide enough for drifting; moves houses aside where that needs room |
 | `terrain.py`, `heights_official.py`, `ground.py` | heights, smooth along and across the streets; kerbs; streets on bridges go on from one end to the other |
 | `solids_free.py`, `solids_official.py`, `houses.py` | shapes of the houses, their roofs, windows, doors and chimneys |
+| `depth.py`, `openings.py` | windows, doors, sills, shutters, balconies, gutters … stand in or out of the walls near the lap (see "Depth") |
 | `fronts.py` | puts the photographed house fronts onto pages: `StreamingAssets/town/front0.bytes` … (see "Photographed fronts") |
 | `photo_official.py`, `trees_official.py` | colours of the roofs, from the aerial photos; where the trees stand, from the surface model |
 | `layout.py`, `yards.py`, `trees.py` | gardens, driveways, fields, hedges, fences, walls, trees |
@@ -70,8 +71,9 @@ done here instead of on the phone:
 
 **What is real and what is not:** with the survey data, the walls, heights and roof shapes of all houses, the colours of their
 roofs, the ground, and place and height of every tree above 2.6 m are real. So are streets, waters, railways, bus stops and
-crossings. Where street photos show a house, its front is real too. The other windows and doors, chimneys, most colours of the
-walls, hedges, fences, bushes and parked cars are made up to suit each kind of house, because no open data knows them. The lap is 8.2 m wide, up to 10.2 m in corners, which is more than most of the
+crossings. Where street photos show a house, its front is real too. The other windows and doors, how deep they lie, balconies,
+gutters, chimneys, most colours of the walls, hedges, fences, bushes and parked cars are made up to suit each kind of house,
+because no open data knows them. The lap is 8.2 m wide, up to 10.2 m in corners, which is more than most of the
 real streets have: the houses and trees beside it are moved aside for that, few are left out, and all side streets are closed.
 Without survey data, the free map gives only the outlines of the houses and some of the trees; the rest is made up as well.
 
@@ -109,11 +111,32 @@ pictures alone, `fronts.py` and `chapters.py` are enough, as long as the same wa
 - The other walls of a photographed house get the colour of its plaster.
 - The game tells by a check sum whether a page belongs to this `town.bytes`. If one is missing, its small copy stays.
 
+## Depth
+
+The survey knows the walls of a house only as flat faces. On every house within 60 m of the lap, `depth.py` cuts holes into them:
+windows and doors go to the back of their recesses, sills, shutters and signs stand out, front doors get steps and canopies,
+shops their awnings. Gutters with downpipes hang along the eaves. Further away all of this stays painted.
+
+- **Walls made of the atlas:** `atlas.py` writes down where it painted what (`work/tex/atlas.json`), so a hole fits the painting exactly.
+  The sides of a hole show what the wall shows right beside it. About three in five painted balconies stand in front of the
+  wall, if there is room; the others are cut into it.
+- **Photographed walls:** the windows were marked by hand on the finished pictures: `openings.txt`, one line for each of 197 walls. It is
+  the only place where the marks are, and nothing makes it again. A photo taken from one side shows one side of a
+  recess and hides as much of the window on the other. The hidden strip gets the mirror image of the opposite one, and both
+  sides of the recess get the one that can be seen. A window that the photo hardly shows gets the pane of another window of
+  the same house. Dark parts of a pane mirror the sky, as glass does (`FrontFragment` in `Shaders/Town.hlsl`).
+- **All measures into the depth are made up** to suit the kind of house: recesses of 5 to 20 cm, canopies of up to 1.3 m, and so on. On
+  the photographed walls they were estimated from how much of a recess can be seen.
+- What stands out at the height of the camera leaves it at least 2.5 m beside the asphalt (`Face.jut`).
+- Pieces of wall next to each other have exactly the same corners along their common edge (`Bag.weld`), or the sky would glint
+  through between them. The light beside a sill or a shutter is measured 10 cm in front of the wall (`RELIEF` in `light.py`): right at the
+  corner it is always dark, and a triangle would carry that darkness across the wall.
+
 **Licences:** the map data is under the ODbL: © OpenStreetMap contributors, Overture Maps Foundation. The survey data used here
 is under dl-de/zero-2-0, which allows everything and asks for no credit; other states ask for one. The heights further away are the
 Terrain Tiles on AWS (Mapzen), produced using Copernicus data and information funded by the European Union (EU-DEM layers). `town.bytes` is a database
 made from them, so it is under the ODbL as well. The street photos
 on the house fronts are by robffm, tmka and miguel_andrade on Mapillary, under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): straightened, put together, cleaned of cars, plants and
-writing. The pages made from them, `StreamingAssets/town/front*.bytes`, and their small copies in `town.bytes` are under the same
-licence. The credits in `notes` have to stay visible in the game.
+writing. The pages made from them, `StreamingAssets/town/front*.bytes`, their small copies in `town.bytes`, and the marks on them
+(`openings.txt`) are under the same licence. The credits in `notes` have to stay visible in the game.

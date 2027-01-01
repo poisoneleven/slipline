@@ -88,6 +88,7 @@ class Builder:
         self.shown = 0  # how many walls got their picture
         self.asphalt = asphalt
         self.juts = []  # what stands out of the walls at the height of the camera
+        self.welded = 0  # triangles that got more corners, so that they fit to their neighbours
 
     def touching(self, i, p):
         """True if the point lies in or at another building."""
@@ -122,8 +123,11 @@ class Builder:
                     windows=rng.choice(OLDSETS) if old else rng.choice(MODERN), beams=rng.randrange(4), office=rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11]), shops=list(s.shops), plain=rng.random(),
                     hall=rng.choice([0, 1, 2]), balcony=rng.randrange(5), base=tint(rng, rng.choice([(0.42, 0.41, 0.40), (0.52, 0.49, 0.45), (0.36, 0.34, 0.33), (0.62, 0.58, 0.52)])))
         plan["front"] = self.front(s, c)
+        since = self.bag.mark()
         for k, ring in enumerate(s.walls):
             self.wall(i, ring, plan, k == plan["front"], self.pictures.get((s.name, k)), self.marks.get((s.name, k)))
+        if near:
+            self.welded += self.bag.weld(since)
         self.roof(i, s, plan, area)
 
     def front(self, s, c):
@@ -203,9 +207,13 @@ class Builder:
             bays = max(1, round(L / 6.0)) if hidden else 1
         w = L / bays
         zp = z0 + plan["plinth"]
+
+        def free(x):
+            return float(self.asphalt.distance(sg.Point((base + u * x)[:2])))
+
         if picture is not None and not hidden:
             if things and self.loop_tree.query(mid[:2])[0] < depth.NEAR:
-                depth.Photo(self.bag, base, u, n, plan["eye"], plan, picture, L, hi, self.juts).draw(poly, lo, bays, plan["fh"], *things)
+                depth.Photo(self.bag, base, u, n, plan["eye"], plan, picture, L, hi, free, self.juts).draw(poly, lo, bays, plan["fh"], *things)
             else:
                 self.photo(put, L, lo, hi, bays, plan["fh"], picture)
             self.shown += 1
@@ -222,9 +230,6 @@ class Builder:
             def ground(x, d):
                 q = (base + u * x)[:2] + out * d
                 return float(self.terrain.ground(q[:1], q[1:])[0]) + KERB_H
-
-            def free(x):
-                return float(self.asphalt.distance(sg.Point((base + u * x)[:2])))
 
             deep = depth.Deep(self.bag, base, u, np.array([*out, 0.0]), plan["eye"], plan, blank, ground, free, self.juts)
         level, z, cells = 0, zp, {}

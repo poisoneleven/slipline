@@ -61,7 +61,7 @@ def main():
     solids = (solids_official if town["official"] else solids_free).solids(town["buildings"], terrain)
     houses = Builder(bag, terrain, loop, solids, old_town, town["areas"]["asphalt"])
     houses.all()
-    log(len(solids), "houses,", len(houses.doors), "doors,", houses.shown, "walls as photographed")
+    log(len(solids), "houses,", len(houses.doors), "doors,", houses.shown, "walls as photographed;", houses.welded, "triangles fitted to their neighbours")
     plan = Layout(town, solids, houses.doors, old_town)
     ground = Ground(terrain, loop, town["box"], np.array([s.outline for s in solids], object))
     log(len(plan.paths), "driveways and paths,", len(ground.shapes), "cells")

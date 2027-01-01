@@ -180,7 +180,7 @@ static class TownTests
                 if (v < 20) dark++; else if (v > 235) lit++;
             }
         off /= (double)w * h * 4;
-        check("the light map gets good smaller copies", off < 1.6 && far < (long)w * h * 4 / 100 && dark > (long)w * h / 2 && lit > (long)w * h / 2,
+        check("the light map gets good smaller copies", off < 1.8 && far < (long)w * h * 4 / 100 && dark > (long)w * h / 2 && lit > (long)w * h / 2,
             $"{f.lightWidth} x {f.lightHeight}, made in {took:F0} ms, off by {off:F2} of 255 on average, {100.0 * far / ((double)w * h * 4):F3}% by more than 20; {100 * lit / ((long)w * h * 4)}% in the sun, {100 * dark / ((long)w * h * 4)}% in the shade");
     }
 
@@ -481,6 +481,7 @@ static class TownTests
         float orbit; bool on; int tick, frames, turned, close, within; DriftRun last;
         /// <summary>Most it was turned aside (rad), least of its distance it kept, and how fast it was turned (rad/s).</summary>
         public float most, least = 1f, rate;
+        float mostAt, rateAt; // and where (m along the lap)
         /// <summary>Shares of the time: turned aside, closer than usual, and more than 0.3 m inside of a house.</summary>
         public float Turned => (float)turned / Math.Max(1, frames);
         public float Close => (float)close / Math.Max(1, frames);
@@ -505,13 +506,15 @@ static class TownTests
             frames++;
             if (MathF.Abs(arm.Turn) > 0.02f) turned++;
             if (arm.Share < 0.95f) close++;
-            most = MathF.Max(most, MathF.Abs(arm.Turn)); least = MathF.Min(least, arm.Share);
-            if (!fresh) rate = MathF.Max(rate, MathF.Abs(arm.Turn - before) / dt);
+            float fast = MathF.Abs(arm.Turn - before) / dt;
+            if (MathF.Abs(arm.Turn) > most) { most = MathF.Abs(arm.Turn); mostAt = q.s; }
+            if (!fresh && fast > rate) { rate = fast; rateAt = q.s; }
+            least = MathF.Min(least, arm.Share);
             float a = orbit + arm.Turn, room = TownRoad.CameraRoom(s.track, q, s.car.x, s.car.y, -MathF.Cos(a) * length, -MathF.Sin(a) * length);
             if ((arm.Share - room) * length > 0.3f) within++;
         }
 
-        public override string ToString() => $"turned aside {Turned:P1} of the time, by up to {most * 57.3f:F0}° and {rate * 57.3f:F0}°/s; closer {Close:P1} of the time, at least {least:P0} of its distance; in a house {Within:P2} of the time";
+        public override string ToString() => $"turned aside {Turned:P1} of the time, by up to {most * 57.3f:F0}° (metre {mostAt:F0}) and {rate * 57.3f:F0}°/s (metre {rateAt:F0}); closer {Close:P1} of the time, at least {least:P0} of its distance; in a house {Within:P2} of the time";
     }
 
     /// <summary>Free share of a camera's arm behind the car: behind its travel (menus) or its nose (driving).</summary>

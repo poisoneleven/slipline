@@ -1,7 +1,9 @@
 """Collects triangles per material and writes them as indexed meshes."""
 import numpy as np
 import shapely
+from scipy.spatial import cKDTree
 
+FINE = 1 / 200  # corners are stored in steps of this (m): export.py
 # barrier: as atlas, but cut away in front of the camera; front: photographs of walls, the red of the tint is the number of the page
 MATERIALS = ["asphalt", "paving", "grass", "atlas", "roof", "leaf", "barrier", "front"]
 
@@ -104,8 +106,69 @@ class Bag:
             tt = [[uv] * 3] if uv is not None else np.stack([np.broadcast_to(mid, tw[1:].shape), tw[:-1], tw[1:]], 1)[:, ::turn]
             self.add(mat, fan, tt, col if np.ndim(col) == 1 else np.asarray(col)[k], 0.8)
 
+    def mark(self):
+        """How much there is by now."""
+        return {m: len(p) for m, p in self.parts.items()}
+
+    def weld(self, since, mats=("atlas", "front"), near=0.001):
+        """Pieces of a wall meet where one has a corner and the other only an edge. The edge gets that corner, too: otherwise one
+        sees through between them here and there, because corners are rounded to half centimetres, and the light would not fit."""
+        new = {m: np.concatenate(self.parts[m][since[m] :]) for m in mats if len(self.parts[m]) > since[m]}
+        if not new:
+            return 0
+        V = np.concatenate([t[..., :3].reshape(-1, 3) for t in new.values()])
+        V = V[np.unique(np.round(V / FINE), axis=0, return_index=True)[1]]
+        tree, cut = cKDTree(V), 0
+        for m, t in new.items():
+            a, b = t[:, :, :3], t[:, [1, 2, 0], :3]
+            way = (b - a).reshape(-1, 3)
+            length = np.linalg.norm(way, axis=1)
+            found = tree.query_ball_point(((a + b) / 2).reshape(-1, 3), length / 2)
+            edge = np.repeat(np.arange(len(found)), [len(f) for f in found])
+            v = np.concatenate([np.asarray(f, int) for f in found])
+            off = V[v] - a.reshape(-1, 3)[edge]
+            f = (off * way[edge]).sum(1) / np.maximum(length[edge], 1e-9) ** 2
+            on = (np.linalg.norm(off - way[edge] * f[:, None], axis=1) < near) & (f * length[edge] > 2 * near) & ((1 - f) * length[edge] > 2 * near)
+            if not on.any():
+                continue
+            more, none = {}, set()
+            for e, k, at in zip(edge[on], v[on], f[on]):
+                more.setdefault(e // 3, [[], [], []])[e % 3].append((at, k))
+                if np.abs(V[k] - t[e // 3, (e + 2) % 3, :3]).max() < near:
+                    none.add(e // 3)  # its third corner lies on the opposite edge: there is nothing of it
+            out = [np.zeros((0, 3, t.shape[2]))]
+            for i, sides in more.items():
+                if i in none:
+                    continue
+                rings = []
+                for c in range(3):
+                    p, q = t[i, c], t[i, (c + 1) % 3]
+                    own = [p + (q - p) * at for at, _ in sorted(sides[c])]
+                    for r, (_, k) in zip(own, sorted(sides[c])):
+                        r[:3] = V[k]
+                    rings.append([p, *own])
+                out.append(_split(rings))
+            new = np.concatenate([np.array(o).reshape(-1, 3, t.shape[2]) for o in out])
+            q = np.round(new[..., :3] / FINE)
+            flat = (q == q[:, [1, 2, 0]]).all(2).any(1)  # two of its corners end up in the same place
+            self.parts[m][since[m] :] = [np.delete(t, list(more), 0), new[~flat]]
+            cut += len(more)
+        return cut
+
     def triangles(self, mat):
         return np.concatenate(self.parts[mat]) if self.parts[mat] else np.zeros((0, 3, 12))
+
+
+def _split(sides):
+    """Cuts a triangle up. sides: for each side the corner it begins at, and the new corners along it."""
+    if all(len(s) == 1 for s in sides):
+        return [[s[0] for s in sides]]
+    size = [np.linalg.norm(sides[(k + 1) % 3][0][:3] - s[0][:3]) if len(s) > 1 else 0 for k, s in enumerate(sides)]
+    k = int(np.argmax(size))
+    a, b, c = sides[k], sides[(k + 1) % 3], sides[(k + 2) % 3]
+    at = [np.linalg.norm(r[:3] - a[0][:3]) for r in a]
+    m = 1 + int(np.argmin(np.abs(np.array(at[1:]) - size[k] / 2)))  # the new corner nearest to the middle
+    return _split([a[:m], [a[m]], c]) + _split([a[m:], b, [c[0]]])
 
 
 def triangulate(poly):

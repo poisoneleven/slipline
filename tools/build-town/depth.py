@@ -23,6 +23,8 @@ from common import WORK
 from mesh import triangulate
 
 NEAR = 60.0  # houses further away from the lap than this keep their painted windows (m)
+BELOW, ABOVE = 0.65, 0.35  # what ends further below the camera or begins further above it is not in its way (m)
+PASS = 2.5  # so much room stays between the asphalt and whatever stands out of a wall at the height of the camera (m)
 SOLID = atlas.uv("hall", 11)
 STONE, SILL, SHEET, DARK = (0.62, 0.61, 0.59), (0.78, 0.78, 0.76), (0.40, 0.41, 0.43), (0.30, 0.32, 0.34)
 ZINC = [(0.60, 0.62, 0.63), (0.60, 0.62, 0.63), (0.46, 0.30, 0.22), (0.86, 0.86, 0.84)]  # gutters: zinc, copper, painted white
@@ -45,8 +47,10 @@ def names():
 class Face:
     """One wall. Places on it are (metres to the right, height, metres out of it)."""
 
-    def __init__(self, bag, base, u, n, eye):
+    def __init__(self, bag, base, u, n, eye, free, juts):
+        """eye: height of the camera; free(x): metres from the wall to the asphalt; juts: a list for what could be in the camera's way."""
         self.bag, self.base, self.u, self.n, self.eye = bag, np.asarray(base, float), np.asarray(u, float), np.asarray(n, float), eye
+        self.free, self.juts = free, juts
 
     def at(self, p):
         p = np.asarray(p, float)
@@ -120,18 +124,20 @@ class Face:
         if floor and z0 < self.eye + 0.7:
             self.level(x0, x1, -depth, 0.0, z0, True, *floor)
 
-    def jut(self, x0, x1, out, z0, z1):
-        """Remembers what the camera could bump into."""
-        if z1 > self.eye - 1.3 and z0 < self.eye + 1.3:
+    def jut(self, x0, x1, out, z0, z1, least=0.3):
+        """Something is to stand out of the wall. -> how far it may, so that the camera gets past it"""
+        if z1 > self.eye - BELOW and z0 < self.eye + ABOVE:
+            out = min(out, max(least, self.free((x0 + x1) / 2) - PASS))
             self.juts.append(sg.Polygon([self.at(np.array(c, float))[:2] for c in ((x0, 0, -0.2), (x1, 0, -0.2), (x1, 0, out), (x0, 0, out))]))
+        return out
 
 
 class Deep(Face):
     """A wall made of cells of the atlas."""
 
     def __init__(self, bag, base, u, n, eye, plan, blank, ground, free, juts):
-        super().__init__(bag, base, u, n, eye)
-        self.plan, self.blank, self.ground, self.free, self.juts = plan, blank, ground, free, juts
+        super().__init__(bag, base, u, n, eye, free, juts)
+        self.plan, self.blank, self.ground = plan, blank, ground
         k = plan["plain"]
         self.back = 0.05 if plan["timber"] else 0.10 + 0.05 * k if plan["old"] else 0.13 + 0.07 * k
 
@@ -196,8 +202,7 @@ class Deep(Face):
             self.holed(shape, [h], uv, col)
             self.front(*h, -d, piece(0, 0, 3, 2.3))
             self.recess(h, d, lambda q: uv(q, self.blank), col, floor=(SOLID, STONE))
-            self.block(a0, a1, Z(2.3), Z(2.62), 1.3, piece(0, 2.32, 3, 2.6))
-            self.jut(a0, a1, 1.3, Z(2.3), Z(2.62))
+            self.block(a0, a1, Z(2.3), Z(2.62), self.jut(a0, a1, 1.3, Z(2.3), Z(2.62)), piece(0, 2.32, 3, 2.6))
             return True
         for p in of.get("window", []):
             x0, y0, x1, y1 = p["box"]
@@ -235,8 +240,8 @@ class Deep(Face):
         for p in of.get("canopy", []):
             x0, y0, x1, y1 = box(p["box"])
             far = min(0.55 if self.plan["old"] else 0.95, max(0.3, self.free((x0 + x1) / 2) - 0.8))
+            far = self.jut(x0, x1, far, y0, y1)
             self.block(x0, x1, y0 + 0.02, y1 + 0.04, far, SOLID, [SHEET, (0.72, 0.72, 0.70), (0.30, 0.24, 0.20)][int(self.plan["plain"] * 2.99)])
-            self.jut(x0, x1, far, y0, y1)
         for p in of.get("board", []):
             h = box(p["box"])
             self.block(h[0], h[2], h[1], h[3], 0.13, piece(*p["box"]), (1, 1, 1))
@@ -362,10 +367,10 @@ class Photo(Face):
     window on the other. That hidden strip is filled with the mirror image of the opposite one, as most windows are alike on both
     sides; and the side that is to be seen is used for both."""
 
-    def __init__(self, bag, base, u, n, eye, plan, picture, L, hi, juts):
-        super().__init__(bag, base, u, n, eye)
+    def __init__(self, bag, base, u, n, eye, plan, picture, L, hi, free, juts):
+        super().__init__(bag, base, u, n, eye, free, juts)
         page, self.u0, self.v0, self.u1, self.v1, self.height = (float(v) for v in picture)
-        self.L, self.hi, self.bottom, self.juts = L, hi, hi - self.height, juts
+        self.L, self.hi, self.bottom = L, hi, hi - self.height
         self.col = (page / 255, 1, 1)
         self.pane = (page / 255, 0, 1)  # no green: behind glass, the shader makes the dark parts of it mirror
         self.back = 0.12 + 0.06 * plan["plain"]
@@ -586,6 +591,8 @@ class Photo(Face):
     def box(self, t, z0, z1):
         """Something that stands out of the wall. Its sides show the edges of its front, mirrored."""
         x0, x1, out = t.x0, t.x1, t.depth or 0.1
+        if out > 0.3:
+            out = self.jut(x0, x1, out, z0, z1, 0.6)
         k = min(out, (x1 - x0) / 2)
         self.front(x0, z0, x1, z1, out, self.piece(x0, z0, x1, z1), self.col, "front")
         self.side(x0, z0, z1, 0, out, False, self.piece(x0 + k, z0, x0, z1), self.col, "front")
@@ -594,8 +601,6 @@ class Photo(Face):
             self.level(x0, x1, 0, out, z1, True, self.piece(x0, z1 - 0.07, x1, z1 - 0.02), self.col, "front")
         if z0 > self.eye - 0.7:
             self.level(x0, x1, 0, out, z0, False, self.piece(x0, z0 + 0.07, x1, z0 + 0.02), self.col, "front")
-        if out > 0.3:
-            self.jut(x0, x1, out, z0, z1)
 
     def pipe(self, x, z0, z1):
         """A downpipe: its picture bent round a real one."""

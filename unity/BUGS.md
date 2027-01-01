@@ -217,6 +217,12 @@ Updated with every milestone. Newest first within each section.
   such photos exist, and one street without photos was kept at the owner's wish. **Known:** what cars, hedges or other houses
   hide on the photos is filled in with the colour of the wall; houses without photos have made-up windows and doors; the light
   on the photos is that of the day they were taken, evened out; writing, faces and number plates are unreadable on purpose.
+- **Real depth (asked for by the owner, 1 Jan 2027).** On every house within 60 m of the lap, windows and doors lie in recesses; sills,
+  shutters, balconies, canopies, awnings, gutters, downpipes and steps stand out; panes mirror the sky. See "Depth" in
+  `tools/build-town/README.md`. **Made up:** how deep everything is, and all balconies, canopies, gutters and steps that no photo shows. On
+  photographed walls the windows were marked by hand; the strip of a window that its recess hides on the photo is the mirror
+  image of the other side; which parts of a pane are glass is guessed from how dark they are. Writing and things painted on
+  a photo stay flat where nobody marked them.
 - The photographed fronts are 17.5 MB in seven files, which are fetched after the start. Until then the walls show small copies
   that are part of the map.
 - Houses on slopes used to stand up to 3 m too high: the survey's lowest point of a house was put on the ground. Now they stand

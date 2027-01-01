@@ -43,6 +43,7 @@ FINE = 0.10  # m per texel on the road
 FAR = 120.0  # from here on (m from the lap) corners are enough
 _linear = lambda c: np.where(np.asarray(c) <= 0.04045, np.asarray(c) / 12.92, ((np.asarray(c) + 0.055) / 1.055) ** 2.4)
 RANGE = 1.6  # the brightest light from around that can be stored
+RELIEF = 0.1  # window sills, shutters and the like stick out of a wall less than this (m)
 
 
 def patches(town, size=1.0):
@@ -617,12 +618,29 @@ def gather(town, R, solid_ids, owner, colour, tri, inside, N, flat, leaf, log, f
     ff = np.where(((nn * ff).sum(1) < 0)[:, None], -ff, ff).astype(np.float32)
     key = np.unique(np.round(np.c_[s.pos[s.tri[tri]].reshape(-1, 3), nn * 60, ff * 20]).astype(np.int64), axis=0, return_index=True, return_inverse=True)
     f = key[1]
+    # A wall gets its light in front of its relief. Right beside a sill it is darker, but only there, and not all the way to the
+    # next corner. What lies deeper than the wall, and what has something big beside it, is measured on its surface.
+    far = np.full(len(f), 0.02, np.float32)
+    wall = np.flatnonzero((np.abs(ff[f, 2]) < 0.3) & ~leaf[f // 3])
+    side = np.c_[-ff[f[wall], 1], ff[f[wall], 0], np.zeros(len(wall))]
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    up = np.cross(ff[f[wall]], side)
+
+    def alone(a, b):
+        turn = np.arange(8) * np.pi / 4
+        d = (side[a:b, None] * np.cos(turn)[:, None] + up[a:b, None] * np.sin(turn)[:, None]).astype(np.float32)
+        p = np.repeat(o[f[wall[a:b]]] + ff[f[wall[a:b]]] * RELIEF, 8, 0)
+        return (R.first(p, d.reshape(-1, 3), 0.3)[0].reshape(-1, 8) == -1).all(1)
+
+    alone = np.concatenate(rays.share(alone, len(wall), 20000))
+    far[wall[alone]] = RELIEF
+    log("%.0f %% of the walls' corners get their light in front of the relief" % (100 * alone.mean()))
     ways = rays.dome(many)
 
     def collect(a, b):
         i = f[a:b]
         d = rays.turned(ways, nn[i])
-        start = np.repeat(o[i] + ff[i] * 0.02 + nn[i] * 0.01, many, 0)
+        start = np.repeat(o[i] + ff[i] * far[a:b, None] + nn[i] * 0.01, many, 0)
         m = R.first(start, d.reshape(-1, 3), 250.0)[0].reshape(-1, many)
         return (light_of(m, gives) + heaven(d) * (m == -1)[..., None]).mean(1).astype(np.float32)
 
