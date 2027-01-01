@@ -102,7 +102,7 @@ async function look(name) {
 /** Two pictures of a moving scene differ somewhere. */
 const moved = (a, b) => a.some((k, i) => k.some((v, j) => Math.abs(v - b[i][j]) > 1));
 /** Waits until the game has drawn n more frames: without a graphics card that takes far longer than on a phone. */
-const drawn = async (n, seconds = 90) => {
+const drawn = async (n, seconds = Math.max(90, 3 * n)) => {
   const end = (await page.evaluate(() => window.__drawn)) + n;
   await page.waitForFunction((k) => window.__drawn >= k, end, { timeout: seconds * 1000, polling: 100 }).catch(() => { throw new Error(`fewer than ${n} frames in ${seconds} s`); });
 };
@@ -205,7 +205,7 @@ try {
   } else if (what === "ghost") {
     const along = async (name) => { const r = await report(); console.log(`${name}: ${r.ghost ? `the ghost is ${r.ghost.metres} m away, ${r.ghost.seen} to be seen` : "no ghost"}`); return r.ghost; };
     await play("town", 6); if (await along("first run")) errors.push("a ghost drives along although nobody has driven yet");
-    await tell("Visit", 330); await drawn(90); await look("ghost-first"); // the test driver slides through the first corner
+    await tell("Visit", 330); await drawn(80); await look("ghost-first"); // the test driver slides through the first corner
     await tell("Stop", 0); await drawn(24); await look("ghost-results");
     await tap(292, 674, 34); await tell("Visit", 322); await drawn(24); // again: behind it
     const second = await along("second run"); await look("ghost-second"); await drawn(20); await along("a little later"); await look("ghost-corner");
