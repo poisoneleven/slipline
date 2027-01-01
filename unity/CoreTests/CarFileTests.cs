@@ -22,6 +22,7 @@ static class CarFileTests
             Shape(car, file, file.seen, "what is seen", 70000, check);
             Shape(car, file, file.shadow, "its shadow", 24000, check);
             Shape(car, file, file.mirrored, "what the wet road mirrors", 14000, check);
+            Shape(car, file, file.ghost, "its ghost", 12000, check);
         }
     }
 
@@ -76,8 +77,8 @@ static class CarFileTests
                 left = MathF.Min(left, p.x); right = MathF.Max(right, p.x); low = MathF.Min(low, p.y); high = MathF.Max(high, p.y); back = MathF.Min(back, p.z); front = MathF.Max(front, p.z);
             }
         }
-        bool below = s == file.mirrored; // coarser, and drawn from both sides; and from there one can't see the roof
-        check($"{car.name}: {what} is the right way out", inside < all * (below ? 0.01 : 0.002), $"{100 * inside / all:F3} % of the surface inside out");
+        bool below = s == file.mirrored, coarse = below || s == file.ghost; // coarse: drawn from both sides; from below one can't see the roof
+        check($"{car.name}: {what} is the right way out", inside < all * (coarse ? 0.01 : 0.002), $"{100 * inside / all:F3} % of the surface inside out");
         float length = front - back, width = right - left; // with its mirrors, and an aerial on the roof
         check($"{car.name}: {what} is as big as the car", MathF.Abs(length - car.length) < 0.04f && high > car.height * (below ? 0.8f : 1f) - 0.03f && high < car.height + 0.2f && width > car.width - 0.03f && width < car.width + 0.35f && low > -0.02f && low < 0.03f,
             $"{length:F2} x {width:F2} x {high - low:F2} m, the data sheet says {car.length:F2} x {car.width:F2} x {car.height:F2}, lowest point {low * 100f:F1} cm above the road");

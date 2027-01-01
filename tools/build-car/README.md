@@ -63,6 +63,8 @@ because Unity compresses only those. To open the complete car in another program
 rest by less than a pixel. 123,000 to 147,000 triangles become 57,000 to 63,000, and 31 draw calls become 8, shadow included.
 From the driving camera, at an iPhone's full resolution, at most one pixel of the car in a hundred differs visibly.
 The same file holds what the wet road mirrors: the car seen from below the road, 8,000 to 11,000 triangles.
+And it holds the ghost, the see-through car of a recorded run: only the outermost skin, windows and lamp covers included,
+9,000 to 10,000 triangles in a single piece.
 After changing a model, make this file again (`build.sh` does); the tests and the build notice when it is too old.
 
 **Few parts, few draw calls:** all materials without a picture (chrome, trim, lamps, rims, cabin) are one material, `Parts`,

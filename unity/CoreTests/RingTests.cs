@@ -13,16 +13,18 @@ static class RingTests
 {
     const int Room = 1024; // trees of one shape near the camera, at most (RingWorld.cs: PerDraw * Draws)
 
+    static string Assets => Path.Combine(typeof(RingTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().First(a => a.Key == "Project").Value, "..", "Assets");
+    public static TownRoad Road() => new TownRoad(new RingFile(File.ReadAllBytes(Path.Combine(Assets, "StreamingAssets", "ring.bytes"))));
+
     /// <param name="laps">Tuning aid: only drive, and say where drivers crash.</param>
     public static void Run(VehicleParams p, Action<string, bool, string> check, bool laps = false)
     {
-        string assets = Path.Combine(typeof(RingTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().First(a => a.Key == "Project").Value, "..", "Assets");
-        var data = File.ReadAllBytes(Path.Combine(assets, "StreamingAssets", "ring.bytes"));
+        var data = File.ReadAllBytes(Path.Combine(Assets, "StreamingAssets", "ring.bytes"));
         var clock = Stopwatch.StartNew();
         var file = new RingFile(data);
         long read = clock.ElapsedMilliseconds;
         if (laps) { Explore(p, file); return; }
-        string text = File.ReadAllText(Path.Combine(assets, "Slipline", "Resources", "Slipline", "Ring", "ring.txt")), sum = Convert.ToHexString(MD5.HashData(data)).ToLowerInvariant().Substring(0, 12);
+        string text = File.ReadAllText(Path.Combine(Assets, "Slipline", "Resources", "Slipline", "Ring", "ring.txt")), sum = Convert.ToHexString(MD5.HashData(data)).ToLowerInvariant().Substring(0, 12);
         check("ring: the text that comes with the game belongs to this file", text.StartsWith(sum + "\n") && text.Substring(13).Trim() == file.notes, $"{data.Length / 1e6:F1} MB, {sum}; opened in {read} ms");
         // each part on its own, as they take a while; the reader works on one block at a time, so each gets its own
         RingFile Open() => new RingFile(data);

@@ -334,6 +334,26 @@ trigger of a gamepad.
 - **On the screen:** the steering bar fades off the gas, a red strip grows along it while braking, and its knob goes down with the thumb.
   The brake lights shine. The first three runs begin with a line that explains it.
 
+## The ghost car (1 Jan 2027)
+
+The best run on a map drives along in the next one, as a see-through car in pale blue. "Best" is what the records go by as well:
+the most points. A switch in the settings, "Ghost car", turns it off; also in the middle of a run, from the pause menu.
+
+- **What is kept** (`Core/Game/GhostRun.cs`): ten times a second the place, the heading and the front wheels, 2.6 KB a minute; in
+  between the car goes along a smooth curve through them, never more than about a centimetre beside where it really was
+  (`CoreTests/GhostTests.cs`, `--ghost`). One file for each map in the game's own folder, which the browser stores
+  (`autoSyncPersistentDataPath` in the page's template). Clearing the records clears them too.
+- **Scores from before 1 January 2027 have no ghost**, because those runs were never recorded. So the first ghost comes from the first run
+  after that with any points at all, and gives way to every better one. The flat map has no records and no ghost.
+- **On the road** (`Runtime/Cars/GhostCar.cs`): both start with "GO". It is the car the run was driven with, leans and steers as it did then,
+  touches nothing, and throws no shadow, smoke or reflection. Within 4.5 m of the own car and 6.5 m of the camera it fades, so that it
+  never hides the road; at the start, where both stand in the same place, there is nothing to be seen of it. In the last 0.8 s of
+  its run it fades away.
+- **Its shape** is one of its own in each car's `-drive.bytes` (`tools/build-car/drive.mjs`, "ghost"): only the outermost skin, windows closed,
+  about 9,500 triangles in one piece. It is drawn twice, first its depth and then its colour, so that the far side never
+  shows through (`Resources/Slipline/Car/Ghost.shader`).
+- How it looks and when it fades is this game's own design; Drifto has no ghost that we know of.
+
 ## Reflections on the car (31 Dec 2026)
 
 Asked for by the owner. On both maps houses, trees, rails and the road now glide over paint, chrome and windows as the car drives
@@ -446,6 +466,7 @@ object pooling. Measured at fifteen places of the lap:
 
 - Every build is played by a real browser before it goes online (`tools/check-build.mjs`, job `browser-check`): it drives, opens the
   menus, turns the car in the garage, and fails on any error message, on a picture that does not change or on text that does not fit.
+  The part `ghost` ends a run with points, looks for the ghost in the next one, loads the page again, and looks once more.
   Each further car has a part of its own (`cars:1`, `cars:2`, …; add one to `deploy.yml` with every new car). They run side by
   side, because all cars in one part came too close to the 15 minutes a part may take.
   The pictures are in the job's log; `node tools/check-build.mjs --from-log <log> <folder>` takes them out.

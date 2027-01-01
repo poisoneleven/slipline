@@ -435,6 +435,7 @@ namespace Slipline
             AddSetting("Steering sensitivity", ref y, () => new[] { "Low", "Medium", "High" }[s.sensitivity], () => s.sensitivity = (s.sensitivity + 1) % 3);
             AddSetting("Invert steering", ref y, () => onOff[s.invertSteering ? 1 : 0], () => s.invertSteering = !s.invertSteering);
             AddSetting("Pull down to brake", ref y, () => onOff[s.pedals ? 1 : 0], () => s.pedals = !s.pedals);
+            AddSetting("Ghost car", ref y, () => onOff[s.ghost ? 1 : 0], () => s.ghost = !s.ghost);
             AddSetting("Camera", ref y, () => new[] { "Close", "Regular", "Far" }[s.camera], () => s.camera = (s.camera + 1) % 3);
             AddSetting("Graphics", ref y, () => new[] { "Low", "Balanced", "High" }[s.quality], () => s.quality = (s.quality + 1) % 3);
             AddSetting("Show FPS", ref y, () => onOff[s.showFps ? 1 : 0], () => s.showFps = !s.showFps);
@@ -452,11 +453,12 @@ namespace Slipline
                 "BRAKE  The car keeps its foot down by itself. Pull the thumb down a little to come off the gas, further to brake. " +
                 "A deep drift slows it too.\n" +
                 "SCORE  Points count up while you drift, times the multiplier, which climbs the longer you keep going. " +
-                "Scraping along a wall loses the drift. A crash ends the run.",
+                "Scraping along a wall loses the drift. A crash ends the run.\n" +
+                "GHOST  Your best run on the map goes along as a see-through car.",
                 11, UIKit.Muted, TextAnchor.UpperLeft, FontStyle.Italic);
             help.fontStyle = FontStyle.Normal;
             help.lineSpacing = 1.1f;
-            UIKit.Row(help.rectTransform, true, y + 8f, 90f, 24f);
+            UIKit.Row(help.rectTransform, true, y + 8f, 104f, 24f);
         }
 
         /// <summary>Who made what the game is built from. Their licences ask for this, so it has to be readable on every phone.</summary>
