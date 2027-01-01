@@ -25,15 +25,15 @@ unity/
       Town/        TownFile (reads the map), TownRoad (the closed lap as an endless road), ShowReel (the menu's scenes)
       Ring/        RingFile (reads the Nordschleife), PieceParts (what is drawn from each piece of the lap)
       Driving/     DriveSession (fixed 120 Hz stepping, surface, walls), SteerBot (planning driver for tests and the run-out), ShowDriver (clean drifts behind the menu), CameraArm (keeps the camera out of houses), Turntable (turning the car in the garage)
-      Game/        DriftRun (rules of a run), DriftScorer
+      Game/        DriftRun (rules of a run), DriftScorer, GhostRun (writes a run down and plays it back)
       Audio/       the engine's recordings (SoundBank, CarVoices), generated sounds, CarSoundModel
     Runtime/       Unity MonoBehaviours (asmdef refs Core + Input System)
       VehicleTuning      ScriptableObject: inspector tuning, live during play
       SliderSteering     one-thumb analog slider (dynamic/fixed), gas and brake by pulling it down, keyboard, gamepad
       VehicleController  runs DriveSession, interpolates, animates suspension and wheels
-      Cars/              CarCatalog, CarVisual (the model: paint, wheels, lights)
+      Cars/              CarCatalog, CarVisual (the model: paint, wheels, lights), CarStance (how a car stands on the road and leans), GhostCar (the best run, drives along)
       Town/              RoadWorld (what both have in common), TownWorld and RingWorld (build the meshes of the town and of the Nordschleife, draw what is in view), Grass (blades on the lawns), RoadMirror (what the wet road mirrors), SunAir (beams of light in the air)
-      Game/              GameManager (menu, choice of map, countdown, run, results), SaveSystem, Map
+      Game/              GameManager (menu, choice of map, countdown, run, results), SaveSystem, Ghosts (the best run on each map), Map
       UI/                GameUI (screens), HudView, UIKit
       Look/              SceneLook (light, air), FinalPicture (the glow, the colours, and the last step to the screen), FlatGround (the map "Test"), TyreEffects, ExhaustFlames
       Showroom           the garage: a photo studio in which a finger turns the car
