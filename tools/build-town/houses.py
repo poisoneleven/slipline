@@ -3,7 +3,7 @@
 Input is a list of Solid (walls and roof surfaces as 3D polygons), either from the official 3D building model
 (solids_official.py) or guessed from outlines (solids_free.py). Everything on the walls is made up to suit the kind of
 building: no source knows the real windows. Where a street photo shows a wall, it gets that picture instead (fronts.py), and the
-other walls of the house get the colour of its plaster.
+other walls of the house get the colour of its plaster. Near the road windows, doors and balconies have real depth (depth.py).
 """
 import math
 import random
@@ -16,8 +16,10 @@ from scipy.spatial import cKDTree
 from shapely import STRtree
 
 import atlas
+import depth
 import fronts
 from mesh import triangulate
+from terrain import KERB_H
 
 WALLS = [((0.93, 0.92, 0.89), 34), ((0.92, 0.87, 0.76), 20), ((0.90, 0.80, 0.58), 9), ((0.83, 0.77, 0.66), 10), ((0.78, 0.78, 0.76), 9), ((0.88, 0.72, 0.60), 6),
          ((0.74, 0.79, 0.70), 3), ((0.72, 0.78, 0.84), 3), ((0.80, 0.62, 0.50), 4), ((0.95, 0.94, 0.92), 14)]
@@ -28,6 +30,7 @@ MODERN = [[0, 1, 6, 0], [2, 4, 6, 2], [3, 7, 8, 3], [1, 7, 6, 9], [9, 5, 6, 0], 
 DOWN = 8  # the window with its shutter down
 OLDSETS = [[0, 6], [1, 1, 5], [2, 8], [4, 10], [9], [3, 7, 11], [5, 11, 3]]
 FLOOR = 2.85
+EYE = 3.84  # the camera above the road (m)
 
 
 @dataclass
@@ -72,7 +75,7 @@ class Builder:
     gates = {atlas.uv("door", k) for k in range(6, 12)}
     windows = {atlas.uv("shop", k) for k in range(12)}
 
-    def __init__(self, bag, terrain, loop, solids, old_town, seed=5):
+    def __init__(self, bag, terrain, loop, solids, old_town, asphalt, seed=5):
         self.bag, self.terrain, self.solids, self.old_town = bag, terrain, solids, old_town
         self.seed = seed
         self.loop_tree = cKDTree(loop["p"])
@@ -82,6 +85,8 @@ class Builder:
         self.doors = []  # (position, direction, door | garage | shop, width)
         self.pictures, self.colours = fronts.load()
         self.shown = 0  # how many walls got their picture
+        self.asphalt = asphalt
+        self.juts = []  # what stands out of the walls at the height of the camera
 
     def touching(self, i, p):
         """True if the point lies in or at another building."""
@@ -90,10 +95,10 @@ class Builder:
 
     def all(self, near=130.0):
         for i, s in enumerate(self.solids):
-            d = self.loop_tree.query(np.asarray(s.outline.centroid.coords[0]))[0]
-            self.one(i, s, d < near)
+            d, j = self.loop_tree.query(np.asarray(s.outline.centroid.coords[0]))
+            self.one(i, s, d < near, float(self.terrain.ground(*self.loop["p"][j][:, None])[0]) + EYE)
 
-    def one(self, i, s, near):
+    def one(self, i, s, near, eye):
         rng = random.Random(self.seed * 100003 + i)
         c = np.asarray(s.outline.centroid.coords[0])
         area, height = s.outline.area, s.eaves - s.ground
@@ -112,7 +117,7 @@ class Builder:
             wall = tint(rng, rng.choice([(0.95, 0.93, 0.87), (0.95, 0.93, 0.87), (0.92, 0.84, 0.62), (0.90, 0.78, 0.66)]))
         if s.name in self.colours:
             wall, timber = plaster(self.colours[s.name]), False
-        plan = dict(name=s.name, kind=kind, old=old, timber=timber, fh=fh, floors=floors, plinth=plinth, wall=wall, rng=rng, near=near, z0=s.ground, eaves=s.eaves,
+        plan = dict(name=s.name, kind=kind, old=old, timber=timber, fh=fh, floors=floors, plinth=plinth, wall=wall, rng=rng, near=near, eye=eye, z0=s.ground, eaves=s.eaves,
                     windows=rng.choice(OLDSETS) if old else rng.choice(MODERN), beams=rng.randrange(4), office=rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11]), shops=list(s.shops), plain=rng.random(),
                     hall=rng.choice([0, 1, 2]), balcony=rng.randrange(5), base=tint(rng, rng.choice([(0.42, 0.41, 0.40), (0.52, 0.49, 0.45), (0.36, 0.34, 0.33), (0.62, 0.58, 0.52)])))
         plan["front"] = self.front(s, c)
@@ -206,7 +211,19 @@ class Builder:
         foot = 0.62 if plan["near"] else 0.8
         if lo < zp:  # plinth, down into the ground
             put(0, L, lo, zp, atlas.uv("attic", 7) if kind != "church" else atlas.uv("attic", 9), plan["base"] if kind != "church" else (0.8, 0.74, 0.66), 0.5, 0.85)
-        level, z = 0, zp
+        deep = None
+        if L >= 1.7 and not hidden and self.loop_tree.query(mid[:2])[0] < depth.NEAR:
+            out = n[:2] / np.linalg.norm(n[:2])
+
+            def ground(x, d):
+                q = (base + u * x)[:2] + out * d
+                return float(self.terrain.ground(q[:1], q[1:])[0]) + KERB_H
+
+            def free(x):
+                return float(self.asphalt.distance(sg.Point((base + u * x)[:2])))
+
+            deep = depth.Deep(self.bag, base, u, np.array([*out, 0.0]), plan["eye"], plan, blank, ground, free, self.juts)
+        level, z, cells = 0, zp, {}
         door = rng.randrange(bays) if front else -1
         if front and bays > 2:
             door = rng.choice(range(1, bays - 1)) if rng.random() < 0.6 else door
@@ -223,12 +240,18 @@ class Builder:
                 cell, col = blank, wall
                 if L >= 1.7 and not hidden and inside(a0, a1, z, top - (0.4 if gable else 0)):
                     cell, col = self.bay(plan, level, gable, b, bays, front, door, wall, blank)
-                put(a0, a1, z, top, cell, col, low, under)
+                cells[b, level] = cell, col, a0, a1, z, top, low, under
                 if level == 0 and front:
                     what = "garage" if kind == "garage" or cell in self.gates else "shop" if cell in self.windows else "door" if b == door else None
                     if what:
                         self.doors.append(((base + u * (a0 + a1) / 2)[:2], n[:2] / np.linalg.norm(n[:2]), what, a1 - a0))
             z, level = top, level + 1
+        for (b, level), (cell, col, a0, a1, z, top, low, under) in cells.items():
+            if deep and cell != blank:
+                beside = [cells.get(k, (None,))[0] for k in ((b - 1, level), (b + 1, level), (b, level - 1), (b, level + 1))]
+                if deep.cell(poly.intersection(sg.box(a0, max(z, lo), a1, min(top, hi))), a0, a1, z, top, cell, col, beside):
+                    continue
+            put(a0, a1, z, top, cell, col, low, under)
 
     @staticmethod
     def photo(put, L, lo, hi, bays, storey, picture):
@@ -368,6 +391,8 @@ class Builder:
                 face = np.array([out[0], out[1], 0.0])
                 self.bag.quads("atlas", [D - drop], [C - drop], [C], [D], [[SOLID[:2]] * 4], trim, [[0.8] * 4], face)
                 self.bag.quads("atlas", [A - drop], [B - drop], [C - drop], [D - drop], [[SOLID[:2]] * 4], trim, [[0.5] * 4], (0, 0, -1))
+                if level and self.loop_tree.query(c)[0] < depth.NEAR:
+                    self.drain(s, plan, a, b, e, out, D, C, over[k], (i + k) % 2)
         if best and plan["kind"] in ("house", "block") and plan["near"] and area > 60 and rng.random() < 0.72:
             _, poly, lift, ridge = best
             for _ in range(12):
@@ -380,6 +405,21 @@ class Builder:
                     self.bag.box("atlas", (p[0], p[1], z - 0.6), (0.5, 0.6, ridge + 0.75 - z + 0.6), yaw, atlas.uv("attic", 8), v)
                     self.bag.box("atlas", (p[0], p[1], ridge + 0.72), (0.62, 0.72, 0.1), yaw, (SOLID[0],) * 2 + (SOLID[2],) * 2, (0.5, 0.5, 0.5))
                     break
+
+    def drain(self, s, plan, a, b, e, out, A, B, over, end):
+        """A gutter along the eaves from A to B, and a downpipe at one end of the wall below (from a to b)."""
+        metal = depth.ZINC[int(plan["plain"] * 53) % len(depth.ZINC)]
+        depth.gutter(self.bag, A, B, out, metal, plan["eye"])
+        L = np.linalg.norm(b - a)
+        if L < 4 or plan["kind"] in ("garage", "shed"):
+            return
+        for k, ring in enumerate(s.walls):  # a photographed wall shows its own
+            if (s.name, k) in self.pictures and np.abs((ring[:, :2] - a) @ out).max() < 0.4:
+                return
+        at = a + e * (0.16 if end else L - 0.16)
+        q = at + out * (over + 0.065)
+        foot = float(self.terrain.ground(at[:1], at[1:])[0])
+        depth.pipe(self.bag, (q[0], q[1], A[2] - 0.08), (at[0], at[1], foot), out, metal)
 
     def parapet(self, i, ring, n, lift, plan, trim):
         """A low rim round a flat roof, so that its edge is not paper thin."""

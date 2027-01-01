@@ -5,7 +5,11 @@ A cell shows one window bay of one floor: about 3.0 m wide and 2.85 m high. The 
 
 While a cell is painted, it is also given its depth: windows lie in their reveals, sills and shutters stand out, bricks have
 joints. That becomes the relief of the atlas (atlas-relief.png): which way each place faces and how rough it is.
+
+It is also written down where in a cell such things are (atlas.json). On houses near the road, depth.py cuts them out of the
+wall and puts them where they belong: a window into its recess, a shutter in front of the wall, an awning over the pavement.
 """
+import json
 import math
 import os
 import random
@@ -53,7 +57,12 @@ class Cell:
         self.dz = ImageDraw.Draw(self.z)
         self.out = None      # how far whatever is painted next stands out (m); None: what is usual for its kind
         self.flat = False    # signs: no relief at all
+        self.parts = []      # what does not lie in the plane of the wall: see part()
         self.rough = dict(ROUGH)
+
+    def part(self, kind, x0, y0, x1, y1, **more):
+        """Something that stands in or out of the wall, for depth.py."""
+        self.parts.append(dict(kind=kind, box=[round(float(v), 4) for v in (x0, y0, x1, y1)], **more))
 
     def deep(self, kind):
         return DEPTH.get(kind, -0.075) if self.out is None else self.out
@@ -119,6 +128,7 @@ class Cell:
     def window(self, cx, y0, w, h, leaves=2, frame=(238, 238, 234), shutter=None, closed=0.0, surround=None, sill=True, bars=0, curtain=None, warm=False):
         """A window in its reveal. shutter: roller box colour; closed: how far the roller shutter is down (0..1)."""
         x0, x1, y1 = cx - w / 2, cx + w / 2, y0 + h
+        self.part("window", x0, y0, x1, y1, sill=sill, surround=bool(surround))
         if surround:
             self.out = 0.02
             self.rect(x0 - 0.13, y0 - 0.06, x1 + 0.13, y1 + 0.15, surround, OWN)
@@ -166,6 +176,7 @@ class Cell:
             a = cx + s * (w / 2 + 0.04)
             b = a + s * sw
             l, r = min(a, b), max(a, b)
+            self.part("shutter", l, y0, r, y0 + h - 0.03)
             self.shade(l - 0.02, y0 - 0.05, r + 0.05, y0 + h, 0.8, 0.03)
             self.out = 0.035
             self.rect(l, y0, r, y0 + h - 0.03, col)
@@ -197,6 +208,7 @@ def modern(i, ground):
         c.window(1.5, 0.12 if not ground else 0.05, 1.5, 2.2, 2, fr, ro, 0.1, sill=False)
         c.out = 0.06
         if not ground:
+            c.part("railing", 0.74, 0.1, 2.26, 1.05)
             for x in np.arange(0.78, 2.24, 0.11):
                 c.line(x, 0.1, x, 1.02, 0.02, (70, 72, 76))
             c.line(0.74, 1.03, 2.26, 1.03, 0.045, (70, 72, 76))
@@ -332,6 +344,9 @@ def door(i):
         if side:  # glazed side panel
             c.rect(1.8, 0.05, 2.3, 2.3, col); c.glass(1.87, 0.15, 2.23, 2.22, 0.0)
         c.rect(x0, 0.05, x1, 2.3, tuple(int(v * 0.8) for v in col)); c.rect(x0 + 0.06, 0.05, x1 - 0.06, 2.24, col)
+        c.part("door", x0, 0.05, 2.3 if side else x1, 2.3)
+        c.part("step", 0.7, 0, 2.35, 0.07)
+        c.part("canopy", 0.72, 2.42, 2.38, 2.5)
         if k in (0, 3):
             for q in range(3): c.glass(x0 + 0.28, 0.6 + q * 0.5, x1 - 0.28, 0.92 + q * 0.5, 0.0)
         elif k in (1, 4):
@@ -348,6 +363,7 @@ def door(i):
     elif k < 10:  # garage doors
         col = [(228, 228, 224), (118, 88, 62), (150, 154, 158), (92, 98, 102)][k - 6]
         c.shade(0.2, 0, 2.8, 2.3, 0.72, 0.05); c.rect(0.25, 0, 2.75, 2.2, tuple(int(v * 0.75) for v in col))
+        c.part("gate", 0.25, 0, 2.75, 2.2)
         for q in range(5 if k % 2 == 0 else 24):
             if k % 2 == 0:
                 y = 0.02 + q * 0.43; c.out = -0.035; c.rect(0.3, y, 2.7, y + 0.41, col); c.out = -0.041; c.line(0.3, y + 0.2, 2.7, y + 0.2, 0.012, tuple(int(v * 0.86) for v in col))
@@ -357,6 +373,7 @@ def door(i):
     else:  # barn gate
         col = [(104, 72, 48), (70, 86, 66)][k - 10]
         c.shade(0.2, 0, 2.8, 2.7, 0.75, 0.05)
+        c.part("gate", 0.25, 0, 2.75, 2.6)
         for q in range(16):
             v = rng.uniform(0.85, 1.12); x = 0.25 + q * 0.156; c.out = -0.03; c.rect(x + 0.004, 0.03, x + 0.152, 2.6, tuple(int(a * v) for a in col))
         c.out = 0.0
@@ -377,12 +394,15 @@ def shop(i):
     c = Cell()
     if i >= len(SHOPS):  # plain glazing between two shops, and an entrance
         fr = (70, 72, 76)
+        c.part("glazing", 0.1, 0.05, 2.9, 2.55)
         c.rect(0.1, 0.05, 2.9, 2.55, fr)
         for a, b in (((0.2, 1.42), (1.5, 2.8)) if i % 2 else ((0.2, 0.95), (1.03, 1.97), (2.05, 2.8))): c.glass(a, 0.18, b, 2.45, 0, 1.05)
         return c
     name, col, ink = SHOPS[i]
     c.rect(0.06, 0.06, 2.94, 2.1, (74, 76, 80) if i % 2 else (216, 214, 208))
     c.rect(0.06, 0.0, 2.94, 0.32, (120, 116, 110))
+    c.part("glazing", 0.06, 0.32, 2.94, 2.1)
+    c.part("board", 0.06, 2.12, 2.94, 2.66)
     for a, b in ((0.16, 1.38), (1.46, 2.84)) if i % 3 else ((0.16, 1.86), (1.96, 2.84)): c.glass(a, 0.4, b, 2.02, 0, 1.15, warm=i % 2 == 0)
     for _ in range(9):  # things in the window
         x = rng.uniform(0.3, 2.7); h = rng.uniform(0.1, 0.4); c.rect(x - 0.07, 0.4, x + 0.07, 0.4 + h, tuple(rng.randrange(60, 190) for _ in range(3)), 60)
@@ -390,6 +410,7 @@ def shop(i):
     c.rect(0.06, 2.12, 2.94, 2.66, col); c.shade(0.06, 2.12, 2.94, 2.2, 0.8, 0.03)
     c.text(name, 1.5, 2.39, 0.4 if len(name) < 8 else 0.36, ink)
     if i in (0, 2, 4, 7):  # striped awning
+        c.part("awning", 0.06, 1.74, 2.94, 2.12)
         for q in range(12):
             x = 0.06 + q * 0.24; c.out = 0.07; c.rect(x, 1.74, x + 0.24, 2.12, col if q % 2 else (240, 238, 232))
         c.shade(0.06, 1.45, 2.94, 1.74, 0.6, 0.06)
@@ -402,6 +423,7 @@ def office(i):
         c = Cell(blotch=4)
         fr = [(92, 96, 102), (228, 228, 226), (60, 64, 70), (150, 154, 158)][k]
         c.shade(0, 0.8, 3, 2.35, 0.85, 0.04); c.rect(0, 0.88, 3, 2.3, fr)
+        c.part("ribbon", 0, 0.88, 3, 2.3)
         for a in (0, 1, 2): c.glass(a + 0.04, 0.94, a + 0.96, 2.24, rng.choice([0, 0, 0.3, 0.55]))
         c.shade(0, 2.12, 3, 2.3, 0.7, 0.05)
     elif k < 8:  # curtain wall
@@ -426,6 +448,8 @@ def block(i):
         c.window(1.05, 0.12, 1.5, 2.15, 2, FRAMES[0], None, 0, sill=False); c.window(2.3, 0.95, 0.8, 1.32, 1, FRAMES[0], None, 0, sill=False)
         c.shade(0.08, 2.0, 2.92, 2.62, 0.62, 0.12)
         rail, c.out = [(206, 206, 202), (150, 60, 50), (96, 116, 134), (196, 178, 140), (70, 74, 78)][k], 0.03
+        c.parts = []
+        c.part("balcony", 0.08, 0.06, 2.92, 2.62, rail=[v / 255 for v in rail], bars=k == 4)
         if k < 4:
             c.rect(0.03, 0.02, 2.97, 1.0, rail); c.rect(0.0, 0.96, 3.0, 1.03, (120, 122, 126)); c.line(1.5, 0.02, 1.5, 1.0, 0.02, tuple(int(v * 0.8) for v in rail))
         else:
@@ -434,18 +458,21 @@ def block(i):
         c.rect(0, -0.02, 3, 0.1, (176, 174, 170))
     elif k < 7:  # stairwell glazing
         c = Cell(); c.rect(0.85, 0, 2.15, 2.85, (206, 208, 208))
+        c.part("stairs", 0.85, 0, 2.15, 2.85)
         for y in (0.05, 1.0, 1.95):
             for x in (0.92, 1.54): c.glass(x, y, x + 0.54, y + 0.84, 0 if k == 5 else 1.0)
     elif k < 10:  # loading gates
         c = Cell((206, 208, 210), WALL, 5, 5)
         col = [(196, 198, 200), (40, 80, 130), (170, 60, 44)][k - 7]
         c.rect(0.15, 0, 2.85, 2.7, (80, 82, 86))
+        c.part("gate", 0.15, 0, 2.85, 2.7)
         c.out = -0.04
         for q in range(9): c.rect(0.25, q * 0.29 + 0.01, 2.75, q * 0.29 + 0.28, col)
         c.out = None
         for x in (0.7, 1.5, 2.3): c.glass(x - 0.22, 1.5, x + 0.22, 1.72, 0)
     else:  # entrance of a large building
         c = Cell((60, 64, 70), OWN); c.rect(0, 0, 3, 2.85, (72, 76, 82))
+        c.part("entrance", 0, 0, 3, 2.3)
         for a in (0.05, 0.78, 1.52, 2.25): c.glass(a, 0.05, a + 0.68, 2.2, 0, 1.1, warm=k == 10)
         c.rect(0, 2.3, 3, 2.62, (150, 152, 156))
     return c
@@ -557,6 +584,25 @@ ROWS = [lambda i: modern(i, False), lambda i: modern(i, True), old, timber, atti
 ROW = {n: i for i, n in enumerate("modern ground old timber attic door shop office block hall sign wide".split())}
 
 
+def behind(i):
+    """What one sees behind the rail of a balcony: plaster, a glass door, a window. They fill cells of other rows that are not used."""
+    c = Cell()
+    if i == 0:
+        c.window(1.05, 0.05, 1.5, 2.2, 2, FRAMES[0], ROLL[0], 0.12, sill=False, curtain=0.0)
+        c.window(2.35, 0.9, 0.85, 1.35, 1, FRAMES[0], ROLL[0], 0.3, sill=False, curtain=0.35)
+    elif i == 1:
+        c.window(1.5, 0.05, 2.4, 2.2, 3, FRAMES[4], None, 0, sill=False, curtain=0.18)
+    elif i == 2:
+        c.window(0.8, 0.05, 0.9, 2.2, 1, FRAMES[0], ROLL[1], 0.0, sill=False, curtain=1.0)
+        c.window(2.05, 0.9, 1.3, 1.35, 2, FRAMES[0], ROLL[1], 0.1, sill=False, curtain=0.0)
+    else:
+        c.window(1.5, 0.05, 1.7, 2.2, 2, FRAMES[3], ROLL[2], 0.45, sill=False, curtain=0.0)
+    return c
+
+
+BEHIND = [("modern", 10), ("modern", 11), ("ground", 10), ("ground", 11)]
+
+
 def uv(row, col):
     """Texture rectangle of a cell (u0, v0, u1, v1), v up, slightly inside its edges."""
     r = ROW[row] if isinstance(row, str) else row
@@ -582,15 +628,17 @@ def relief(c):
 
 def paint(path):
     out, shape = Image.new("RGBA", (SIZE, SIZE), (200, 200, 200, 255)), Image.new("RGB", (SIZE, SIZE), (128, 128, 166))
-    for r, make in enumerate(ROWS):
-        for q in range(N):
-            # colour and alpha separately: together, colours would be rounded away where alpha is low
-            cell = make(q)
-            small = Image.merge("RGBA", [b.resize((CELL, CELL), Image.BOX) for b in cell.im.split()])
-            out.paste(small, (q * CELL, r * CELL))
-            shape.paste(Image.fromarray(relief(cell)), (q * CELL, r * CELL))
+    parts = {}
+    for name, q, make in [(name, q, ROWS[r]) for name, r in ROW.items() for q in range(N)] + [(*at, lambda q, i=i: behind(i)) for i, at in enumerate(BEHIND)]:
+        # colour and alpha separately: together, colours would be rounded away where alpha is low
+        cell, r = make(q), ROW[name]
+        small = Image.merge("RGBA", [b.resize((CELL, CELL), Image.BOX) for b in cell.im.split()])
+        out.paste(small, (q * CELL, r * CELL))
+        shape.paste(Image.fromarray(relief(cell)), (q * CELL, r * CELL))
+        parts["%s %d" % (name, q)] = cell.parts
     out.save(path, optimize=True)
     shape.save(path.replace(".png", "-relief.png"), optimize=True)
+    json.dump({k: v for k, v in parts.items() if v}, open(path.replace(".png", ".json"), "w"), indent=0)
     print("atlas", os.path.getsize(path) // 1024, "KB")
 
 

@@ -59,7 +59,7 @@ def main():
     old_town = sg.Point(local([x, y])).buffer(r)
     bag = Bag()
     solids = (solids_official if town["official"] else solids_free).solids(town["buildings"], terrain)
-    houses = Builder(bag, terrain, loop, solids, old_town)
+    houses = Builder(bag, terrain, loop, solids, old_town, town["areas"]["asphalt"])
     houses.all()
     log(len(solids), "houses,", len(houses.doors), "doors,", houses.shown, "walls as photographed")
     plan = Layout(town, solids, houses.doors, old_town)
@@ -94,7 +94,7 @@ def main():
     p = loop["p"]
     lp = dict(x=p[:, 0], y=p[:, 1], heading=loop["heading"], k=loop["k"], half=loop["half"], z=terrain.ground(p[:, 0], p[:, 1]))
     lp["roomL"], lp["roomR"] = room.room(loop, solid, street.gates)
-    tall = [s.outline for s in solids if town["line"].distance(s.outline) < 20] + list(room.crowns(yards.trees))
+    tall = [s.outline for s in solids if town["line"].distance(s.outline) < 20] + houses.juts + list(room.crowns(yards.trees))
     lp["tallL"], lp["tallR"] = room.sight(loop, tall)
     lp["hardL"], lp["hardR"] = np.maximum(street.reach - loop["half"], 0.35)
     for name in ("roomL", "roomR", "tallL", "tallR"):
