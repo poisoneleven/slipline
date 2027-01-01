@@ -5,7 +5,6 @@ Input is a list of Solid (walls and roof surfaces as 3D polygons), either from t
 building: no source knows the real windows. Where a street photo shows a wall, it gets that picture instead (fronts.py), and the
 other walls of the house get the colour of its plaster. Near the road windows, doors and balconies have real depth (depth.py).
 """
-import math
 import random
 from dataclasses import dataclass, field
 
@@ -18,6 +17,7 @@ from shapely import STRtree
 import atlas
 import depth
 import fronts
+import openings
 from mesh import triangulate
 from terrain import KERB_H
 
@@ -84,6 +84,7 @@ class Builder:
         self.index = STRtree(self.outlines)
         self.doors = []  # (position, direction, door | garage | shop, width)
         self.pictures, self.colours = fronts.load()
+        self.marks = openings.load()
         self.shown = 0  # how many walls got their picture
         self.asphalt = asphalt
         self.juts = []  # what stands out of the walls at the height of the camera
@@ -122,7 +123,7 @@ class Builder:
                     hall=rng.choice([0, 1, 2]), balcony=rng.randrange(5), base=tint(rng, rng.choice([(0.42, 0.41, 0.40), (0.52, 0.49, 0.45), (0.36, 0.34, 0.33), (0.62, 0.58, 0.52)])))
         plan["front"] = self.front(s, c)
         for k, ring in enumerate(s.walls):
-            self.wall(i, ring, plan, k == plan["front"], self.pictures.get((s.name, k)))
+            self.wall(i, ring, plan, k == plan["front"], self.pictures.get((s.name, k)), self.marks.get((s.name, k)))
         self.roof(i, s, plan, area)
 
     def front(self, s, c):
@@ -142,7 +143,7 @@ class Builder:
                 best, at = v, k
         return at
 
-    def wall(self, i, ring, plan, front, picture=None):
+    def wall(self, i, ring, plan, front, picture=None, things=None):
         n = newell(ring)
         if abs(n[2]) > 0.5:
             return
@@ -203,7 +204,10 @@ class Builder:
         w = L / bays
         zp = z0 + plan["plinth"]
         if picture is not None and not hidden:
-            self.photo(put, L, lo, hi, bays, plan["fh"], picture)
+            if things and self.loop_tree.query(mid[:2])[0] < depth.NEAR:
+                depth.Photo(self.bag, base, u, n, plan["eye"], plan, picture, L, hi, self.juts).draw(poly, lo, bays, plan["fh"], *things)
+            else:
+                self.photo(put, L, lo, hi, bays, plan["fh"], picture)
             self.shown += 1
             if front:
                 self.doors.append(((base + u * (rng.randrange(bays) + 0.5) * w)[:2], n[:2] / np.linalg.norm(n[:2]), "garage" if kind == "garage" else "door", w))
