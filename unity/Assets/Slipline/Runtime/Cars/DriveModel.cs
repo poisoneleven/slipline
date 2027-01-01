@@ -9,13 +9,13 @@ namespace Slipline
     /// The car as it is drawn while driving. It has less than half the triangles of the model in the garage, which nobody can
     /// see from where the camera is, and it is all in one mesh: the shader moves the wheels and the body (Shaders/Car.hlsl,
     /// CAR_IN_PARTS). So it takes one draw call for each of its materials and one for its shadow, a simpler shell. A third,
-    /// lighter one is what the wet road mirrors.
+    /// lighter one is what the wet road mirrors, and a fourth is the see-through car of a recorded run (<see cref="GhostCar"/>).
     /// </summary>
     public class DriveModel : MonoBehaviour
     {
         const string ShaderPath = "Slipline/Car/CarDrive";
         const MeshUpdateFlags Quiet = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
-        static readonly int PartId = Shader.PropertyToID("_CarPart");
+        static readonly int PartId = Shader.PropertyToID("_CarPart"), GhostPartId = Shader.PropertyToID("_GhostPart");
         static readonly VertexAttributeDescriptor[] Corner =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.SNorm16, 4),  // and the part
@@ -31,19 +31,15 @@ namespace Slipline
         int mirror;       // and the pass of their shader for it
         readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
         float metres;
+        int partId = PartId; // the shader's name for those rows
 
         /// <param name="like">The materials of the car's full model, by name.</param>
         /// <returns>Null if the car has no such version.</returns>
         public static DriveModel Create(Transform car, CarEntry entry, IEnumerable<Material> like)
         {
-            var asset = Resources.Load<TextAsset>(entry.ModelPath + "-drive");
             var shader = Resources.Load<Shader>(ShaderPath);
-            if (asset == null || shader == null) { Debug.LogWarning($"Slipline: {entry.id} has no version for driving."); return null; }
-            var file = new DriveFile(asset.bytes);
-            var model = new GameObject("Drive").AddComponent<DriveModel>();
-            model.transform.SetParent(car, false);
-            model.metres = file.metres;
-            for (int i = 0; i < 4; i++) model.wheels[i] = new Vector3(file.wheels[i * 3], file.wheels[i * 3 + 1], file.wheels[i * 3 + 2]);
+            var model = Open("Drive", car, entry, out var file);
+            if (model == null) return null;
             foreach (var m in like)
             {
                 var own = new Material(shader) { name = m.name };
@@ -54,18 +50,54 @@ namespace Slipline
             model.Add("Seen", file, file.seen, ShadowCastingMode.Off);
             model.Add("Shadow", file, file.shadow, ShadowCastingMode.ShadowsOnly);
             model.mirrored = model.Make("Mirrored", file, file.mirrored, out model.looks);
+            model.mirrored.UploadMeshData(true);
             model.mirror = model.looks[0].FindPass("Mirror");
             model.Pose(Quaternion.identity, 0f, 0f, 0f);
             return model;
         }
 
-        Mesh Make(string name, DriveFile file, DriveFile.Shape shape, out Material[] used)
+        /// <summary>The car as a ghost: only its outermost skin, all in one piece, drawn once with each of these materials.</summary>
+        public static DriveModel CreateGhost(Transform car, CarEntry entry, params Material[] looks)
+        {
+            var model = Open("Ghost", car, entry, out var file);
+            if (model == null) return null;
+            model.partId = GhostPartId;
+            var mesh = model.Fill("Ghost", file, file.ghost);
+            mesh.subMeshCount = looks.Length;
+            for (int i = 0; i < looks.Length; i++) mesh.SetSubMesh(i, new SubMeshDescriptor(0, file.ghost.indices), Quiet);
+            model.Show(mesh, looks, ShadowCastingMode.Off, false);
+            model.Pose(Quaternion.identity, 0f, 0f, 0f);
+            return model;
+        }
+
+        static DriveModel Open(string name, Transform car, CarEntry entry, out DriveFile file)
+        {
+            var asset = Resources.Load<TextAsset>(entry.ModelPath + "-drive");
+            if (asset == null) { Debug.LogWarning($"Slipline: {entry.id} has no version for driving."); file = null; return null; }
+            file = new DriveFile(asset.bytes);
+            var model = new GameObject(name).AddComponent<DriveModel>();
+            model.transform.SetParent(car, false);
+            model.metres = file.metres;
+            for (int i = 0; i < 4; i++) model.wheels[i] = new Vector3(file.wheels[i * 3], file.wheels[i * 3 + 1], file.wheels[i * 3 + 2]);
+            return model;
+        }
+
+        /// <summary>A mesh with the corners and triangles of a shape, without its pieces.</summary>
+        Mesh Fill(string name, DriveFile file, DriveFile.Shape shape)
         {
             var mesh = new Mesh { name = name };
             mesh.SetVertexBufferParams(shape.corners, Corner);
             mesh.SetVertexBufferData(file.bytes, shape.cornersAt, 0, shape.corners * DriveFile.CornerBytes, 0, Quiet);
             mesh.SetIndexBufferParams(shape.indices, IndexFormat.UInt16);
             mesh.SetIndexBufferData(file.bytes, shape.indicesAt, 0, shape.indices * 2, Quiet);
+            mesh.bounds = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(2.8f, 2.6f, 5.6f)); // with everything turned and leaning
+            meshes.Add(mesh);
+            return mesh;
+        }
+
+        Mesh Make(string name, DriveFile file, DriveFile.Shape shape, out Material[] used)
+        {
+            var mesh = Fill(name, file, shape);
             mesh.subMeshCount = shape.pieces.Length;
             used = new Material[shape.pieces.Length];
             for (int i = 0; i < used.Length; i++)
@@ -74,22 +106,25 @@ namespace Slipline
                 mesh.SetSubMesh(i, new SubMeshDescriptor(p.first, p.count), Quiet);
                 used[i] = materials[DriveFile.Materials[p.material]];
             }
-            mesh.bounds = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(2.8f, 2.6f, 5.6f)); // with everything turned and leaning
-            mesh.UploadMeshData(true);
-            meshes.Add(mesh);
             return mesh;
         }
 
         void Add(string name, DriveFile file, DriveFile.Shape shape, ShadowCastingMode shadow)
         {
             var mesh = Make(name, file, shape, out var used);
-            var go = new GameObject(name);
+            Show(mesh, used, shadow, shadow == ShadowCastingMode.Off);
+        }
+
+        void Show(Mesh mesh, Material[] used, ShadowCastingMode shadow, bool shaded)
+        {
+            mesh.UploadMeshData(true);
+            var go = new GameObject(mesh.name);
             go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterials = used;
             r.shadowCastingMode = shadow;
-            r.receiveShadows = shadow == ShadowCastingMode.Off;
+            r.receiveShadows = shaded;
             r.lightProbeUsage = LightProbeUsage.Off;
         }
 
@@ -106,7 +141,7 @@ namespace Slipline
                 Set(1 + w, wheels[w], steered);
                 Set(5 + w, wheels[w], steered * Quaternion.AngleAxis(w < 2 ? frontSpin : rearSpin, Vector3.right));
             }
-            Shader.SetGlobalVectorArray(PartId, rows);
+            Shader.SetGlobalVectorArray(partId, rows);
         }
 
         /// <summary>Draws the car into the picture that the wet road mirrors.</summary>

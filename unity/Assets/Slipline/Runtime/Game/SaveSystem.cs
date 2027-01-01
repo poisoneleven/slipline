@@ -12,6 +12,7 @@ namespace Slipline
         public int sensitivity = 1;      // 0 low, 1 medium, 2 high
         public bool invertSteering;
         public bool pedals = true;       // the steering thumb also lifts off the gas and brakes, pulled down
+        public bool ghost = true;        // the best run on the map goes along (GhostCar)
         public int camera = 1;           // ChaseCamera.Preset
         public int quality = 2;          // 0 low, 1 balanced, 2 high
         public bool showFps;
@@ -54,7 +55,7 @@ namespace Slipline
     [Serializable]
     public class SaveData
     {
-        public const int CurrentVersion = 4;
+        public const int CurrentVersion = 5;
         public int version = CurrentVersion;
         public GameSettings settings = new GameSettings();
         // records of the very first road: no longer shown, like those of the other earlier maps in the list below
@@ -92,6 +93,8 @@ namespace Slipline
                 if (data.version < 3) RenameCar("OSPREY 95", "AUDI A4 B5");
                 // version 4: the thumb can brake; on for everybody
                 if (data.version < 4) data.settings.pedals = true;
+                // version 5: the ghost; on for everybody
+                if (data.version < 5) data.settings.ghost = true;
                 data.version = SaveData.CurrentVersion;
                 // a car that is no longer in the garage makes way for the first one
                 if (Array.FindIndex(CarCatalog.All, c => c.id == data.car) < 0) data.car = CarCatalog.All[0].id;
@@ -188,6 +191,7 @@ namespace Slipline
             Data.endless = new RunRecords();
             Data.levels = new List<LevelRecords>();
             Save();
+            Ghosts.Clear();
         }
     }
 }

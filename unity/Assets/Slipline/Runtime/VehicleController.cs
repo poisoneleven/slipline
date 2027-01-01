@@ -25,13 +25,8 @@ namespace Slipline
         public Transform[] frontWheels = new Transform[0];
         public Transform[] rearWheels = new Transform[0];
 
-        [Header("Suspension feel")]
-        [Tooltip("Body roll per g of lateral acceleration (degrees). 1.7 as measured in Drifto: about 3° in a hard drift.")]
-        public float rollPerG = 1.7f;
-        [Tooltip("Body pitch per g of longitudinal acceleration (degrees).")]
-        public float pitchPerG = 1.5f;
-        public float suspensionFrequency = 2.2f;
-        public float suspensionDamping = 0.55f;
+        [Tooltip("How it stands on the road and leans on its springs.")]
+        public CarStance stance = new CarStance();
 
         [Header("Test scene")]
         [Tooltip("Respawn on the road when the car leaves it (physics test scene).")]
@@ -61,7 +56,6 @@ namespace Slipline
         readonly ShowDriver show = new ShowDriver();            // the menu
         bool ownsTuning, parked;
         float wheelSpin, rearSpin;
-        Vector2 rollPitch, rollPitchVel;
 
         public void Init(TrackPath track, float startS, float startSpeed)
         {
@@ -70,8 +64,7 @@ namespace Slipline
             Session = new DriveSession(Sim, track);
             Session.Respawn(startS, startSpeed);
             show.Reset();
-            rollPitch = rollPitchVel = Vector2.zero;
-            bumpTime = -1f;
+            stance.Rest();
             parked = false;
             if (visual != null) visual.Full = false;
             ApplyPose(1f);
@@ -110,7 +103,7 @@ namespace Slipline
                 OffRoadCount++;
                 Session.Respawn(Session.q.s, 12f);
                 show.Reset();
-                bumpTime = -1f;
+                stance.Land();
             }
             ApplyPose(Session.Alpha);
             AnimateVisuals(Time.deltaTime);
@@ -121,62 +114,23 @@ namespace Slipline
         /// <summary>Heading at render time (rad, simulation convention).</summary>
         public float RenderTheta { get; private set; }
 
-        // the ground under the wheels, compared with a level road at the same slope: how much higher, and tilted how
-        Vector3 bump; // m, degrees along the car (+ = nose up), degrees across it (+ = left side up)
-        Vector4 under; // the same for each wheel (m)
         /// <summary>How fast a wheel has gone up or down a kerb since this was last read (m/s).</summary>
-        public float KerbHit { get; set; }
-        float bumpTime = -1f; // < 0: jump to the ground instead of easing to it
+        public float KerbHit { get => stance.KerbHit; set => stance.KerbHit = value; }
 
-        /// <summary>
-        /// Puts the car on the ground: on the road's slope, and over kerbs with each wheel where the ground is under it.
-        /// Only the kerbs are smoothed a little, as tyres and springs do; following the slope late would make it float.
-        /// </summary>
+        /// <summary>Puts the car where it is between two steps of the physics.</summary>
         void ApplyPose(float alpha)
         {
             var s = Session;
             float x = Mathf.Lerp(s.prevX, Sim.x, alpha);
             float y = Mathf.Lerp(s.prevY, Sim.y, alpha);
-            float th = s.prevTheta + Mathf.DeltaAngle(s.prevTheta * Mathf.Rad2Deg, Sim.theta * Mathf.Rad2Deg) * Mathf.Deg2Rad * alpha;
-            float c = Mathf.Cos(th), sn = Mathf.Sin(th), hc = Mathf.Cos(s.q.heading), hs = Mathf.Sin(s.q.heading);
-            float at = s.q.s + (x - s.prevX) * hc + (y - s.prevY) * hs, z = s.track.Z(at), grade = s.track.Grade(at);
-
-            float front = tuning.parameters.cgToFront, rear = tuning.parameters.cgToRear, side = tuning.trackWidth * 0.5f;
-            float Wheel(float along, float left)
-            {
-                float dx = c * along - sn * left, dy = sn * along + c * left;
-                return GroundAt(x + dx, y + dy) - z - grade * (dx * hc + dy * hs);
-            }
-            float fl = Wheel(front, side), fr = Wheel(front, -side), rl = Wheel(-rear, side), rr = Wheel(-rear, -side);
-            var now = new Vector3((fl + fr + rl + rr) * 0.25f,
-                                  Mathf.Atan2((fl + fr - rl - rr) * 0.5f, front + rear) * Mathf.Rad2Deg,
-                                  Mathf.Atan2((fl + rl - fr - rr) * 0.5f, 2f * side) * Mathf.Rad2Deg);
-            var wheels = new Vector4(fl, fr, rl, rr);
-            if (bumpTime >= 0f && Time.deltaTime > 0f)
-                for (int i = 0; i < 4; i++) KerbHit = Mathf.Max(KerbHit, Mathf.Abs(wheels[i] - under[i]) / Time.deltaTime);
-            under = wheels;
-            bump = bumpTime < 0f ? now : Vector3.Lerp(bump, now, 1f - Mathf.Exp(-22f * Time.deltaTime));
-            bumpTime = s.time;
-
-            RenderPosition = new Vector3(x, z + bump.x, y);
-            RenderTheta = th;
-            // forwards and to the right on the slope of the road; the kerbs tilt the car on top of that
-            var ahead = new Vector3(c, grade * (c * hc + sn * hs), sn);
-            var right = new Vector3(sn, grade * (sn * hc - c * hs), -c);
-            transform.SetPositionAndRotation(RenderPosition,
-                Quaternion.LookRotation(ahead, Vector3.Cross(ahead, right)) * Quaternion.Euler(-bump.y, 0f, -bump.z));
-        }
-
-        /// <summary>Height of the ground at a place near the car (simulation coordinates).</summary>
-        float GroundAt(float x, float y)
-        {
-            var s = Session; var q = s.q;
-            float c = Mathf.Cos(q.heading), sn = Mathf.Sin(q.heading), dx = x - s.prevX, dy = y - s.prevY;
-            return s.track.Ground(q.s + dx * c + dy * sn, q.lateral - dx * sn + dy * c);
+            RenderTheta = s.prevTheta + Mathf.DeltaAngle(s.prevTheta * Mathf.Rad2Deg, Sim.theta * Mathf.Rad2Deg) * Mathf.Deg2Rad * alpha;
+            stance.Stand(s.track, s.q, s.prevX, s.prevY, x, y, RenderTheta, tuning.parameters, tuning.trackWidth, Time.deltaTime);
+            RenderPosition = stance.Position;
+            transform.SetPositionAndRotation(stance.Position, stance.Rotation);
         }
 
         /// <summary>Height of the ground under a world point near the car.</summary>
-        public float GroundAt(Vector3 p) => Session != null ? GroundAt(p.x, p.z) : 0f;
+        public float GroundAt(Vector3 p) => Session != null ? CarStance.GroundAt(Session.track, Session.q, Session.prevX, Session.prevY, p.x, p.z) : 0f;
 
         /// <summary>Swap the car: handling from the catalogue and its detailed model (placeholder if missing).</summary>
         public void SetCar(CarEntry entry, int paint)
@@ -196,32 +150,14 @@ namespace Slipline
             if (visual == null) CarRig.Build(this, entry.paints.Length > 0 ? entry.paints[paint % entry.paints.Length].color : Color.grey);
         }
 
-        const float MaxRoll = 3.2f, MaxPitch = 2f; // degrees, at the most extreme
-
         void AnimateVisuals(float dt)
         {
-            // body roll/pitch: a damped spring toward the acceleration-driven target
-            var target = new Vector2(Sim.ay / DriftVehicleSim.G * rollPerG, -Sim.ax / DriftVehicleSim.G * pitchPerG);
-            target.x = Mathf.Clamp(target.x, -MaxRoll, MaxRoll);
-            target.y = Mathf.Clamp(target.y, -MaxPitch, MaxPitch);
-            float w = 2f * Mathf.PI * suspensionFrequency;
-            // fixed small steps (semi-implicit): a single big step at a low frame rate or after a
-            // hitch would overshoot and grow until the body flipped over
-            float left = Mathf.Min(dt, 0.25f);
-            while (left > 0f)
-            {
-                float h = Mathf.Min(left, 1f / 240f);
-                var acc = (target - rollPitch) * (w * w) - rollPitchVel * (2f * suspensionDamping * w);
-                rollPitchVel += acc * h;
-                rollPitch += rollPitchVel * h;
-                left -= h;
-            }
-            rollPitch.x = Mathf.Clamp(rollPitch.x, -MaxRoll * 1.5f, MaxRoll * 1.5f);
-            rollPitch.y = Mathf.Clamp(rollPitch.y, -MaxPitch * 1.5f, MaxPitch * 1.5f);
+            stance.Spring(Sim.ax, Sim.ay, dt);
+            var lean = stance.Lean;
             if (body != null)
                 // positive ay = accelerating left, so the body leans right: in Unity a positive
                 // rotation about +Z lifts the right side, hence the minus. Positive X = nose down.
-                body.localRotation = Quaternion.Euler(rollPitch.y, 0f, -rollPitch.x);
+                body.localRotation = Quaternion.Euler(lean.y, 0f, -lean.x);
 
             float r = Mathf.Max(0.2f, visual != null ? visual.Entry.wheelRadius : tuning.wheelRadius);
             wheelSpin = (wheelSpin + Sim.vLong / r * Mathf.Rad2Deg * dt) % 360f;
@@ -230,7 +166,7 @@ namespace Slipline
             rearSpin = (rearSpin + Sim.vLong * (1f + Sim.rearSliding * 0.35f) / r * Mathf.Rad2Deg * dt) % 360f;
             if (visual != null)
             {
-                visual.Animate(rollPitch.x, rollPitch.y, steerDeg, wheelSpin, rearSpin, brakeLights);
+                visual.Animate(lean.x, lean.y, steerDeg, wheelSpin, rearSpin, brakeLights);
                 return;
             }
             foreach (var t in frontWheels) if (t) t.localRotation = Quaternion.Euler(wheelSpin, steerDeg, 0f);

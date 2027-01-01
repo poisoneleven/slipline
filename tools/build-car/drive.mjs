@@ -10,14 +10,16 @@
 //  - Everything that moves is in one mesh; a number at every corner says which part of the car it belongs to, and the shader
 //    turns the parts (Shaders/Car.hlsl). So the whole car takes one draw call for each of its materials.
 //  - One more mesh, simpler still and all in one piece, is only there to cast the shadow.
-//  - And one is what the wet road mirrors: the car as it looks from below the road, for a smaller picture.
+//  - One is what the wet road mirrors: the car as it looks from below the road, for a smaller picture.
+//  - And one is the ghost, the see-through car of a recorded run: only the outermost skin, windows and lamp covers included,
+//    as it is all drawn like glass. It has neither materials nor pictures.
 //
 // The file (little endian, read by Core/Cars/DriveFile.cs, same axes as Unity: x right, y up, z ahead):
-//   "CAR2", int: check sum of the model (FNV-1a), float: metres that a coordinate of 1 stands for, 4 x 3 floats: middle of the
-//   wheels (front left, front right, rear left, rear right), then three times (seen, shadow, mirrored): int corners, int indices, int pieces; for every piece: int
-//   material (MATERIALS), int first index, int indices; the corners (16 bytes: x, y, z and part as signed 16-bit shares,
-//   direction as two of them, folded out from an octahedron, picture coordinates as two unsigned ones); the indices (16 bit,
-//   padded to 4 bytes).
+//   "CAR3", int: check sum of the model (FNV-1a), float: metres that a coordinate of 1 stands for, 4 x 3 floats: middle of the
+//   wheels (front left, front right, rear left, rear right), then four times (seen, shadow, mirrored, ghost): int corners, int
+//   indices, int pieces; for every piece: int material (MATERIALS), int first index, int indices; the corners (16 bytes: x, y, z
+//   and part as signed 16-bit shares, direction as two of them, folded out from an octahedron, picture coordinates as two
+//   unsigned ones); the indices (16 bit, padded to 4 bytes).
 //   Parts: 0 body, 1-4 what steers with the wheels, 5-8 the wheels.
 import fs from 'node:fs';
 import { MeshoptSimplifier as Simplifier, MeshoptEncoder as Encoder } from 'meshoptimizer';
@@ -29,7 +31,7 @@ const WHEELS = ['WheelFL', 'WheelFR', 'WheelRL', 'WheelRR'];
 const [, , input, output] = process.argv;
 // How far (m) the simpler surface may be from the real one where it is seen only through glass, from elsewhere, and from
 // behind the car. 1 mm is less than half a pixel on a phone, seen from where the camera is.
-const ERRORS = [0.005, 0.003, 0.0012], GLOSSY = [0.005, 0.002, 0.0008], SHADOW = 0.012, MIRRORED = 0.013;
+const ERRORS = [0.005, 0.003, 0.0012], GLOSSY = [0.005, 0.002, 0.0008], SHADOW = 0.012, MIRRORED = 0.013, GHOST = 0.01;
 // How many metres on the surface the direction of a surface (1 = 57 degrees) and its picture (1 = the whole picture) count.
 // Paint and glass mirror the town: turned by a degree, they show something else.
 const TURN = { Paint: 0.4, Glass: 0.4 }, PICTURE = { Paint: 2.4, Parts: 0.004, TailLight: 0.25, Plate: 0.3, Tire: 0.1 };
@@ -179,8 +181,11 @@ function places(at) {
   return Simplifier.generatePositionRemap(at32, 3);
 }
 
-/** @param error How far the surface may move; if none is given, as far as fits to where each place is seen from. */
-function simplify(p, error) {
+/**
+ * @param error How far the surface may move; if none is given, as far as fits to where each place is seen from.
+ * @param turn How many metres the direction of the surface counts.
+ */
+function simplify(p, error, turn = error ? 0.03 : TURN[p.material] ?? 0.02) {
   // what is seen from different places is simplified on its own; and so are the colours of the small parts, which come from
   // a table: halfway between two of its numbers there is another colour
   const groups = new Map();
@@ -193,7 +198,7 @@ function simplify(p, error) {
   }
   const n = p.at.length / 3, attributes = new Float32Array(n * 5);
   for (let i = 0; i < n; i++) attributes.set([p.normal[i * 3], p.normal[i * 3 + 1], p.normal[i * 3 + 2], p.uv[i * 2], p.uv[i * 2 + 1]], i * 5);
-  const turn = error ? 0.03 : TURN[p.material] ?? 0.02, picture = PICTURE[p.material] ?? 0, weights = [turn, turn, turn, picture, picture];
+  const picture = PICTURE[p.material] ?? 0, weights = [turn, turn, turn, picture, picture];
   // where two of these meet, nothing moves
   const same = places(p.at), of = new Int32Array(n).fill(-1), lock = new Uint8Array(n);
   [...groups.values()].forEach(({ list }, k) => list.forEach(i => { of[same[i]] = of[same[i]] === -1 || of[same[i]] === k ? k : -2; }));
@@ -302,18 +307,21 @@ const simple = model.pieces.map(p => ({ ...p, index: simplify(p) })), dark = sha
 const below = { pieces: model.pieces.filter(p => p.material !== 'LampGlass').map(p => ({ ...p })), pivots: model.pivots };
 watch(below, [7, 12], [-9, -17, -27, -40]);
 for (const p of below.pieces) p.index = simplify(p, MIRRORED);
+const ghost = { pieces: model.pieces.map(p => ({ ...p, uv: new Float32Array(p.uv.length) })), pivots: model.pivots };
+watch(ghost, [5, 8, 14], [3, 12, 24, 40, 60]);
+for (const p of ghost.pieces) { p.seen = p.seen.map(s => (s > 1 ? 2 : 0)); p.index = simplify(p, GHOST, 0.1); p.material = 'Paint'; }
 let metres = 0;
-for (const p of [...simple, ...dark, ...below.pieces]) for (const v of p.index) for (let k = 0; k < 3; k++) metres = Math.max(metres, Math.abs(p.at[v * 3 + k]));
-const a = pack(simple, metres), b = pack(dark, metres), c = pack(below.pieces, metres), head = Buffer.alloc(12 + 48);
-head.write('CAR2', 0, 'latin1');
+for (const p of [...simple, ...dark, ...below.pieces, ...ghost.pieces]) for (const v of p.index) for (let k = 0; k < 3; k++) metres = Math.max(metres, Math.abs(p.at[v * 3 + k]));
+const a = pack(simple, metres), b = pack(dark, metres), c = pack(below.pieces, metres), d = pack(ghost.pieces, metres), head = Buffer.alloc(12 + 48);
+head.write('CAR3', 0, 'latin1');
 head.writeUInt32LE(fs.readFileSync(input).reduce((h, v) => Math.imul(h ^ v, 16777619) >>> 0, 2166136261), 4);
 head.writeFloatLE(metres, 8);
 model.pivots.forEach((v, i) => head.writeFloatLE(v, 12 + i * 4));
-fs.writeFileSync(output, Buffer.concat([head, a.bytes, b.bytes, c.bytes]));
+fs.writeFileSync(output, Buffer.concat([head, a.bytes, b.bytes, c.bytes, d.bytes]));
 for (const name of MATERIALS) {
   const of = model.pieces.filter(p => p.material === name), to = simple.filter(p => p.material === name);
   const seen = k => String(of.reduce((n, p) => n + p.seen.reduce((m, s) => m + (s === k ? 1 : 0), 0), 0)).padStart(6);
   console.log(`   ${name.padEnd(10)} ${String(count(of)).padStart(6)} triangles, seen from behind ${seen(3)}, from elsewhere ${seen(2)}, through glass ${seen(1)}, never ${seen(0)} -> ${String(count(to)).padStart(6)}`);
 }
-console.log(`${output.split('/').pop()}: ${count(model.pieces)} -> ${a.draws.reduce((n, d) => n + d[2] / 3, 0)} triangles, ${a.corners} corners, ${a.draws.length} draw calls; shadow ${b.draws.reduce((n, d) => n + d[2] / 3, 0)} triangles, ${b.corners} corners; mirrored ${c.draws.reduce((n, d) => n + d[2] / 3, 0)} triangles, ${c.corners} corners, ${c.draws.length} draw calls; `
+console.log(`${output.split('/').pop()}: ${count(model.pieces)} -> ${a.draws.reduce((n, d) => n + d[2] / 3, 0)} triangles, ${a.corners} corners, ${a.draws.length} draw calls; shadow ${b.draws.reduce((n, d) => n + d[2] / 3, 0)} triangles, ${b.corners} corners; mirrored ${c.draws.reduce((n, d) => n + d[2] / 3, 0)} triangles, ${c.corners} corners, ${c.draws.length} draw calls; ghost ${d.draws.reduce((n, d) => n + d[2] / 3, 0)} triangles, ${d.corners} corners; `
   + `${Math.round(fs.statSync(output).size / 1024)} KB; ${views} views in ${seconds} s, all ${((Date.now() - time) / 1000).toFixed(1)} s`);

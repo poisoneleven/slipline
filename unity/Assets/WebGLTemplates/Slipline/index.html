@@ -103,6 +103,7 @@
       companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
       productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
       productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+      autoSyncPersistentDataPath: true, // the browser keeps the recorded runs (Ghosts.cs)
       showBanner: function (msg, type) { if (type === "error") showError(msg); else console.warn(msg); },
     };
     // If starting fails, the phone may hold an old page that asks for files which are gone by now: load the

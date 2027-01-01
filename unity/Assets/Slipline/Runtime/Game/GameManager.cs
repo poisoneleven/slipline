@@ -59,6 +59,8 @@ namespace Slipline
         RoadWorld world;    // the one on the screen; null: flat ground
         RoadMirror mirror;
         FlatGround plain;
+        GhostCar ghost;     // from the first run on that has one
+        readonly GhostRecorder recorder = new GhostRecorder();
         Showroom garage;
         TyreEffects fx;
         GameUI ui;
@@ -168,6 +170,7 @@ namespace Slipline
         void Place(Map on, float s, float speed)
         {
             Run = null;
+            if (ghost != null) ghost.gameObject.SetActive(false);
             var next = on.plain ? null : on.fetched ? (RoadWorld)ring : town;
             car.Init(next == null ? TrackPath.Plane() : next.Road.Drive(), s, speed);
             var entry = CarCatalog.Get(CarIndex);
@@ -208,6 +211,8 @@ namespace Slipline
                 world.ShadeCar(q.s, q.lateral, q.heading, q.k, new Vector3(car.Sim.x, car.RenderPosition.y, car.Sim.y));
             }
             Shader.SetGlobalVector("_TownCar", car.RenderPosition); // nothing may stand between it and the camera
+            // the picture shows the car between its last two steps, and so the ghost
+            if (ghost != null && ghost.isActiveAndEnabled) ghost.Follow(Run.Steps - 1, car.Session.Alpha, car.RenderPosition, chase.transform.position);
         }
 
         void OnDestroy() => mirror?.Close();
@@ -268,7 +273,10 @@ namespace Slipline
             Run = world == null ? new DriftRun(car.Session, 0f) : new DriftRun(car.Session, StartS) { lapLength = world.Road.Lap, lineS = TownRoad.Line };
             var entry = CarCatalog.Get(CarIndex);
             Run.SetBody(entry.length, entry.width);
-            car.Session.AfterStep = () => Run.Step(DriveSession.Dt);
+            bool record = world != null; // flat ground has no records
+            recorder.Start(entry.id);
+            car.Session.AfterStep = () => { Run.Step(DriveSession.Dt); if (record) recorder.Step(Run); };
+            RaiseGhost();
             car.botDriving = car.showDriving = false;
             car.controlsEnabled = false;
             car.respawnWhenOffRoad = false;
@@ -278,6 +286,16 @@ namespace Slipline
             PedalHint = steering.pedals && SaveSystem.Data.pedalHints < 3;
             if (PedalHint) { SaveSystem.Data.pedalHints++; SaveSystem.Save(); }
             SetState(State.Playing);
+        }
+
+        /// <summary>The best run on this map goes along, if there is one and the player wants it to.</summary>
+        void RaiseGhost()
+        {
+            var best = SaveSystem.Data.settings.ghost ? Ghosts.Of(map) : null;
+            if (best == null) { if (ghost != null) ghost.gameObject.SetActive(false); return; }
+            if (ghost == null) ghost = GhostCar.Create(car.tuning.trackWidth);
+            ghost.gameObject.SetActive(true);
+            ghost.Begin(best, world.Road);
         }
 
         /// <summary>Whether to say before this run that the thumb can brake.</summary>
@@ -356,6 +374,8 @@ namespace Slipline
                 score = res.score, car = entry.displayName, distance = res.distance, time = res.time,
                 bestMult = res.bestMult, date = DateTime.Now.ToString("d MMM yyyy"),
             });
+
+            Ghosts.Keep(map, recorder, res.score);
 
             // cars unlocked by this run
             string unlocked = null;
@@ -446,9 +466,14 @@ namespace Slipline
             Jump(s);
         }
 
-        /// <summary>Says how the car is being driven at this moment.</summary>
+        /// <summary>Ends the run that is going on, as a crash does.</summary>
         [Preserve]
-        public void Report(float _) => Debug.Log($"Slipline car: {car.Sim.speed * 3.6f:0} km/h, gas {car.LastThrottle:0.00}, brake {car.LastBrake:0.00}, lights {(car.brakeLights ? "on" : "off")}, {Run?.phase}");
+        public void Stop(float _) { if (state == State.Playing) { Run.phase = RunPhase.Crashed; Run.endReason = "CRASHED"; } }
+
+        /// <summary>Says how the car is being driven at this moment, and where the ghost is.</summary>
+        [Preserve]
+        public void Report(float _) => Debug.Log($"Slipline car: {car.Sim.speed * 3.6f:0} km/h, gas {car.LastThrottle:0.00}, brake {car.LastBrake:0.00}, lights {(car.brakeLights ? "on" : "off")}, {Run?.phase}; "
+            + (ghost != null && ghost.isActiveAndEnabled ? $"ghost {Vector3.Distance(ghost.transform.position, car.RenderPosition):0.0} m away, {ghost.Seen:0.00} seen" : "no ghost"));
 
         /// <summary>One of the scenes behind the main menu.</summary>
         [Preserve]
@@ -497,6 +522,7 @@ namespace Slipline
             if (ring != null) SetDetail(ring);
             ApplyVolumes();
             if (ui != null) ui.ApplySettings();
+            if (Run != null) RaiseGhost();
 
             bool wantDev = s.devOverlay || Application.absoluteURL.Contains("#debug");
             if (wantDev && dev == null)
