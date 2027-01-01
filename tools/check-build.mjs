@@ -234,7 +234,7 @@ try {
     await tell("Visit", 3630); await drawn(32); await look(`car-${n}-left`);
   } else if (what === "menu") {
     // each of the six scenes: on the way to the bend, and in the middle of the drift
-    for (let i = 0; i < 6; i++) { await tell("ShowScene", i); await drawn(10); await look("scene-" + i); await drawn(32); await look("scene-" + i + "-drift"); }
+    for (let i = 0; i < 6; i++) { await tell("ShowScene", i); await drawn(10); await look("scene-" + i); await drawn(20); await look("scene-" + i + "-drift"); }
   } else if (what === "speed") {
     const cdp = await context.newCDPSession(page);
     await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 400 });
