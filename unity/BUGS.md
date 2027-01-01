@@ -477,11 +477,15 @@ object pooling. Measured at fifteen places of the lap:
   `gh workflow run deploy.yml --ref <branch>`.
 - It uses a computer's browser with software rendering: it says nothing about speed or about Safari.
 
-## Menu car (24 Dec 2026)
+## Menu car (24 Dec 2026, rebuilt on 1 Jan 2027)
 
-- The car behind the menu used to be driven by the planning bot on a random course. It
-  corrected its steering all the time: about 100 reversals and 30 ups and downs of the drift angle per 10 s.
-- Now `Core/Driving/ShowDriver.cs` works out the drift angle each bend needs and holds it. Since the town map it shows seven
-  scenes from the lap (`Core/Town/ShowReel.cs`), with a fade between them. Same handling and controls as in the game
-  (steering only, full throttle). `CoreTests` check the scenes: bends held to within 4 degrees, at most 1.5 m from the middle.
+- The owner wished for drifts that begin slowly and smoothly. `Core/Driving/ShowDriver.cs` used to swing the car to the angle a
+  bend needs as soon as it came: in 0.3 to 0.5 s, with the nose turning at up to 111 degrees per second.
+- Now it plans the next four seconds with the handling law itself and looks for the gentlest steering that keeps the car on its
+  road ("iLQR", twenty times a second, one step of improvement each time). A drift takes 1.2 to 1.6 s to build up, the nose never
+  swings faster than 29 degrees per second, and small kinks of the road are driven straight instead of drifted. For that the car
+  leaves the middle of the road by up to 2.6 m; its body always stays at least 0.7 m away from the kerbs.
+- `Core/Town/ShowReel.cs` shows the six long drifts of the lap, each from about two seconds before the car starts to slide, with a
+  fade between them. Behind the other screens the car goes on round the lap. `CoreTests` check all this with every car;
+  `dotnet run --project unity/CoreTests -- --scenes` looks for such scenes, `--scenes 3610:3750` looks at one.
 - `ShowDriver` only suits flowing roads. The run-out after a finish and the overlay's Bot still use `SteerBot`.

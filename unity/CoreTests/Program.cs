@@ -38,7 +38,7 @@ static class Program
         if (args.Contains("--pedal")) { PedalTests.Run(p, Check); foreach (var line in report) Console.WriteLine(line); return failures == 0 ? 0 : 1; }
         if (args.Contains("--lines")) { MapLineTests.Write(); return 0; }
         if (args.Contains("--ghost")) { GhostTests.Run(p, Check); foreach (var line in report) Console.WriteLine(line); return failures == 0 ? 0 : 1; }
-        if (args.Contains("--scenes")) { TownTests.Scenes(p); return 0; }
+        if (args.Contains("--scenes")) { TownTests.Scenes(args); return 0; }
         if (args.Contains("--show")) { TownTests.Show(p, args.SkipWhile(a => a != "--show").Skip(1).FirstOrDefault()); return 0; }
         var drifto = p.Clone(); drifto.acceleration = 1f; // the game's cars gain speed slower than Drifto's, on purpose
         Replays(drifto, args.Contains("--trace"));

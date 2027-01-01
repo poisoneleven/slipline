@@ -24,7 +24,7 @@ unity/
       Track/       TrackPath (centreline, room beside the road, projection queries), MapLines (the courses as few-cornered lines, for their pictures in the menu), TestCourse
       Town/        TownFile (reads the map), TownRoad (the closed lap as an endless road), ShowReel (the menu's scenes)
       Ring/        RingFile (reads the Nordschleife), PieceParts (what is drawn from each piece of the lap)
-      Driving/     DriveSession (fixed 120 Hz stepping, surface, walls), SteerBot (planning driver for tests and the run-out), ShowDriver (clean drifts behind the menu), CameraArm (keeps the camera out of houses), Turntable (turning the car in the garage)
+      Driving/     DriveSession (fixed 120 Hz stepping, surface, walls), SteerBot (planning driver for tests and the run-out), ShowDriver (slow, smooth drifts behind the menu, planned four seconds ahead), CameraArm (keeps the camera out of houses), Turntable (turning the car in the garage)
       Game/        DriftRun (rules of a run), DriftScorer, GhostRun (writes a run down and plays it back)
       Audio/       the engine's recordings (SoundBank, CarVoices), generated sounds, CarSoundModel
     Runtime/       Unity MonoBehaviours (asmdef refs Core + Input System)

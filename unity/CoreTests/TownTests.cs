@@ -54,7 +54,7 @@ static class TownTests
         Crash(p, town, check);
         foreach (var v in views.Skip(3))
             check("the driving camera stays out of the houses", v.Within < 0.003f && v.Close < 0.01f && v.Turned < 0.3f && v.rate * 57.3f < 230f, v.ToString());
-        Menu(p, town, check);
+        Menu(town, check);
     }
 
     /// <summary>All meshes of one kind, in the groups in which the game draws them.</summary>
@@ -258,77 +258,87 @@ static class TownTests
             $"{run.phase} after {time:F0} s and {run.Distance:F0} m: {run.endReason}, 3 s later {ses.q.s - at:F1} m further");
     }
 
-    /// <summary>
-    /// The car behind the menu must look effortless: one steady drift per bend, one swing into the next, always near the
-    /// middle of the road, and nothing between it and the camera.
-    /// </summary>
-    static void Menu(VehicleParams p, TownRoad town, Action<string, bool, string> check)
+    /// <summary>Behind the menu every drift comes and goes slowly, whichever car it is; behind the other screens the car goes on round the lap.</summary>
+    static void Menu(TownRoad town, Action<string, bool, string> check)
     {
-        var all = new Clip();
-        for (int k = 0; k < ShowReel.Scenes.Length; k++) all.Play(p, town, ShowReel.Scenes[k].from, ShowReel.Scenes[k].to);
-        check("the drifts behind the menu are clean and calm", all.Clean && all.bends >= 2, $"{ShowReel.Scenes.Length} scenes, {all}");
+        var scenes = new Clip(); var laps = new Clip();
+        foreach (var car in Car.All)
+        {
+            foreach (var (from, to) in ShowReel.Scenes) scenes.Play(car, town, from, to);
+            laps.Play(car, town, 5f, town.Lap + 5f);
+        }
+        check("the drifts behind the menu begin and end slowly", scenes.Clean && scenes.Whole, $"{Car.All.Length} cars, {ShowReel.Scenes.Length} scenes each, {scenes}");
+        check("behind the other screens the car goes on round the lap as calmly", laps.Clean, $"{laps}");
     }
 
     /// <summary>What happens in one or more scenes.</summary>
     sealed class Clip
     {
-        public int touches, reversals, bends, steps, drifting, drifts; public float side, uneven, view = 1f, shortest = 99f, least = 1f;
+        public int touches, steps, drifting, drifts; public float side, kerb = -9f, view = 1f, shortest = 99f, least = 1f;
+        /// <summary>The quickest that a drift came (s, from nothing to nine tenths of its angle) and the fastest the nose swung (degrees per second).</summary>
+        public float soonest = 99f, swing;
+        /// <summary>Time before the first drift and after the last one (s).</summary>
+        public float before = 99f, after = 99f;
 
-        // into the drift, holding it, out of it: four turns of the wheel are the least a drift takes
-        public bool Clean => touches == 0 && side < 1.6f && uneven < 4f && reversals < 4.5f * drifts && view > 0.99f && least > 0.35f && shortest > 4f;
+        public bool Clean => touches == 0 && kerb < -0.3f && soonest > 1.05f && swing < 34f;
+        /// <summary>Good to look at on its own: whole drifts, with a quiet moment before and after, and nothing between car and camera.</summary>
+        public bool Whole => view > 0.99f && before > 1.4f && after > 0.5f && least > 0.35f && shortest > 4f;
 
-        public override string ToString() => $"{steps * Dt:F0} s, drifting {100f * drifting / Math.Max(1, steps):F0}% (at least {least:P0} of each), {bends} long bends held to within {uneven:F1}°, {(float)reversals / Math.Max(1, drifts):F1} steering reversals per drift ({drifts}), at most {side:F2} m from the middle, {touches} touches, free view {view:P1}, shortest {shortest:F1} s";
+        public override string ToString() => $"{steps * Dt:F0} s, drifting {100f * drifting / Math.Max(1, steps):F0}% (at least {least:P0} of each), {drifts} drifts, the quickest comes in {soonest:F2} s, the nose swings at most {swing:F0}°/s, at most {side:F2} m from the middle, {-kerb:F1} m from the kerb, {touches} touches, free view {view:P1}, {before:F1} s before and {after:F1} s after them, shortest {shortest:F1} s";
 
-        public void Play(VehicleParams p, TownRoad town, float from, float to)
+        public void Play(Car size, TownRoad town, float from, float to)
         {
-            var car = new DriftVehicleSim(p);
-            var ses = new DriveSession(car, town.Drive()) { bodyLength = 4.479f, bodyWidth = 1.733f };
-            ses.Respawn(from, ShowDriver.SpeedAt(new DriftVehicleSim(p), ses.track, from));
+            var car = new DriftVehicleSim(size.handling);
+            var ses = new DriveSession(car, town.Drive()) { bodyLength = size.length, bodyWidth = size.width };
+            ses.Respawn(from, ShowDriver.SpeedAt(new DriftVehicleSim(size.handling), ses.track, from));
             var driver = new ShowDriver(); driver.Reset();
-            float turnPoint = 0f, dir = 0f, t = 0f; int own = 0;
-            var bend = new List<float>(); // drift angles since the car went past 28°
-            bool on = false;
-            for (; ses.q.s < to && t < 60f; t += Dt)
+            var angle = new List<float>(); // degrees, + = the nose points left of the travel
+            for (; ses.q.s < to && angle.Count < 300f / Dt;)
             {
-                var inp = driver.Update(car, ses.track, ses.q, Dt); float steer = inp.steer;
-                ses.StepOnce(inp);
+                ses.StepOnce(driver.Update(car, ses.track, ses.q, Dt));
                 if (ses.touching || ses.offRoad) touches++;
                 side = MathF.Max(side, MathF.Abs(ses.q.lateral)); view = MathF.Min(view, Room(ses, 8f, true));
-                steps++; if (car.DriftDeg > 8f) { drifting++; own++; if (!on) drifts++; on = true; } else if (car.DriftDeg < 5f) on = false;
-                // steering reversals of more than 5% of the slider
-                if (dir >= 0f && steer < turnPoint - 0.05f) { if (dir > 0f) reversals++; dir = -1f; turnPoint = steer; }
-                else if (dir <= 0f && steer > turnPoint + 0.05f) { if (dir < 0f) reversals++; dir = 1f; turnPoint = steer; }
-                turnPoint = dir > 0f ? MathF.Max(turnPoint, steer) : dir < 0f ? MathF.Min(turnPoint, steer) : turnPoint;
-                // how much the angle changes while it is held: the bend without the swings into and out of it
-                if (car.DriftDeg > 28f) bend.Add(car.DriftDeg);
-                else
-                {
-                    const int Swing = 60; // half a second
-                    if (bend.Count > 3 * Swing)
-                    {
-                        var hold = bend.GetRange(Swing, bend.Count - 2 * Swing);
-                        uneven = MathF.Max(uneven, hold.Max() - hold.Min()); bends++;
-                    }
-                    bend.Clear();
-                }
+                float h = car.theta - ses.q.heading; // where the four corners of the body are, seen from the edge of the road
+                foreach (float x in new[] { 0.5f, -0.5f }) foreach (float y in new[] { 0.5f, -0.5f })
+                    kerb = MathF.Max(kerb, MathF.Abs(ses.q.lateral + MathF.Sin(h) * x * size.length + MathF.Cos(h) * y * size.width) - ses.q.half);
+                angle.Add(car.slipAngle * -57.29578f);
             }
+            const int Tenth = (int)(0.1f / Dt);
+            for (int i = Tenth; i < angle.Count; i++) swing = MathF.Max(swing, MathF.Abs(angle[i] - angle[i - Tenth]) / 0.1f);
+            int own = 0, last = -1;
+            for (int i = 0; i < angle.Count;)
+            {
+                if (MathF.Abs(angle[i]) < 8f) { i++; continue; }
+                int way = angle[i] > 0f ? 1 : -1, begin = i, end = i; float most = 0f;
+                while (begin > 0 && angle[begin] * way > 1.5f) begin--;
+                while (end < angle.Count && angle[end] * way >= 8f) most = MathF.Max(most, angle[end++] * way);
+                int there = i; while (angle[there] * way < 0.9f * most) there++;
+                if (most > 12f) { drifts++; soonest = MathF.Min(soonest, (there - begin) * Dt); }
+                if (last < 0) before = MathF.Min(before, begin * Dt);
+                own += end - i; last = i = end;
+            }
+            steps += angle.Count; drifting += own; float t = angle.Count * Dt;
+            if (last >= 0) after = MathF.Min(after, t - last * Dt);
             shortest = MathF.Min(shortest, t); least = MathF.Min(least, own * Dt / t);
         }
     }
 
-    /// <summary>Tuning aid: --scenes tries out all parts of the lap as scenes behind the menu and prints the clean ones, the longest drifts first.</summary>
-    public static void Scenes(VehicleParams p)
+    /// <summary>Tuning aid: --scenes tries out all parts of the lap as scenes behind the menu and prints the good ones; --scenes 3624:3756 … only looks at these.</summary>
+    public static void Scenes(string[] args)
     {
         var data = File(); var town = new TownRoad(new TownFile(data)); int n = (int)(town.Lap / 6f);
+        var some = args.Where(a => a.Contains(':')).Select(a => a.Split(':').Select(float.Parse).ToArray()).ToArray();
+        foreach (var m in some) { var c = new Clip(); c.Play(Car.All[0], town, m[0], m[1]); Console.WriteLine($"{m[0]:F0}-{m[1]:F0} {(c.Clean ? "calm" : "NOT CALM")} {(c.Whole ? "whole" : "NOT WHOLE")}: {c}"); }
+        if (some.Length > 0) return;
         var found = new List<(float from, float to, Clip clip)>();
         System.Threading.Tasks.Parallel.For(0, n, () => new TownRoad(new TownFile(data)), (k, _, road) =>
         {
             float from = k * 6f;
-            for (float to = from + 60f; to < from + 400f && to < road.Lap; to += 12f)
+            for (float to = from + 60f; to < from + 300f && to < road.Lap; to += 12f)
             {
-                var c = new Clip(); c.Play(p, road, from, to);
-                if (c.touches > 0 || c.side > 1.6f || c.view < 0.99f) break; // longer ones have the same fault
-                if (c.Clean) lock (found) found.Add((from, to, c));
+                var c = new Clip(); c.Play(Car.All[0], road, from, to);
+                if (c.touches > 0 || c.view < 0.99f) break; // longer ones have the same fault
+                if (c.Clean && c.Whole) lock (found) found.Add((from, to, c));
             }
             return road;
         }, _ => { });
