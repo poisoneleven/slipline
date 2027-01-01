@@ -53,7 +53,7 @@ it the finished map in the game still works; only rebuilding needs it.
 
 ## How the game draws it
 
-The town has 1.5 million triangles that can be seen from somewhere on the lap, and phones cannot draw all of that. The work is
+The town has 1.3 million triangles that can be seen from somewhere on the lap, and phones cannot draw all of that. The work is
 done here instead of on the phone:
 
 - **Only what can be seen (occlusion culling).** The lap is divided into chapters of 64 m. For each, `sight.py` looks with millions

@@ -222,7 +222,11 @@ Updated with every milestone. Newest first within each section.
   `tools/build-town/README.md`. **Made up:** how deep everything is, and all balconies, canopies, gutters and steps that no photo shows. On
   photographed walls the windows were marked by hand; the strip of a window that its recess hides on the photo is the mirror
   image of the other side; which parts of a pane are glass is guessed from how dark they are. Writing and things painted on
-  a photo stay flat where nobody marked them.
+  a photo stay flat where nobody marked them. It costs about a tenth more triangles a frame (187,000–293,000 on the lap) and one
+  or two more draw calls.
+- **Known:** the light from all around is stored per corner of a wall. Where a wall has few corners and something big stands out of
+  it, a canopy for example, the shade beside it runs across the wall as a soft wedge. There is less of that than before the depth:
+  strong differences on 27 % of the walls' area beside the road, 30 % before.
 - The photographed fronts are 17.5 MB in seven files, which are fetched after the start. Until then the walls show small copies
   that are part of the map.
 - Houses on slopes used to stand up to 3 m too high: the survey's lowest point of a house was put on the ground. Now they stand
@@ -236,7 +240,7 @@ Updated with every milestone. Newest first within each section.
   (`TownWorld.LookFrom`, still there for laps that need it).
 - The camera swings out less where a house or tree is in the way (`CameraArm`). It never goes into a house in the tests. Barriers and
   leaves dissolve where they stand between the camera and the car.
-- Apart from the photographs the town is one file (16.5 MB): 46 meshes that lie in memory ready to draw since 28 Dec 2026 (see
+- Apart from the photographs the town is one file (20.4 MB) of meshes that lie in memory ready to draw since 28 Dec 2026 (see
   "Speed" below).
 - `CoreTests` drives six whole laps, two of them with a driver who reacts in 0.18 s.
 - Trees beside the lap keep their crowns out of the camera's way (`yards.real_trees`): with the smallest change that is enough they
