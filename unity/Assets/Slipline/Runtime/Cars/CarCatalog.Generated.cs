@@ -67,7 +67,7 @@ namespace Slipline
             },
             new CarEntry
             {
-                id = "bmw-f82", displayName = "BMW M4 F82", category = "German Performance Coupe",
+                id = "bmw-f82", displayName = "BMW M4 F82", category = "German Turbo Coupe",
                 tagline = "Two turbos. Two black lines.", unlockScore = 0, drivetrain = "RWD",
                 wheelRadius = 0.33f, length = 4.671f, width = 1.87f, height = 1.383f,
                 caliper = new Color32(25, 86, 148, 255), exhaust = new Vector3(0.308f, 0.293f, -2.48224f),

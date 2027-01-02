@@ -250,7 +250,7 @@ export const HANDMADE: CarSpec[] = [
     { mass: 1430, topSpeed: 30.5, power: 0.94, frontWeight: 0.51, maxSteer: 0.57 },
   ),
   makeCar(
-    { id: 'bmw-f82', name: 'BMW M4 F82', category: 'German Performance Coupe', tagline: 'Two turbos. Two black lines.',
+    { id: 'bmw-f82', name: 'BMW M4 F82', category: 'German Turbo Coupe', tagline: 'Two turbos. Two black lines.',
       unlockScore: 0,
       paints: [P('Austin Yellow', '#d2a80f', 0.45, 0.25), P('Yas Marina Blue', '#1c6ea0', 0.6, 0.25), P('Sakhir Orange', '#b23c0c', 0.45, 0.25), P('Alpine White', '#eef0f0', 0.05, 0.22), P('Mineral Grey', '#5d6268', 0.6, 0.28), P('Black Sapphire', '#0e1116', 0.2, 0.1)],
       stats: { power: 0.9, grip: 0.8, drift: 0.9, weight: 0.54 } },
