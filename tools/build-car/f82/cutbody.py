@@ -125,6 +125,92 @@ TL = PchipInterpolator([30, 45, 48, 50.6, 52.3, 54.2, 57.8, 63.7, 69.9, 76.3, 86
 low_f = lambda P: np.interp(polar(P, True)[1], [0, 0.30, 0.40, 0.46, 0.50, 0.54, 0.62, 0.90, 0.97, 1.12, 1.5], [0.1590, 0.1610, 0.1690, 0.1790, 0.1940, 0.2110, 0.2150, 0.1680, 0.1680, 0.1640, 0.1620])  # lower edges of both bumpers
 low_r = lambda P: np.interp(polar(P, False)[1], [0, 0.45, 0.62, 0.76, 0.84, 1.0, 1.2, 1.5], [0.300, 0.2920, 0.2920, 0.2920, 0.2850, 0.2420, 0.2360, 0.2340])
 
+# ---- crisp edges, as functions that are 0 on them, and how far from them the surface is itself again: the boot lid's lip, the upper edge
+# of the air outlet, both creases along the side. They are kept as lines when the mesh is thinned out, and each side has its own normals
+_lip = lambda P: face(P[:, 1], P[:, 2]) - P[:, 0] - P[:, 2] + deck(P[:, 0], P[:, 1])  # where the lid's face meets its top
+_else = lambda ok, v: np.where(ok, v, 0.5)
+_flank = lambda P, a, b: (P[:, 0] < -a) & (P[:, 0] > -b) & (np.abs(P[:, 1]) > 0.6) & (P[:, 2] > 0.70) & (P[:, 2] < 0.95)
+CRISP = (
+    (lambda P: _else((P[:, 0] < -3.55) & (np.abs(P[:, 1]) < 0.572) & (P[:, 2] > 0.95), _lip(P)), 0.0060),
+    (lambda P: _else((P[:, 0] < -0.346) & (P[:, 0] > -0.585) & (np.abs(P[:, 1]) > 0.8) & (P[:, 2] > 0.66) & (P[:, 2] < 0.80), P[:, 2] - ventup(P[:, 0])), 0.0025),
+    (lambda P: _else(_flank(P, 0.46, 3.42), P[:, 2] - crestline(P[:, 0])), 0.0035),
+    (lambda P: _else(_flank(P, 0.60, 3.42), P[:, 2] - footline(P[:, 0])), 0.0035),
+)
+
+
+def on_crisp(P, e=0.0012):
+    "which crisp edges do these points lie on?"
+    return np.stack([np.abs(g(P)) < e for g, _ in CRISP], 1)
+
+
+def tip(F, g, P, it=6):
+    "moves points to where the surface F and the line g = 0 meet, which is the tip of a crisp edge"
+    P = P.copy()
+    for _ in range(it):
+        n, d, f, v = M.grad(F, P), M.grad(g, P), F(P), g(P)
+        a, b, c = (n * n).sum(1), (n * d).sum(1), (d * d).sum(1)
+        q = a * c - b * b
+        ok = q > 0.02
+        q = np.where(ok, q, 1)
+        s, t = (b * v - c * f) / q, (b * f - a * v) / q
+        h = np.where(ok[:, None], n * s[:, None] + d * t[:, None], -n * (f / np.maximum(a, 0.01))[:, None])
+        P += h * np.minimum(1, 0.006 / np.maximum(np.linalg.norm(h, axis=1), 1e-9))[:, None]
+    return P
+
+
+def onto(F, V, near=0.0010):
+    "moves corners that lie almost on a crisp edge exactly onto it"
+    V = V.copy()
+    for g, _ in CRISP:
+        k = np.flatnonzero(np.abs(g(V)) < near)
+        if len(k):
+            p = tip(F, g, V[k], 4)
+            ok = (np.linalg.norm(p - V[k], axis=1) < 4 * near) & (np.abs(g(p)) < 1e-4)
+            V[k[ok]] = p[ok] * np.where(np.abs(V[k[ok]][:, 1:2]) < 1e-6, [1, 0, 1], [1, 1, 1])
+    return V
+
+
+def sided(F, P, side=None):
+    "normals as if the narrow roundings of the crisp edges weren't there. side: for points right on an edge, which side they belong to (1, -1)"
+    Q = P.copy()
+    for i, (g, off) in enumerate(CRISP):
+        k = np.abs(g(P)) < 3 * off
+        if not k.any():
+            continue
+        p, v = P[k], g(P[k])
+        d, n = M.grad(g, p), M.normals(F, p)
+        d = d - n * (d * n).sum(1)[:, None]
+        l = np.maximum(np.linalg.norm(d, axis=1), 0.3)
+        r = v / l  # distance from the edge
+        t = np.where(v > 0, 1, -1) if side is None else np.where(side[k, i] != 0, side[k, i], np.where(v > 0, 1, -1))
+        Q[k] += (d / l[:, None]) * np.where(np.abs(r) < off, t * off - r, 0)[:, None]
+    N = M.normals(F, P)
+    k = np.abs(Q - P).max(1) > 0
+    N[k] = M.normals(F, M.project_on(F, Q[k], 3))
+    return N, k
+
+
+def two_sided(F, V, T):
+    "doubles the corners on crisp edges, so that each side has its own normals -> V, T, normals, where they are such"
+    k = on_crisp(V)
+    E, count = np.unique(np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1), axis=0, return_counts=True)
+    rim = np.zeros(len(V), bool)
+    rim[E[count == 1]] = True
+    for i, (g, _) in enumerate(CRISP):  # where an edge ends within the panel, its last corner stays one
+        a = E[k[E].all(1)[:, i]]
+        a = a[np.abs(g(V[a].mean(1))) < 0.0012]
+        k[:, i] &= np.bincount(a.ravel(), minlength=len(V)) + rim >= 2
+    c = V[T].mean(1)
+    code = np.zeros(T.shape, np.int64)
+    for i, (g, _) in enumerate(CRISP):
+        code = code * 3 + np.where(g(c) > 0, 1, 2)[:, None] * k[T][..., i]
+    m = 3 ** len(CRISP)
+    u, inv = np.unique(T * m + code, return_inverse=True)
+    V, code = V[u // m], u % m
+    q = np.stack([code // 3**i % 3 for i in range(len(CRISP))][::-1], 1)
+    return V, inv.reshape(T.shape), *sided(F, V, np.array([0, 1, -1])[q])
+
+
 if __name__ == "__main__":
     np.set_printoptions(precision=3, suppress=True, linewidth=180)
     t0 = time.time()
@@ -157,16 +243,22 @@ if __name__ == "__main__":
         l = connected_components(coo_matrix((np.ones(2 * len(T)), (np.r_[T[:, 0], T[:, 1]], np.r_[T[:, 1], T[:, 2]])), (len(V),) * 2), False)[1][T[:, 0]]
         return compact(V, T[np.bincount(l)[l] >= least])
 
-    def take(name, F, V, T, sel, eps=0.00035, maxlen=0.14, angle=16.0, smooth_=0):
+    def take(name, F, V, T, sel, eps=0.00035, maxlen=0.14, angle=16.0, smooth_=0, crisp=False):
         if not sel.any():
             print("empty", name)
             return
         v, t = compact(V, T[sel])
         v, t = pieces(*tidy(v, t), 20)
-        n = M.normals(F, v)
+        n = sided(F, v)[0] if crisp else M.normals(F, v)
         a = len(t)
-        v, t, n = simplify(v, t, n, eps=eps, maxlen=maxlen, angle=angle)
+        v, t, n = simplify(v, t, n, eps=eps, maxlen=maxlen, angle=angle, crisp=on_crisp(v, 0.0002) if crisp else None)
+        if crisp:
+            v, t = tidy(onto(F, v), t)
         n = M.normals(F, inwards(v, t))
+        if crisp:
+            v, t, m, hit = two_sided(F, v, t)
+            b = M.normals(F, inwards(v, t))
+            n = np.where(hit[:, None], m, b)
         if smooth_:
             v, t, n = refine(F, v, t, n, smooth_, 0.020, 4)
         PARTS[name] = (v, t, n)
@@ -193,13 +285,11 @@ if __name__ == "__main__":
     edge_ = lambda k, P: P[:, 0] - ex(k, P[:, 1]) + P[:, 2] - ez(k, P[:, 1])
     top = lambda P: (P[:, 0] > -0.60) & (P[:, 0] < 0.60) & (P[:, 2] > 0.66) & (P[:, 1] < 0.66)
     crest = lambda P: where(top(P), sdf(np.stack([P[:, 0], np.abs(P[:, 1])], 1), CREST, False) * np.where(np.abs(P[:, 1]) < np.interp(-P[:, 0], -CREST[240:, 0], CREST[240:, 1], left=-1), 1, -1))
+    for g, _ in CRISP:
+        V, T, K = split(V, T, g, lock=K, proj=lambda P: tip(body, g, P), snap=0.3, reach=0.3)
     for g in (
-        *((lambda P, d=d: where((P[:, 0] < -3.55) & (np.abs(P[:, 1]) < 0.66) & (P[:, 2] > 0.93), edge_("lip", P) - d)) for d in (-0.020, -0.008, 0.0, 0.008, 0.020)),
         *((lambda P, d=d: crest(P) - d) for d in (-0.012, 0.0, 0.012)),
         *((lambda P, d=d: where(top(P) & (np.abs(P[:, 1]) > 0.22), np.abs(P[:, 1]) - crease_(np.clip(P[:, 0], -0.62, 0.62)) - d)) for d in (-0.012, 0.0, 0.012)),
-        *((lambda P, d=d: where((P[:, 0] < -0.33) & (P[:, 0] > -0.62) & (P[:, 1] > 0.8) & (P[:, 2] > 0.66), P[:, 2] - np.interp(-P[:, 0], [0.346, 0.383, 0.459, 0.576, 0.70], [0.727, 0.736, 0.748, 0.755, 0.757]) + d)) for d in (0.0, 0.010, 0.020)),
-        *((lambda P, d=d: where((P[:, 0] < -0.42) & (P[:, 0] > -3.45) & (P[:, 1] > 0.6) & (P[:, 2] > 0.70) & (P[:, 2] < 0.95), P[:, 2] - crestline(P[:, 0]) - d)) for d in (-0.0035, 0.0, 0.0035)),
-        *((lambda P, d=d: where((P[:, 0] < -0.50) & (P[:, 0] > -3.45) & (P[:, 1] > 0.6) & (P[:, 2] > 0.70) & (P[:, 2] < 0.95), P[:, 2] - footline(P[:, 0]) - d)) for d in (-0.0070, 0.0)),
         *((lambda P, d=d: where((P[:, 0] > 0.15) & (P[:, 2] > 0.44) & (P[:, 2] < 0.62) & (polar(P, True)[1] < 1.15), 0.02 * (slope(P, True) - d))) for d in (0.0, 0.5, 0.75, 1.0, 1.25, 1.5)),
     ):
         V, T, K = cut(V, T, K, g, body)
@@ -239,7 +329,7 @@ if __name__ == "__main__":
         V, T, K = cut(V, T, K, g, body)
     print("inner cuts", len(T), "%.1fs" % (time.time() - t0))
     I = {k: side(V, T, g) for k, g in cuts.items()}
-    take("paint", body, V, T, ~(I["dlo"] | I["ws"] | I["rs"] | I["bowl"] | I["roof"]), 0.00030, 0.12, 12.0, 1.0)
+    take("paint", body, V, T, ~(I["dlo"] | I["ws"] | I["rs"] | I["bowl"] | I["roof"]), 0.00030, 0.12, 12.0, 1.0, crisp=True)
     take("roof", body, V, T, I["roof"] & I["roofI"], 0.00030, 0.16, 12.0, 1.0)
     take("seam", body, V, T, I["roof"] & ~I["roofI"], 0.0004, 0.16, 16.0)
     take("bowls", body, V, T, I["bowl"], 0.00015, 0.022, 8.0)

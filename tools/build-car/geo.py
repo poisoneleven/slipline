@@ -98,18 +98,21 @@ def compact(V, T, *A):
     return (V[u], inv.reshape(T.shape), *[a[u] for a in A])
 
 
-def split(V, T, g, lock=None, snap=0.22, proj=None, vals=None):
-    """cuts all triangles along g=0; g: function of (n,3) points. lock: vertices that may not move. returns V,T,lock (cut vertices are locked)"""
+def split(V, T, g, lock=None, snap=0.22, proj=None, vals=None, reach=None):
+    """cuts all triangles along g=0; g: function of (n,3) points. lock: vertices that may not move. reach: where |g| is above it there is
+    no line, so that a line can end within a mesh. returns V,T,lock (cut vertices are locked)"""
     V = V.copy()
     n = len(V)
     lock = np.zeros(n, bool) if lock is None else lock.copy()
     d = g(V)
+    far = np.zeros(n, bool) if reach is None else np.abs(d) > reach
+    d[far] = 0
     E = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1)
     key = E[:, 0] * n + E[:, 1]
     uk, ui = np.unique(key, return_index=True)
     E = E[ui]
     if snap > 0:  # move vertices that nearly touch the line onto it
-        cr = (d[E[:, 0]] < 0) != (d[E[:, 1]] < 0)
+        cr = ((d[E[:, 0]] < 0) != (d[E[:, 1]] < 0)) & ~far[E].any(1)
         C = E[cr]
         t = d[C[:, 0]] / (d[C[:, 0]] - d[C[:, 1]])
         cand = np.full(n, 9.0)
@@ -156,7 +159,7 @@ def split(V, T, g, lock=None, snap=0.22, proj=None, vals=None):
     mid = dict(zip((C[:, 0] * n + C[:, 1]).tolist(), range(n, n + len(C))))
     V = np.concatenate([V, P])
     lock = np.concatenate([lock, np.ones(len(P), bool)])
-    lock[:n] |= d == 0
+    lock[:n] |= (d == 0) & ~far
     st = s[T]
     mix = (st.min(1) < 0) & (st.max(1) > 0)
     keep = T[~mix]
@@ -287,7 +290,7 @@ def _cost(Q, wt, V, a, b):
 
 
 @nb.njit(cache=True)
-def _qem(V, N, T, B, eps, maxlen, cosn, target, wb):
+def _qem(V, N, T, B, eps, maxlen, cosn, target, wb, free):
 
     nv = len(V)
     nt = len(T)
@@ -422,7 +425,8 @@ def _qem(V, N, T, B, eps, maxlen, cosn, target, wb):
         nm = N[a] * wt[a] + N[b] * wt[b]
         nm = nm / max(np.sqrt((nm * nm).sum()), 1e-12)
         bad = False
-        if (N[a] * N[b]).sum() < cosn:
+        fr = free[a] or free[b]
+        if (N[a] * N[b]).sum() < cosn and not fr:
             continue
         for u, o in ((a, b), (b, a)):
             for k in range(cnt[u]):
@@ -450,7 +454,7 @@ def _qem(V, N, T, B, eps, maxlen, cosn, target, wb):
                     e = ((P[q] - P[(q + 1) % 3]) ** 2).sum()
                     m = max(m, e)
                     w = T[t, q]
-                    if w != u and (N[w] * nm).sum() < cosn:
+                    if w != u and (N[w] * nm).sum() < cosn and not (fr or free[w]):
                         bad = True
                 if bad or m > maxlen * maxlen:
                     bad = True
@@ -471,6 +475,7 @@ def _qem(V, N, T, B, eps, maxlen, cosn, target, wb):
         stamp[a] += 1
         stamp[b] = -1
         vb[a] = vb[a] or vb[b]
+        free[a] = fr
         nk = 0
         tmp = np.full(K, -1, np.int64)
         for k in range(cnt[a]):
@@ -577,12 +582,17 @@ def refine(F, V, T, N, tol=3.0, short=0.020, rounds=3, bend=None):
     return V, T, N
 
 
-def simplify(V, T, N, eps=0.0004, maxlen=0.16, angle=22.0, target=0, wb=30.0):
+def simplify(V, T, N, eps=0.0004, maxlen=0.16, angle=22.0, target=0, wb=30.0, crisp=None):
+    """thins a mesh out as long as it stays within eps of where it was and the normals of merged corners agree within angle.
+    crisp: marks corners on crisp edges, which keep to their lines; normals aren't compared there, as the two sides differ"""
     n = len(V)
     E = np.stack([T, np.roll(T, -1, 1)], -1)
     k = np.minimum(E[..., 0], E[..., 1]) * n + np.maximum(E[..., 0], E[..., 1])
     u, inv, c = np.unique(k, return_inverse=True, return_counts=True)
     B = c[inv.reshape(k.shape)] == 1
+    free = np.zeros(n, bool) if crisp is None else (crisp > 0).any(1)
+    if crisp is not None:
+        B |= (crisp[E[..., 0]] & crisp[E[..., 1]]).any(2)
     V2, N2, T2 = _qem(
         V.astype(float).copy(),
         N.astype(float).copy(),
@@ -593,5 +603,6 @@ def simplify(V, T, N, eps=0.0004, maxlen=0.16, angle=22.0, target=0, wb=30.0):
         np.cos(np.radians(angle)),
         target,
         wb,
+        free.copy(),
     )
     return compact(V2, T2, N2)

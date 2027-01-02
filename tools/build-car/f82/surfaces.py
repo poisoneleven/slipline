@@ -73,12 +73,15 @@ VENT = np.array([(-0.3465, 0.7280), (-0.3530, 0.7120), (-0.3620, 0.6920), (-0.37
 _vent = PchipInterpolator(VENT[::-1, 1], VENT[::-1, 0])
 
 
+ventup = lambda x: np.interp(-x, [0.346, 0.383, 0.459, 0.576, 0.70], [0.727, 0.736, 0.748, 0.755, 0.757])  # its upper edge
+
+
 def vent(P):  # behind the opening the wing lies deeper and comes back out towards the door; a crisp edge above, a soft one below
     x, z = P[:, 0], P[:, 2]
     t = _vent(np.clip(z, 0.546, 0.728)) - x
-    up = np.interp(-x, [0.346, 0.383, 0.459, 0.576, 0.70], [0.727, 0.736, 0.748, 0.755, 0.757])
+    up = ventup(x)
     low = np.interp(-x, [0.476, 0.523, 0.576, 0.70], [0.549, 0.534, 0.528, 0.526])
-    v = (1 - ss(z, up - 0.020, up)) * ss(z, low - 0.006, low + 0.050)
+    v = (1 - np.clip(1 - (up - z) / 0.022, 0, 1) ** 2) * ss(z, low - 0.006, low + 0.050)
     return 0.021 * ss(t, 0.0, 0.016) * (1 - ss(t, 0.03, 0.235)) * v * (np.abs(P[:, 1]) > 0.6)
 
 
@@ -101,8 +104,8 @@ def swage(P):
     a, b = crestline(x), footline(x)
     u = 0.5 * k * (a - b)
     band = 0.5 * k * (2 * z - a - b)
-    r = smin(u * np.clip(1 - (z - a) / 0.085, 0, 2) ** 2, band, 0.0007)
-    r = smax(r, -u * np.clip(1 - (b - z) / 0.115, 0, 2) ** 2, 0.0014)
+    r = smin(u * np.clip(1 - (z - a) / 0.085, 0, 2) ** 2, band, 0.0005)
+    r = smax(r, -u * np.clip(1 - (b - z) / 0.115, 0, 2) ** 2, 0.0005)
     return np.where((np.abs(P[:, 1]) > 0.6) & (z > 0.60) & (z < 1.01), r, 0)
 
 
@@ -213,6 +216,7 @@ def face(y, z):  # x of the boot lid's rear face
     zb, zl, zt_ = ez("bot", y), ez("low", y), ez("lip", y)
     t = (z - zb) / (zl - zb)
     lower = ex("bot", y) + (ex("low", y) - ex("bot", y)) * t - 0.032 * np.clip(t * (1 - t), -0.3, 1)
+    lower = lower - 1.5 * (zl - zb) * np.maximum(t - 1.12, 0)  # above its upper end it makes way for the sweep up to the lip
     q = (z - zl) / (zt_ - zl)
     deep = 0.048 * np.maximum(1 - (y / 0.64) ** 2, 0)
     upper = ex("low", y) + (ex("lip", y) - ex("low", y)) * q + deep * hollow(np.clip(q, -3.0, 1.3))
@@ -229,12 +233,11 @@ def lid(P, f):
     if not k.any():
         return f
     f = f.copy()
-    x, y, z, g = x[k], y[k], z[k], f[k]
-    w = ss(y, np.interp(z, _gz, _gy) - 0.085, np.interp(z, _gz, _gy) - 0.010)
-    c = (1 - w) * (face(y, z) - x) + w * g
+    x, y, z = x[k], y[k], z[k]
+    w = ss(y, np.interp(z, _gz, _gy) - 0.085 - 0.055 * ss(z, 0.93, 0.97), np.interp(z, _gz, _gy) - 0.010 + 0.010 * ss(z, 0.93, 0.97))
     low = z - ez("shelf", y) + 0.035  # the lid's face runs straight down past the gap; the bumper below it is a part of its own
-    cut = lambda c: smax(g, smin(c, low, 0.014), 0.006)
-    f[k] = cut(c) - w * (cut(g) - g)  # without a step where the lid ends
+    g = smax(z - deck(x, y), smin(face(y, z) - x, low, 0.014), 0.006)
+    f[k] += (1 - w) * (g - f[k]) * ss(-x, 3.40, 3.46)  # without a step where the lid ends
     return f
 
 

@@ -6,7 +6,7 @@ PANELS = ("paint", "bowls", "rpaint", "rhollow", "rwing", "sill")
 
 
 def noedge(p):
-    "no edge strip on the centre line, where one painted part goes on in the next, and where other parts cover the edge"
+    "no edge strip on the centre line, on crisp edges, where one painted part goes on in the next, and where other parts cover the edge"
     x, y, z = p[:, 0], np.abs(p[:, 1]), p[:, 2]
     e = 0.0022
     bowl = (y > 0.6) & (np.abs(np.hypot((x - BOWL[0]) / BOWL[2], (z - BOWL[1]) / BOWL[3]) - 1.02) * 0.05 < e)
@@ -17,7 +17,7 @@ def noedge(p):
     slot = (x < -3.3) & (z < 0.52) & (y > 0.43) & (y < 0.72) & (np.abs(z - SLOT + 0.012) < 0.0005)
     shelf_ = (x < -3.7) & (y < 0.45) & (z > 0.60) & (z < 0.68)
     middle = (x > 0.6) & (z < 0.48) & (y < 0.52) & (np.abs(sdf(YZ(p), intO)) < e)
-    return mid(p) | bowl | kidney | hollow | intake | corner | slot | shelf_ | middle
+    return mid(p) | on_crisp(p).any(1) | bowl | kidney | hollow | intake | corner | slot | shelf_ | middle
 
 
 def noround(p):
