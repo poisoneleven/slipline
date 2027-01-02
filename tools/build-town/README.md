@@ -127,6 +127,10 @@ shops their awnings. Gutters with downpipes hang along the eaves. Further away a
   the same house. Dark parts of a pane mirror the sky, as glass does (`FrontFragment` in `Shaders/Town.hlsl`).
 - **All measures into the depth are made up** to suit the kind of house: recesses of 5 to 20 cm, canopies of up to 1.3 m, and so on. On
   the photographed walls they were estimated from how much of a recess can be seen.
+- **Light in the rooms:** about every second house is at home, and then most of its rooms have light; so have most shops (`Face.light`). Which
+  ones is made up, but always the same. `build.py` writes down these panes (`work/lit.npz`), and `chapters.py` marks their
+  triangles for the game (`TownInside` in `Shaders/Town.hlsl`). It changes no triangle, so the light need not be calculated
+  again: `build.py` and `chapters.py` are enough.
 - What stands out at the height of the camera leaves it at least 2.5 m beside the asphalt (`Face.jut`).
 - Pieces of wall next to each other have exactly the same corners along their common edge (`Bag.weld`), also where two houses
   touch, or the sky would glint through between them. The light beside a sill or a shutter is measured 10 cm in front of the wall (`RELIEF` in `light.py`): right at the

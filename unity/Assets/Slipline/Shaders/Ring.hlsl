@@ -120,7 +120,7 @@ half4 RingLit(RingVaryings i, half4 track, half3 t, half3 relief, half bump, flo
         n = normalize(lerp(n, facet, max(film * 0.55h, pool * 0.97h)));
         UNITY_BRANCH if (film > 0.02h && distance(_MirrorEye.xyz, _WorldSpaceCameraPos) < 0.05) mirrored = TownMirrored(i.v.positionWS, n, rough);
     }
-    return TownLight(i.v, t, n, rough, 0.0h, mirrored);
+    return TownLight(i.v, t, n, rough, 0.0h, 0.0h, mirrored);
 }
 
 half4 RingTrack(RingVaryings i) { return SAMPLE_TEXTURE2D(_Water, sampler_Water, float2(i.v.uv.z, i.v.uv.w * _WaterLies.y)); }

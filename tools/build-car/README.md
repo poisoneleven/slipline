@@ -65,6 +65,8 @@ From the driving camera, at an iPhone's full resolution, at most one pixel of th
 The same file holds what the wet road mirrors: the car seen from below the road, 8,000 to 11,000 triangles.
 And it holds the ghost, the see-through car of a recorded run: only the outermost skin, windows and lamp covers included,
 9,000 to 10,000 triangles in a single piece.
+The dipped headlamps are always on: `Beam` and `BeamRim` in `assemble.py`, in the colour each `car.py` gives (`BEAM`). Where the light
+comes from, and its colour on the road, stand in `src/cars/cars.ts` (`headlamp`, `headlight`).
 After changing a model, make this file again (`build.sh` does); the tests and the build notice when it is too old.
 
 **Few parts, few draw calls:** all materials without a picture (chrome, trim, lamps, rims, cabin) are one material, `Parts`,

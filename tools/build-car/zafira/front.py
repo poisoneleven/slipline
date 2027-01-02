@@ -49,7 +49,7 @@ def lamp(K):
     K.add("LampBody", V, facing(V, T, np.broadcast_to([1.0, 0, 0], (len(T), 3))), mirror=True, angle=70)
 
     # ---- two round reflectors, standing in it like short tubes
-    def tube_(c, R, ax, deep, back):
+    def tube_(c, R, ax, deep, back, on=False):
         lip = 0.0050
         V, T = disc(c, ax, [(R, -back), (R, -0.0030), (R - 0.0008, -0.0008), (R - 0.0025, 0), (R - lip, -0.0012), (R - lip - 0.0008, -0.0040)], 36)
         under = lambda P: glassF(P, 0.0) + 0.0040  # it ends below the glass
@@ -57,14 +57,16 @@ def lamp(K):
         V, T = compact(V, T[side(V, T, under)])
         K.add("Chrome", V, T, mirror=True, angle=45)
         r = R - lip - 0.0008
-        K.add("Chrome", *disc(c, ax, [(r * k, -0.0040 - deep * (1 - k * k)) for k in np.linspace(1, 0, 7)], 36), mirror=True, angle=80)
+        bowl = [(r * k, -0.0040 - deep * (1 - k * k)) for k in np.linspace(1, 0, 7)]
+        for mat, p in (("Chrome", bowl[:2]), ("BeamRim", bowl[1:3]), ("Beam", bowl[2:])) if on else (("Chrome", bowl),):
+            K.add(mat, *disc(c, ax, p, 36), mirror=True, angle=80)
         ax = unit(np.array(ax))
         b = np.array(c) - ax * (deep - 0.012)
         K.add("LampGlow", *disc(b, ax, [(0.0070, -0.012), (0.0070, 0.006), (0.0052, 0.010), (0, 0.0115)], 12), mirror=True, angle=60)
         K.add("Chrome", *disc(b + ax * 0.012, ax, [(0.0092, -0.002), (0.0092, 0.003), (0.006, 0.006), (0, 0.0065)], 14), mirror=True, angle=60)
 
     tube_((0.6000, 0.5140, 0.6850), 0.0480, (1, 0.02, 0), 0.040, 0.110)
-    tube_((0.4980, 0.6520, 0.7160), 0.0600, (1, 0.05, 0), 0.048, 0.110)
+    tube_((0.4980, 0.6520, 0.7160), 0.0600, (1, 0.05, 0), 0.048, 0.110, on=True)  # the dipped beam
     # indicator in the upper outer corner
     c, ax = np.array([0.3960, 0.6770, 0.8150]), unit(np.array([0.80, 0.58, 0.16]))
     K.add("Chrome", *disc(c, ax, [(0.0275, -0.030), (0.0275, 0.002), (0.0262, 0.003), (0.0245, 0.000), (0.0215, -0.016)], 26), mirror=True, angle=50)

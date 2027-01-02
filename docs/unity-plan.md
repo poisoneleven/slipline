@@ -35,13 +35,13 @@ unity/
       Town/              RoadWorld (what both have in common), TownWorld and RingWorld (build the meshes of the town and of the Nordschleife, draw what is in view), Grass (blades on the lawns), RoadMirror (what the wet road mirrors), SunAir (beams of light in the air)
       Game/              GameManager (menu, choice of map, countdown, run, results), SaveSystem, Ghosts (the best run on each map), Map
       UI/                GameUI (screens), HudView, UIKit
-      Look/              SceneLook (light, air), FinalPicture (the glow, the colours, and the last step to the screen), TyreEffects, ExhaustFlames
+      Look/              SceneLook (light, air), Headlamps (the two beams), FinalPicture (the glow, the colours, and the last step to the screen), TyreEffects, ExhaustFlames
       Showroom           the garage: a photo studio in which a finger turns the car
       Audio/             CarAudio, GameSfx, MusicPlayer, SoundOut
       ChaseCamera        portrait framing presets, follows the car's nose
       DevHud             telemetry, slider visual, toggles, live tuning sliders (safe-area aware)
       MaterialLibrary    the car's materials, all with its own shader (Shaders/Car.hlsl)
-    Shaders/             Town.hlsl, Ring.hlsl, Grass.hlsl, Car.hlsl, Studio.hlsl, Shine.hlsl, Picture.hlsl (shared by the shaders in Resources)
+    Shaders/             Town.hlsl, Ring.hlsl, Grass.hlsl, Lamps.hlsl, Car.hlsl, Studio.hlsl, Shine.hlsl, Picture.hlsl (shared by the shaders in Resources)
     Resources/Slipline/  car model, town map and textures, studio, sound, fonts, material templates
     Editor/        ProjectSetup (portrait, iOS, URP, icon, scene, checks), GameTextures (import settings), BuildScript (CI builds)
     Branding/      AppIcon.png

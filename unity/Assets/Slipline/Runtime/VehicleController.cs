@@ -107,6 +107,7 @@ namespace Slipline
             }
             ApplyPose(Session.Alpha);
             AnimateVisuals(Time.deltaTime);
+            Headlamps.Shine(Entry, RenderPosition, transform.rotation * Quaternion.AngleAxis(stance.Lean.y, Vector3.right) * Quaternion.AngleAxis(-stance.Lean.x, Vector3.forward));
         }
 
         /// <summary>World position of the car at render time (interpolated).</summary>

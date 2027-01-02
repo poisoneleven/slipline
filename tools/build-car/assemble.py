@@ -312,7 +312,7 @@ def picture(name, im):
 # Materials without a picture: colour, metal, roughness, light of its own. They are drawn in one go, as the material "Parts":
 # every part points at its field in three tiny colour tables. The other texture coordinate says how much of the surroundings a
 # place sees, from 0 to 1 (upside down here, because Unity counts from below): so rims are dark inside, and grilles deep.
-GLOW = 2.2
+GLOW = 40.0  # how much brighter than white a light of 1 is
 PLAIN = dict(
     Trim=((0.0100, 0.0103, 0.0112), 0.0, 0.58),
     GlossBlack=((0.0022, 0.0022, 0.0026), 0.2, 0.10),
@@ -320,7 +320,7 @@ PLAIN = dict(
     Alu=((0.56, 0.575, 0.60), 1.0, 0.27),
     LampBody=((0.150, 0.156, 0.168), 0.80, 0.36),
     Projector=((0.055, 0.075, 0.110), 0.55, 0.04),
-    LampGlow=((1, 1, 1), 0.0, 0.4, (1, 0.95, 0.86)),
+    LampGlow=((1, 1, 1), 0.0, 0.4, (2.2 / GLOW, 2.09 / GLOW, 1.89 / GLOW)),
     Amber=((0.62, 0.16, 0.010), 0.0, 0.18, (0.10 / GLOW, 0.022 / GLOW, 0.0)),
     MirrorGlass=((0.62, 0.66, 0.70), 1.0, 0.03),
     Interior=((0.0200, 0.0200, 0.0215), 0.0, 0.78),
@@ -332,6 +332,8 @@ PLAIN = dict(
     Silver=((0.52, 0.53, 0.55), 0.35, 0.33),  # silver paint, as on wheel covers
     BadgeBlue=((0.005, 0.090, 0.330), 0.1, 0.16),
     BadgeWhite=((0.74, 0.75, 0.76), 0.0, 0.18),
+    Beam=((0.8, 0.8, 0.8), 0.0, 0.2, BEAM),  # the dipped headlamps, which are on: the lamp's cover takes away most of it …
+    BeamRim=((0.5, 0.5, 0.5), 0.0, 0.2, tuple(c * c * c * 1.1 / GLOW for c in BEAM)),  # … and the edge of their lens, where one sees the colour
 )
 FIELDS = 32  # places in the table
 FIELD = 4  # pixels: a field is larger than one, so that neighbours never mix

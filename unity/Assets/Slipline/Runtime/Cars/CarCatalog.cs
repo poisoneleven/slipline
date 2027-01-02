@@ -34,6 +34,12 @@ namespace Slipline
         /// (x below 0): the car has pipes on that side only. Zero: no flames.
         /// </summary>
         public Vector3 exhaust;
+        /// <summary>
+        /// Middle of the right-hand dipped headlamp in the car's frame (m); mirrored for the left. Zero: no headlamps.
+        /// </summary>
+        public Vector3 headlamp;
+        /// <summary>Colour of its light: bluish white for xenon lamps, yellowish for halogen bulbs.</summary>
+        public Color headlight;
         public VehicleParams physics;
         public CarPaint[] paints;
 

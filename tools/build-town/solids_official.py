@@ -114,7 +114,7 @@ def lifted(d, terrain, base, on):
     What counts is the height above the ground beside the street, there in the survey as here in the game, where the street is
     smoother and the house may have stepped back from it."""
     lowest = float(on.min()) - base
-    if not d["walls"]:
+    if not d["walls"] or "rings" not in d:  # nobody has moved it (along the Nordschleife)
         return lowest
     here, there = np.concatenate(d["walls"])[:, :2], np.concatenate(d["rings"])[:, :2]
     from_street = terrain.from_street(here[:, 0], here[:, 1])

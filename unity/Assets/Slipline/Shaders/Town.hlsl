@@ -19,6 +19,7 @@
 #include "Assets/Slipline/Shaders/Shine.hlsl"
 #include "Assets/Slipline/Shaders/Sky.hlsl"
 #include "Assets/Slipline/Shaders/Air.hlsl"
+#include "Assets/Slipline/Shaders/Lamps.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
     float _UvScale;
@@ -56,7 +57,8 @@ float _TownThin;      // 0: the haze thickens evenly with the distance, 1: ever 
 struct Attributes
 {
     float3 at : POSITION;     // in the world (m)
-    half4 normal : NORMAL;    // w: how much the wind moves it; of the ground: which surface it is and how its texture lies, / 127
+    half4 normal : NORMAL;    // w: how much the wind moves it; of the ground: which surface it is and how its texture lies, / 127;
+                              // of the houses: how bright it is behind this window pane
     half4 color : COLOR;      // tint; alpha: how much of the sky it sees; of leaves: how far away a picture takes over (2 m)
     float4 uv : TEXCOORD0;    // place in the texture, place in the light map
     half4 light : TEXCOORD1;  // light from around (square root); alpha: how much of the sun the surroundings let through
@@ -157,9 +159,9 @@ half3 TownFacing(float3 p, half3 n, float2 uv, half3 relief)
 
 // What the eye gets from a place of this colour, facing this way, as rough as this: light that is scattered, the sun mirrored in
 // it (GGX), and what stands and shines around mirrored in it (after Brian Karis, "Physically based shading on mobile").
-// glass: how much of the place is a window pane; mirrored: what else than the sky is known to be mirrored there; its alpha is 0 for
-// nothing (then the sky is), 1 for all, and -1 if nothing is known
-half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass, half4 mirrored)
+// glass: how much of the place is a window pane; inside: the light behind it; mirrored: what else than the sky is known to be
+// mirrored there; its alpha is 0 for nothing (then the sky is), 1 for all, and -1 if nothing is known
+half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass, half3 inside, half4 mirrored)
 {
     float3 eye = _WorldSpaceCameraPos - i.positionWS;
     float d = length(eye);
@@ -171,7 +173,7 @@ half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass, half4
     half nl = saturate(dot(n, l)), nv = saturate(abs(dot(n, v)) + 0.001h);
     // the light from around was worked out for the triangle; what leans upwards gets more of it
     half3 around = TownAround(i.light.rgb) * (1.0h + 0.6h * (n.y - normalize(i.normalWS).y));
-    half3 c = TownHeld(albedo * (sun * nl + around));
+    half3 c = TownHeld(albedo * (sun * nl + around + LampLight(i.positionWS, n)));
 
     half3 h = normalize(l + v), r = reflect(-v, n);
     float a = max(rough * rough, 0.014), a2 = a * a, nh = saturate(dot(n, h)), q = nh * nh * (a2 - 1.0) + 1.0;
@@ -191,12 +193,27 @@ half4 TownLight(Varyings i, half3 albedo, half3 n, half rough, half glass, half4
         half edge2 = (1.0h - nv) * (1.0h - nv), fresnel = edge2 * edge2 * (1.0h - nv);
         half3 seen = r.y > 0.0h ? lerp(half3(0.16, 0.17, 0.17), SkyMirrored(r, 2.0), smoothstep(0.02h, 0.3h, r.y)) : half3(0.12, 0.12, 0.12);
         half spark = pow(saturate(dot(r, l)), 400.0h) * 6.0h;
-        c = lerp(c, c * 0.6h + seen * ((0.24h + 0.92h * fresnel) * open) + sun * spark, glass);
+        c = lerp(c, c * 0.6h + seen * ((0.24h + 0.92h * fresnel) * open) + sun * spark + inside * (1.0h - fresnel), glass);
     }
     return half4(TownFog(c, d, i.positionCS, TownHaze(-eye.xz)), 1.0h);
 }
 
 #define TOWN_UNKNOWN half4(0, 0, 0, -1)
+
+// In some rooms the light is on (depth.py). The brighter, the whiter it is: a shop's against that of a lamp beside a sofa. What the
+// picture shows light behind a pane is a curtain, which glows; between them one looks into the room.
+half3 TownInside(half3 stuff, half bright)
+{
+    return lerp(half3(1.0, 0.42, 0.12), half3(1.0, 0.72, 0.42), bright) * (bright * min(0.55h + 3.6h * dot(stuff, half3(0.3h, 0.59h, 0.11h)), 1.4h));
+}
+
+// A pane does not take the colour of the house. If there is light behind it, its tint says how bright it is, below zero.
+Varyings HouseVertex(Attributes v)
+{
+    Varyings o = TownVertex(v);
+    if (v.normal.w > 0.0h) o.tint.rgb = -v.normal.w;
+    return o;
+}
 
 // The atlas says in its alpha channel what a place is made of: wall (takes the colour of the house), frames and doors (keep their
 // own), or glass.
@@ -213,11 +230,11 @@ half4 TownFragment(Varyings i) : SV_Target
     half3 stuff = TownStuff(i, glass);
     half3 relief = SAMPLE_TEXTURE2D(_Relief, sampler_Relief, i.uv.xy).rgb;
     half3 n = TownFacing(i.positionWS, normalize(i.normalWS), i.uv.xy, relief);
-    return TownLight(i, stuff, n, relief.b, glass, TOWN_UNKNOWN);
+    return TownLight(i, stuff, n, relief.b, glass, TownInside(stuff, max(-i.tint.r, 0.0h)), TOWN_UNKNOWN);
 }
 
 // A wall as a street photo shows it (fronts.py). What of it is rough or smooth is not known, only where its windows are: these
-// have no green in their colour (depth.py), and what is dark in them is glass.
+// have no green in their colour (depth.py), and the less blue, the brighter it is behind them. What is dark in them is glass.
 half3 FrontStuff(Varyings i, out half glass)
 {
     half3 t = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy).rgb;
@@ -229,7 +246,7 @@ half4 FrontFragment(Varyings i) : SV_Target
 {
     half glass;
     half3 stuff = FrontStuff(i, glass);
-    return TownLight(i, stuff, normalize(i.normalWS), lerp(0.85h, 0.3h, glass), glass * 0.65h, TOWN_UNKNOWN);
+    return TownLight(i, stuff, normalize(i.normalWS), lerp(0.85h, 0.3h, glass), glass * 0.65h, TownInside(stuff, 1.0h - i.tint.b) * 1.5h, TOWN_UNKNOWN);
 }
 
 // Barriers dissolve where they stand between the camera and the car. Their shadows, which come and go with them, are flat dark
@@ -302,7 +319,7 @@ half4 GroundFragment(GroundVaryings i) : SV_Target
         n = normalize(lerp(n, facet, max(film * 0.55h, pool * 0.97h)));
         UNITY_BRANCH if (film > 0.02h && distance(_MirrorEye.xyz, _WorldSpaceCameraPos) < 0.05) mirrored = TownMirrored(i.v.positionWS, n, rough);
     }
-    return TownLight(i.v, t, n, rough, 0.0h, mirrored);
+    return TownLight(i.v, t, n, rough, 0.0h, 0.0h, mirrored);
 }
 
 // ---- trees, hedges, railings
@@ -327,7 +344,7 @@ half4 LeafFragment(Varyings i) : SV_Target
     clip(cover - 0.13h);
     half3 sun = _MainLightColor.rgb * TownSun(i.positionWS, i.uv.zw, i.light.a);
     half facing = dot(normalize(i.normalWS), half3(_MainLightPosition.xyz));
-    half3 c = t.rgb * i.tint.rgb * (sun * (saturate(facing) + 0.25h * saturate(-facing)) + TownAround(i.light.rgb)); // some light shines through
+    half3 c = t.rgb * i.tint.rgb * (sun * (saturate(facing) + 0.25h * saturate(-facing)) + TownAround(i.light.rgb) + LampLight(i.positionWS, normalize(i.normalWS))); // some light shines through
     float3 way = i.positionWS - _WorldSpaceCameraPos;
     return half4(TownFog(c, length(way), i.positionCS, TownHaze(way.xz)), cover);
 }
@@ -407,21 +424,22 @@ half4 MirrorTone(half3 c, float3 p) { return MirrorTone(c, distance(p, _WorldSpa
 half3 MirrorLight(Varyings i)
 {
     half sun = SUN_LEAK + (1.0h - SUN_LEAK) * i.light.a * LightMapSun(SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, i.uv.zw).r);
-    return _MainLightColor.rgb * (sun * saturate(dot(normalize(i.normalWS), half3(_MainLightPosition.xyz)))) + TownAround(i.light.rgb);
+    half3 n = normalize(i.normalWS);
+    return _MainLightColor.rgb * (sun * saturate(dot(n, half3(_MainLightPosition.xyz)))) + TownAround(i.light.rgb) + LampLight(i.positionWS, n);
 }
 
 half4 TownMirrorFragment(Varyings i) : SV_Target
 {
     half glass;
     half3 stuff = TownStuff(i, glass);
-    return MirrorTone(lerp(stuff * MirrorLight(i), half3(0.28, 0.32, 0.38), glass * 0.6h), i.positionWS);
+    return MirrorTone(lerp(stuff * MirrorLight(i), half3(0.28, 0.32, 0.38), glass * 0.6h) + TownInside(stuff, max(-i.tint.r, 0.0h)) * glass, i.positionWS);
 }
 
 half4 FrontMirrorFragment(Varyings i) : SV_Target
 {
     half glass;
     half3 stuff = FrontStuff(i, glass);
-    return MirrorTone(lerp(stuff * MirrorLight(i), half3(0.28, 0.32, 0.38), glass * 0.4h), i.positionWS);
+    return MirrorTone(lerp(stuff * MirrorLight(i), half3(0.28, 0.32, 0.38), glass * 0.4h) + TownInside(stuff, 1.0h - i.tint.b) * glass, i.positionWS);
 }
 
 half4 BarrierMirrorFragment(Varyings i) : SV_Target

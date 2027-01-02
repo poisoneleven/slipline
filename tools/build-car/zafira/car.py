@@ -4,6 +4,7 @@ from rear import *
 from textures import st, img, srgb
 
 ID = "zafira-b"
+BEAM = (1.0, 0.855, 0.637)  # light of its dipped headlamps (linear): yellowish, halogen; see src/cars/cars.ts
 WB = 2.703  # wheelbase
 REAR = float(os.environ.get("CGF", 0.46))  # share of the wheelbase from the front axle back to the centre of mass
 ZW = 0.3160  # height of the wheel centres

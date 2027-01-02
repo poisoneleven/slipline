@@ -50,6 +50,8 @@ async function exportCar(spec: CarSpec): Promise<{ id: string; b64: string; tris
   height: c.design.height, caliper: c.design.caliper,
   // in Unity's car frame: right, up, forward from the centre of mass
   exhaust: c.design.tailpipe ? [c.design.tailpipe[0], c.design.tailpipe[1], -c.cgToRear - c.design.tailpipe[2]] : [0, 0, 0],
+  headlamp: c.design.headlamp ? [c.design.headlamp[0], c.design.headlamp[1], c.cgToFront + c.design.headlamp[2]] : [0, 0, 0],
+  headlight: c.design.headlight ?? '#ffffff',
   paints: c.paints,
   // the data sheet Unity's VehicleParams.WithGameTune turns into the handling
   phys: {

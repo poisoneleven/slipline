@@ -11,6 +11,7 @@ import functools
 import json
 import math
 import os
+import zlib
 
 import numpy as np
 import shapely.geometry as sg
@@ -44,6 +45,11 @@ def names():
     return {atlas.uv(row, k): (row, k) for row in atlas.ROW for k in range(atlas.N)}
 
 
+def chance(*what):
+    """From 0 to 1, always the same for the same thing."""
+    return zlib.crc32(repr(what).encode()) / 2**32
+
+
 class Face:
     """One wall. Places on it are (metres to the right, height, metres out of it)."""
 
@@ -63,9 +69,12 @@ class Face:
         f /= np.linalg.norm(f)
         self.bag.quads(mat, P[:1], P[1:2], P[2:3], P[3:], [uv], col, None, f)
 
-    def front(self, x0, z0, x1, z1, out, r, col=(1, 1, 1), mat="atlas"):
-        """Parallel to the wall; r: texture rectangle."""
-        self.quad([(x0, z0, out), (x1, z0, out), (x1, z1, out), (x0, z1, out)], [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])], col, (0, 0, 1), mat)
+    def front(self, x0, z0, x1, z1, out, r, col=(1, 1, 1), mat="atlas", lit=0.0):
+        """Parallel to the wall; r: texture rectangle; lit: of a window pane, how bright it is behind it."""
+        corners = [(x0, z0, out), (x1, z0, out), (x1, z1, out), (x0, z1, out)]
+        if lit:
+            self.bag.lit.append((self.at(corners), lit))
+        self.quad(corners, [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])], col, (0, 0, 1), mat)
 
     def side(self, x, z0, z1, a, b, right, r, col=(1, 1, 1), mat="atlas"):
         """Across the wall and upright, from a to b metres out, facing to the right or to the left. r: u at a, v at z0, u at b, v at z1."""
@@ -124,6 +133,23 @@ class Face:
         if floor and z0 < self.eye + 0.7:
             self.level(x0, x1, -depth, 0.0, z0, True, *floor)
 
+    def light(self, x, z, use="room"):
+        """How bright it is behind a window, from 0 (dark) to 1. Made up, like the windows: it is evening, and in every other home
+        somebody is in, with light in most of its rooms. Shops are open."""
+        p = self.plan
+        house, storey = round(p["plain"], 6), round((z - p["z0"]) / p["fh"] - 0.3)
+        wall = house, round(self.base[0]), round(self.base[1])
+        many = p["kind"] not in ("house", "") or p["floors"] > 3
+        home = (*wall, storey, int(x // 9)) if many else house
+        room = (*wall, storey, int(x // 3.4))
+        lit = {
+            "room": chance("home", home) < 0.5 and chance("room", room) < 0.65,
+            "shop": chance("shop", *wall) < 0.8,
+            "office": chance("office", *wall, storey) < 0.35,
+            "stairs": chance("stairs", house) < 0.4,
+        }[use]
+        return ((0.75 if use == "shop" else 0.35) + (0.25 if use == "shop" else 0.65) * chance("how", room)) if lit else 0.0
+
     def jut(self, x0, x1, out, z0, z1, least=0.3):
         """Something is to stand out of the wall. -> how far it may, so that the camera gets past it"""
         if z1 > self.eye - BELOW and z0 < self.eye + ABOVE:
@@ -180,7 +206,7 @@ class Deep(Face):
             hole = (x0, Z(y0), x1, Z(y1))
             r = (*piece(0, y0, 3, y1),)
             d = 0.16
-            self.front(*hole, -d, r)
+            self.front(*hole, -d, r, lit=self.light(x0, hole[1], "office"))
             b = self.blank
             plain = lambda q: uv(q, b)
             self.recess(hole, d, plain, col, ends=(not same[0], not same[1]))
@@ -193,14 +219,14 @@ class Deep(Face):
         if "stairs" in of:
             h = (X(0.85), z0, X(2.15), z1)
             self.holed(shape, [h], uv, col)
-            self.front(*h, -0.12, piece(0.85, 0, 2.15, 2.85))
+            self.front(*h, -0.12, piece(0.85, 0, 2.15, 2.85), lit=self.light(h[0], z0, "stairs"))
             self.recess(h, 0.12, uv, col, top=beside[3] != rect, floor=None)
             return True
         if "entrance" in of:
             h = (a0, z0, a1, Z(2.3))
             d = 0.9
             self.holed(shape, [h], uv, col)
-            self.front(*h, -d, piece(0, 0, 3, 2.3))
+            self.front(*h, -d, piece(0, 0, 3, 2.3), lit=self.light(a0, z0, "stairs"))
             self.recess(h, d, lambda q: uv(q, self.blank), col, floor=(SOLID, STONE))
             self.block(a0, a1, Z(2.3), Z(2.62), self.jut(a0, a1, 1.3, Z(2.3), Z(2.62)), piece(0, 2.32, 3, 2.6))
             return True
@@ -214,7 +240,8 @@ class Deep(Face):
             elif row == "ground" and k == 9:  # and without flowers
                 other = atlas.uv("modern", 9)
             fit = parts()["%s %d" % names()[other]][0]["box"] if other is not rect else p["box"]
-            self.front(*h, -self.back, piece(fit[0] + 0.02, fit[1], fit[2] - 0.02, fit[3] - 0.05, other))
+            use = "office" if row == "office" else "room"
+            self.front(*h, -self.back, piece(fit[0] + 0.02, fit[1], fit[2] - 0.02, fit[3] - 0.05, other), lit=self.light((h[0] + h[2]) / 2, h[1], use))
             self.recess(
                 h, self.back, uv, col, floor=None if p["sill"] else (piece(x0, y0 - 0.05, x1, y0 - 0.01) if y0 > 0.1 else SOLID, col if y0 > 0.1 else STONE)
             )
@@ -227,7 +254,7 @@ class Deep(Face):
             kind = p["kind"]
             d = {"door": 0.12 + self.back, "gate": 0.10 + 0.6 * self.back, "glazing": 0.24 if y0 > 0.2 else 0.7}[kind]
             top = 1.70 if "awning" in of else y1
-            self.front(*h, -d, piece(x0 + 0.01, y0, x1 - 0.01, top - 0.01))
+            self.front(*h, -d, piece(x0 + 0.01, y0, x1 - 0.01, top - 0.01), lit=self.light(h[0], h[1], "shop") if kind == "glazing" else 0.0)
             self.recess(h, d, uv, col, inner=kind == "glazing", floor=(SOLID, STONE if kind != "gate" else (0.5, 0.49, 0.48)))
         for p in of.get("shutter", []):
             h = box(p["box"])
@@ -369,6 +396,7 @@ class Photo(Face):
 
     def __init__(self, bag, base, u, n, eye, plan, picture, L, hi, free, juts):
         super().__init__(bag, base, u, n, eye, free, juts)
+        self.plan = plan
         page, self.u0, self.v0, self.u1, self.v1, self.height = (float(v) for v in picture)
         self.L, self.hi, self.bottom = L, hi, hi - self.height
         self.col = (page / 255, 1, 1)
@@ -548,12 +576,14 @@ class Photo(Face):
                     share = min(1, sum(abs(k[3] - k[2]) for k in got) / (g[2] - g[0]))
                     if off < 0.5 and off + 0.4 * (1 - share) < best:
                         best, strips, low, high = off + 0.4 * (1 - share), got, g[1], g[3]
+        big = z0 < self.bottom + 0.9 and w * (z1 - z0) > 3.5  # a shop's
+        lit = self.light((x0 + x1) / 2, z0, "shop" if big else "room") if t.kind == "window" else 0.0
         if not strips:
-            return self.made_up(h, d)
+            return self.made_up(h, d, lit)
         for f0, f1, a, b, up in strips:
-            self.front(x0 + f0 * w, z0, x0 + f1 * w, z1, -d, self.piece(a, low + lap + up, b, high - lap + up), self.pane, "front")
+            self.front(x0 + f0 * w, z0, x0 + f1 * w, z1, -d, self.piece(a, low + lap + up, b, high - lap + up), self.pane, "front", lit)
 
-    def made_up(self, h, d):
+    def made_up(self, h, d, lit):
         """A painted window, as on all other houses: the same kind on all of this wall, a single wing of it where it is narrow."""
 
         def off(h, shape):
@@ -571,7 +601,7 @@ class Photo(Face):
         right = (p[0] + p[2]) / 2 + 0.02 if off(h, shape - math.log(2)) < off(h, shape) else p[2] - 0.02
         u0, v0, u1, v1 = atlas.uv(row, k)
         X, Z = lambda x: u0 + (u1 - u0) * x / 3.0, lambda y: v0 + (v1 - v0) * y / 2.85
-        self.front(*h, -d, (X(p[0] + 0.02), Z(p[1]), X(right), Z(p[3] - 0.05)))
+        self.front(*h, -d, (X(p[0] + 0.02), Z(p[1]), X(right), Z(p[3] - 0.05)), lit=lit)
 
     def sill(self, x0, x1, z, d, wide=0.05, high=0.05, out=0.045):
         """Made of what the photo shows right below the window."""

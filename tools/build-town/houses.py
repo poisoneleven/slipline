@@ -75,9 +75,10 @@ class Builder:
     gates = {atlas.uv("door", k) for k in range(6, 12)}
     windows = {atlas.uv("shop", k) for k in range(12)}
 
-    def __init__(self, bag, terrain, loop, solids, old_town, asphalt, seed=5):
+    def __init__(self, bag, terrain, loop, solids, old_town, asphalt=None, seed=5, deep=depth.NEAR):
+        """deep: how close to the lap a wall has to be to get real depth (m)"""
         self.bag, self.terrain, self.solids, self.old_town = bag, terrain, solids, old_town
-        self.seed = seed
+        self.seed, self.deep = seed, deep
         self.loop_tree = cKDTree(loop["p"])
         self.loop = loop
         self.outlines = np.array([s.outline for s in solids], object)
@@ -106,7 +107,7 @@ class Builder:
             beside = [walls[j] for j in self.index.query(self.outlines[i], predicate="dwithin", distance=0.02) if j != i and j in walls]
             self.welded += self.bag.weld(own, beside)
 
-    def one(self, i, s, near, eye):
+    def one(self, i, s, near, eye=None):
         """-> from where to where its walls are in the bag"""
         rng = random.Random(self.seed * 100003 + i)
         c = np.asarray(s.outline.centroid.coords[0])
@@ -219,7 +220,7 @@ class Builder:
             return float(self.asphalt.distance(sg.Point((base + u * x)[:2])))
 
         if picture is not None and not hidden:
-            if things and self.loop_tree.query(mid[:2])[0] < depth.NEAR:
+            if things and self.loop_tree.query(mid[:2])[0] < self.deep:
                 depth.Photo(self.bag, base, u, n, plan["eye"], plan, picture, L, hi, free, self.juts).draw(poly, lo, bays, plan["fh"], *things)
             else:
                 self.photo(put, L, lo, hi, bays, plan["fh"], picture)
@@ -231,7 +232,7 @@ class Builder:
         if lo < zp:  # plinth, down into the ground
             put(0, L, lo, zp, atlas.uv("attic", 7) if kind != "church" else atlas.uv("attic", 9), plan["base"] if kind != "church" else (0.8, 0.74, 0.66), 0.5, 0.85)
         deep = None
-        if L >= 1.7 and not hidden and self.loop_tree.query(mid[:2])[0] < depth.NEAR:
+        if L >= 1.7 and not hidden and self.loop_tree.query(mid[:2])[0] < self.deep:
             out = n[:2] / np.linalg.norm(n[:2])
 
             def ground(x, d):
@@ -407,7 +408,7 @@ class Builder:
                 face = np.array([out[0], out[1], 0.0])
                 self.bag.quads("atlas", [D - drop], [C - drop], [C], [D], [[SOLID[:2]] * 4], trim, [[0.8] * 4], face)
                 self.bag.quads("atlas", [A - drop], [B - drop], [C - drop], [D - drop], [[SOLID[:2]] * 4], trim, [[0.5] * 4], (0, 0, -1))
-                if level and self.loop_tree.query(c)[0] < depth.NEAR:
+                if level and self.loop_tree.query(c)[0] < self.deep:
                     self.drain(s, plan, a, b, e, out, D, C, over[k], (i + k) % 2)
         if best and plan["kind"] in ("house", "block") and plan["near"] and area > 60 and rng.random() < 0.72:
             _, poly, lift, ridge = best

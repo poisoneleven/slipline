@@ -89,17 +89,9 @@ def build(K, PT):
     K.add("LampBody", *disc(lo, (1, 0, 0), [(0.0485, -0.002), (0.043, -0.012), (0.0375, -0.020)], 32), mirror=True)
     R = 0.0365
     t = np.linspace(0, np.pi / 2 * 0.93, 7)
-    K.add(
-        "Projector",
-        *disc(
-            (lo[0] - 0.027, lo[1], lo[2]),
-            (1, 0, 0),
-            [(R * np.cos(q), R * 0.78 * np.sin(q)) for q in t] + [(0, R * 0.78)],
-            28,
-        ),
-        mirror=True,
-        angle=80
-    )
+    dome = [(R * np.cos(q), R * 0.78 * np.sin(q)) for q in t] + [(0, R * 0.78)]
+    for mat, p in (("Projector", dome[:3]), ("BeamRim", dome[2:4]), ("Beam", dome[3:])):  # the lens, dark at its edge
+        K.add(mat, *disc((lo[0] - 0.027, lo[1], lo[2]), (1, 0, 0), p, 28), mirror=True, angle=80)
     K.add(
         "Chrome",
         *disc((lo[0] - 0.022, lo[1], lo[2]), (1, 0, 0), [(0.0372, -0.004), (0.0400, 0.002), (0.0372, 0.004)], 32),

@@ -13,6 +13,7 @@ class Bag:
 
     def __init__(self):
         self.parts = {m: [] for m in MATERIALS}
+        self.lit = []  # window panes with light behind them: four corners (m), how bright it is (0..1)
 
     def add(self, mat, pos, uv=None, col=(1, 1, 1), shade=1.0, normal=None):
         """pos: (n, 3, 3) triangles, counter-clockwise seen from outside. The rest is broadcast to them."""

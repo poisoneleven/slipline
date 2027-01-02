@@ -295,7 +295,7 @@ light, color grading.
 4. **Glow (emissive bloom).** What is brighter than white glows in its own colour: exhaust flames, lamps, the sun in puddles,
    panes, paint and chrome. White walls in the sun stay below that, so no haze lies over the picture. Of the lamps at the back
    only the brake lights ever shine: during the countdown before a run (owner's wish, 29 Dec), and since 31 Dec while the player
-   really brakes. The surfaces put away how bright they really are in values just above 1 (`Shaders/Shine.hlsl`), so edges stay as smooth as they were. The glow is
+   really brakes; that has stayed so with the headlights on (2 Jan). The surfaces put away how bright they really are in values just above 1 (`Shaders/Shine.hlsl`), so edges stay as smooth as they were. The glow is
    one pass of our own (`Runtime/Look/FinalPicture.cs`), not Unity's: it also takes over the last step of the pipeline, which
    copies the picture to the screen. Costs 9 more draw calls in a tenth of the picture's pixels, and one more texture for each
    pixel of the last step. Not drawn when "Graphics" is on low.
@@ -381,6 +381,23 @@ past them; before, it kept mirroring one picture taken at the start of the run. 
   but from the side; narrow gaps between houses close when one looks along the road. The distances are evened out over 9 m, or
   thin lines would dance on the paint. Other cars, smoke, and the car's own shadow on the road are not in it (tried: hardly to be seen).
 - **Found on the way:** while the garage was open, the paint still got the shade of the place in the street where the car had been.
+
+## Headlights, and light in the windows (2 Jan 2027)
+
+Asked for by the owner. Each car drives with dipped headlamps, on both maps and in the menus.
+
+- **Two beams** (`Shaders/Lamps.hlsl`, set for each frame by `Runtime/Look/Headlamps.cs`): wide and low, with the sharp upper edge that
+  lamps for driving on the right have, which rises a little to the right. So they light up the road for some 50 m, and
+  walls, hedges, rails and trees up to the height of the lamps. They turn, nod and lean with the body. The light is added to what
+  the surfaces get from sun and sky, in the same pass: no more draw calls.
+- **Stronger than in reality.** In the sun of this evening one would hardly see real headlamps on the road; here one should. In the
+  shade they are seen best. **Known:** nothing throws a shadow in this light, and puddles do not mirror the lamps themselves.
+- **The lamps of the cars** (`Beam` in `tools/build-car/assemble.py`): the Audi's and the BMW's outer lens, bluish white as xenon is, and the
+  Opel's outer reflector, yellowish as halogen is. They shine in the garage as well. High beams, fog lamps and the rear lamps stay off, the
+  ghost car has no lights.
+- **Light in the houses:** 3,600 window panes in the town have a lit room behind them, in about every other house and most shops. Who is at home is made up
+  (`Face.light` in `tools/build-town/depth.py`), always the same. Curtains glow, and the wet road mirrors it. It costs no
+  triangle and no draw call. Houses further than 60 m from the lap and those along the Nordschleife have painted windows, which stay dark.
 
 ## Evening light and clouds (31 Dec 2026)
 

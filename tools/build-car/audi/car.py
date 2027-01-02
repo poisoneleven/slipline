@@ -4,6 +4,7 @@ from rear import *
 from textures import st, img, srgb
 
 ID = "osprey-95"
+BEAM = (0.80, 0.91, 1.0)  # light of its dipped headlamps (linear): bluish white, xenon; see src/cars/cars.ts
 WB = 2.617  # wheelbase
 REAR = float(os.environ.get("CGF", 0.46))  # share of the wheelbase from the front axle back to the centre of mass
 ZW = 0.3160  # height of the wheel centres

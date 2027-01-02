@@ -65,6 +65,8 @@ export interface CarDesign {
   defaultRim: number; caliper: string;
   /** Unity only: end of the right-hand exhaust pipes, for the flames (m: right of the middle, above ground, behind the rear axle); below 0 to the right: pipes on the left side only. */
   tailpipe?: [number, number, number];
+  /** Unity only: middle of the left-hand dipped headlamp (m: from the middle of the car, above ground, ahead of the front axle) and the colour of its light. */
+  headlamp?: [number, number, number]; headlight?: string;
 }
 
 /** per-kg tuning baseline (from the physics harness) */
@@ -199,7 +201,7 @@ export const CARS: CarSpec[] = [
 /**
  * Cars whose Unity model is built by its own scripts (tools/build-car) instead of the parametric builder.
  * They make up the garage of the Unity game; the web game does not list them. Of `design`, only the size,
- * wheelbase, wheel radius, caliper colour and tailpipe are read.
+ * wheelbase, wheel radius, caliper colour, tailpipe and headlamp are read.
  */
 export const HANDMADE: CarSpec[] = [
   makeCar(
@@ -213,7 +215,7 @@ export const HANDMADE: CarSpec[] = [
       cowl: 0.42, windshield: 0.7, roofRear: 0.25, cabinEnd: -0.42, sideGlassEnd: 0.0, doors: 4,
       noseLen: 0.75, tailLen: 0.5, nosePow: 4.0, tailPow: 3.8, flare: 0.01, tumble: 0.76,
       head: 'angular', tail: 'lshape', grille: 'wide', spoiler: 'lip', exhaust: 'quadround', defaultRim: 0, caliper: '#bd2320',
-      tailpipe: [0.43, 0.279, 0.885] },
+      tailpipe: [0.43, 0.279, 0.885], headlamp: [0.574, 0.606, 0.65], headlight: '#f2f9ff' },
     // all-wheel drive with the engine ahead of the front axle: the most weight on the nose of all cars
     { mass: 1450, topSpeed: 31, power: 0.98, frontDrive: 0.3, frontWeight: 0.54 },
   ),
@@ -227,7 +229,8 @@ export const HANDMADE: CarSpec[] = [
       noseTop: 0.8, beltH: 1.0, deckH: 1.05, tailTop: 1.05, bumperBotF: 0.2, bumperBotR: 0.27,
       cowl: 0.2, windshield: 1.0, roofRear: -0.5, cabinEnd: -0.8, sideGlassEnd: -0.5, doors: 4,
       noseLen: 0.75, tailLen: 0.35, nosePow: 4.0, tailPow: 4.5, flare: 0.01, tumble: 0.8,
-      head: 'angular', tail: 'lshape', grille: 'wide', spoiler: 'roof', exhaust: 'twin', roofRails: true, defaultRim: 0, caliper: '#4a4c50' },
+      head: 'angular', tail: 'lshape', grille: 'wide', spoiler: 'roof', exhaust: 'twin', roofRails: true, defaultRim: 0, caliper: '#4a4c50',
+      headlamp: [0.652, 0.726, 0.5], headlight: '#ffeed4' },
     // 1.6 litres and 115 hp for a tonne and a half: slower than the Audi, but the driven front wheels pull it through a slide
     { mass: 1503, topSpeed: 29, power: 0.82, frontDrive: 1, frontWeight: 0.54, inertia: 1.08 },
   ),
@@ -241,7 +244,8 @@ export const HANDMADE: CarSpec[] = [
       noseTop: 0.7, beltH: 0.9, deckH: 1.0, tailTop: 1.0, bumperBotF: 0.18, bumperBotR: 0.25,
       cowl: 0.5, windshield: 0.8, roofRear: 0.0, cabinEnd: -0.45, sideGlassEnd: 0.0, doors: 2,
       noseLen: 0.7, tailLen: 0.5, nosePow: 4.0, tailPow: 4.0, flare: 0.01, tumble: 0.76,
-      head: 'angular', tail: 'lshape', grille: 'wide', spoiler: 'lip', exhaust: 'twin', defaultRim: 0, caliper: '#45484d', tailpipe: [-0.47, 0.272, 0.943] },
+      head: 'angular', tail: 'lshape', grille: 'wide', spoiler: 'lip', exhaust: 'twin', defaultRim: 0, caliper: '#45484d', tailpipe: [-0.47, 0.272, 0.943],
+      headlamp: [0.593, 0.628, 0.52], headlight: '#f2f9ff' },
     // 231 hp, rear-wheel drive and nearly half its weight at the back: a deep slide costs it more speed than the other two
     { mass: 1430, topSpeed: 30.5, power: 0.94, frontWeight: 0.51, maxSteer: 0.57 },
   ),

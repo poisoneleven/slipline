@@ -46,6 +46,7 @@ function csharp(cars) {
                 tagline = ${str(c.tagline)}, unlockScore = ${c.unlockScore}, drivetrain = ${str(c.drivetrain)},
                 wheelRadius = ${f(c.wheelR)}, length = ${f(c.length)}, width = ${f(c.width)}, height = ${f(c.height)},
                 caliper = ${hexColor(c.caliper)}, exhaust = new Vector3(${c.exhaust.map(f).join(', ')}),
+                headlamp = new Vector3(${c.headlamp.map(f).join(', ')}), headlight = ${hexColor(c.headlight)},
                 physics = new VehicleParams { ${phys} },
                 paints = new[]
                 {

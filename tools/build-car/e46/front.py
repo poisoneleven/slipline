@@ -65,9 +65,14 @@ def lamp(K):
         V, T, _ = split(V, T, under, snap=0.1)
         V, T = compact(V, T[side(V, T, under)])
         K.add("Chrome", V, T, mirror=True, angle=40)
-        t = np.linspace(1, 0, 6)
-        K.add("Projector", *disc(c, ax, [(lens * k, -0.0145 + dome * (1 - k * k)) for k in t], 32), mirror=True, angle=80)
+        on = c is P2  # of the two the outer one is the dipped beam
+        edge = np.linspace(1, 0.84, 3) if on else np.linspace(1, 0, 6)
+        K.add("Projector", *disc(c, ax, [(lens * k, -0.0145 + dome * (1 - k * k)) for k in edge], 32), mirror=True, angle=80)
         ax_ = unit(np.array(ax, float))
+        if on:
+            for mat, ks in (("BeamRim", (0.84, 0.78, 0.72)), ("Beam", (0.72, 0.48, 0.24, 0))):
+                K.add(mat, *disc(c, ax, [(lens * k, -0.0145 + dome * (1 - k * k)) for k in ks], 32), mirror=True, angle=80)
+            continue
         K.add("LampGlow", *disc(np.array(c) - ax_ * 0.0143, ax, [(lens * 0.34 * k, dome * (1 - (0.34 * k) ** 2) + 0.0006) for k in (1, 0.6, 0)], 16), mirror=True, angle=80)
     # ---- indicator: a clear reflector with upright flutes, an amber bulb behind it
     R = sg.Polygon(inset(O, 0.0065)).intersection(sg.Polygon([(TURN, 0.50), (0.4, 0.50), (0.4, 0.75), (TURN - 0.012, 0.75)]))

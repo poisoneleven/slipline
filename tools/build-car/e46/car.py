@@ -4,6 +4,7 @@ from rear import *
 from textures import st, img, srgb
 
 ID = "bmw-e46"
+BEAM = (0.80, 0.91, 1.0)  # light of its dipped headlamps (linear): bluish white, xenon; see src/cars/cars.ts
 WB = 2.725  # wheelbase
 REAR = float(os.environ.get("CGF", 0.49))  # share of the wheelbase from the front axle back to the centre of mass
 ZW = 0.3186  # height of the wheel centres

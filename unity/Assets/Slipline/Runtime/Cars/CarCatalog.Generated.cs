@@ -17,6 +17,7 @@ namespace Slipline
                 tagline = "Born in the nineties. Still sideways.", unlockScore = 0, drivetrain = "AWD",
                 wheelRadius = 0.317f, length = 4.479f, width = 1.733f, height = 1.38f,
                 caliper = new Color32(189, 35, 32, 255), exhaust = new Vector3(0.43f, 0.279f, -2.29818f),
+                headlamp = new Vector3(0.574f, 0.606f, 1.85382f), headlight = new Color32(242, 249, 255, 255),
                 physics = new VehicleParams { mass = 1450f, inertia = 1527.19709f, cgToFront = 1.20382f, cgToRear = 1.41318f, engineForce = 9378.6f, topSpeed = 31f, frontDrive = 0.3f, grip = 1.6f, rearGripBias = 0.84f, maxSteer = 0.55f },
                 paints = new[]
                 {
@@ -34,6 +35,7 @@ namespace Slipline
                 tagline = "School run by day, drift van by night.", unlockScore = 0, drivetrain = "FWD",
                 wheelRadius = 0.316f, length = 4.467f, width = 1.801f, height = 1.645f,
                 caliper = new Color32(74, 76, 80, 255), exhaust = new Vector3(0f, 0f, 0f),
+                headlamp = new Vector3(0.652f, 0.726f, 1.74338f), headlight = new Color32(255, 238, 212, 255),
                 physics = new VehicleParams { mass = 1503f, inertia = 1823.87246f, cgToFront = 1.24338f, cgToRear = 1.45962f, engineForce = 8134.236f, topSpeed = 29f, frontDrive = 1f, grip = 1.6f, rearGripBias = 0.84f, maxSteer = 0.55f },
                 paints = new[]
                 {
@@ -51,6 +53,7 @@ namespace Slipline
                 tagline = "Six in a row. All of it to the rear wheels.", unlockScore = 0, drivetrain = "RWD",
                 wheelRadius = 0.318f, length = 4.488f, width = 1.757f, height = 1.369f,
                 caliper = new Color32(69, 72, 77, 255), exhaust = new Vector3(-0.47f, 0.272f, -2.33275f),
+                headlamp = new Vector3(0.593f, 0.628f, 1.85525f), headlight = new Color32(242, 249, 255, 255),
                 physics = new VehicleParams { mass = 1430f, inertia = 1633.00942f, cgToFront = 1.33525f, cgToRear = 1.38975f, engineForce = 8871.72f, topSpeed = 30.5f, frontDrive = 0f, grip = 1.6f, rearGripBias = 0.84f, maxSteer = 0.57f },
                 paints = new[]
                 {

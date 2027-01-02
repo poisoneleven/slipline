@@ -18,7 +18,7 @@ Shader "Slipline/Town"
             Tags { "LightMode" = "UniversalForward" }
             HLSLPROGRAM
             #pragma target 3.5
-            #pragma vertex TownVertex
+            #pragma vertex HouseVertex
             #pragma fragment TownFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
@@ -32,7 +32,7 @@ Shader "Slipline/Town"
             Tags { "LightMode" = "Mirror" }
             HLSLPROGRAM
             #pragma target 3.5
-            #pragma vertex TownVertex
+            #pragma vertex HouseVertex
             #pragma fragment TownMirrorFragment
             #include "Assets/Slipline/Shaders/Town.hlsl"
             ENDHLSL

@@ -113,7 +113,7 @@ GrassVaryings GrassVertex(float3 corner : POSITION, uint tuft : SV_InstanceID)
     o.positionWS = p;
     o.positionCS = TransformWorldToHClip(p);
     o.sun = half3(colour * sun * gain);
-    o.around = half4(colour * around * 0.95, d);
+    o.around = half4(colour * (around * 0.95 + LampLight(p, half3(n))), d);
     return o;
 }
 

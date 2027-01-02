@@ -201,7 +201,7 @@ def main():
     chosen = [b for b, n, c in zip(B, near, is_castle) if n < SIGHT and not c]
     solids = official.solids(chosen, Ground(L))
     bag = Bag()
-    builder = houses.Builder(bag, None, {"p": L.p[::4]}, solids, None, seed=11)
+    builder = houses.Builder(bag, None, {"p": L.p[::4]}, solids, None, seed=11, deep=0)  # windows are painted on the walls
     group = lambda t: (L.tree.query(t[..., :2].mean(1))[1] // PIECE).astype(int)
     count = [0, 0]
     for i, s in enumerate(solids):

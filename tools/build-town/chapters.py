@@ -23,6 +23,7 @@ import zlib
 import numpy as np
 import shapely
 from PIL import Image
+from scipy.spatial import cKDTree
 
 import eac
 import fronts
@@ -200,8 +201,23 @@ def groups_of(kind, keys, patch, rows, ahead):
     return out
 
 
-def solid_keys(town, L, crowns):
-    """The corners of all triangles in sight, ready for the graphics card."""
+def alight(town, tri, file):
+    """How bright it is behind these triangles, from 0 (dark) to 1: those of window panes with light behind them (depth.py)."""
+    panes, s, out = np.load(file), town.solid, np.zeros(len(tri))
+    of = np.flatnonzero(np.isin(s.material[tri], [MATERIALS.index("atlas"), MATERIALS.index("front")]))
+    middle = s.pos[s.tri[tri[of]]].mean(1) * STEP
+    A, B, C, D = panes["at"].swapaxes(0, 1)
+    for k, hit in enumerate(cKDTree(middle).query_ball_point((A + C) / 2, np.linalg.norm(C - A, axis=1) / 2)):
+        q, right, up = middle[hit] - A[k], B[k] - A[k], D[k] - A[k]
+        out_of = np.cross(right, up) / np.linalg.norm(np.cross(right, up))
+        x, y = q @ right / (right @ right), q @ up / (up @ up)
+        ok = (np.abs(q @ out_of) < 0.012) & (x > 0) & (x < 1) & (y > 0) & (y < 1)
+        out[of[np.asarray(hit, int)[ok]]] = panes["bright"][k]
+    return out
+
+
+def solid_keys(town, L, crowns, lit):
+    """The corners of all triangles in sight, ready for the graphics card. lit: how bright it is behind them."""
     s, tri = town.solid, L["tri"]
     c, m = s.tri[tri], s.material[tri]
     leaf, ground = m == LEAF, np.isin(m, [MATERIALS.index(x) for x in SURFACES])
@@ -226,6 +242,9 @@ def solid_keys(town, L, crowns):
     front = m == MATERIALS.index("front")
     keys[front, :, 6] = keys[front, :, 9]
     keys[front, :, 9] = 255
+    # light behind a window pane: in a photograph the less blue the brighter, elsewhere the fourth number of the direction
+    keys[front, :, 11] = np.round(255 * (1 - lit[front, None]) ** (1 / 2.2)).astype(int)
+    keys[m == MATERIALS.index("atlas"), :, 6] = np.round(127 * lit[m == MATERIALS.index("atlas"), None]).astype(int)
     keys[..., 17:19] = np.round(np.clip(L["place"], 0, 1) * 65535)
     # the road and what is next to it: only its row of the light map, the game works out the rest (TownFile.cs)
     row = np.floor((L["place"][..., 1].mean(1) * L["picture"].shape[0] - RAMP[1]) / (2 * STRIP_HALF)).astype(int)
@@ -451,7 +470,9 @@ def main(source, sights, light, foliage, textures, target):
     log("%d trees in sight; per chapter %d as models with %d triangles, %d as pictures (medians)" % (len(near), np.median(near.sum(0)), np.median(size[kinds] @ near), np.median(far.sum(0))))
 
     # ---- everything solid, and hedges and fences
-    keys, m = solid_keys(town, L, crowns)
+    lit = alight(town, L["tri"], os.path.join(os.path.dirname(source), "lit.npz"))
+    log("%d triangles of window panes with light behind them" % np.count_nonzero(lit))
+    keys, m = solid_keys(town, L, crowns, lit)
     patch = baked.patches(town)
     see = seen_from([patch[a] for a in S["seen"]], patch.max() + 1, slices, chapters)
     patch = patch[L["tri"]]
