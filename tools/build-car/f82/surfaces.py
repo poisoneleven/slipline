@@ -208,7 +208,9 @@ def lid(P, f):
     x, y, z, g = x[k], y[k], z[k], f[k]
     w = ss(y, np.interp(z, _gz, _gy) - 0.085, np.interp(z, _gz, _gy) - 0.010)
     c = (1 - w) * (face(y, z) - x) + w * g
-    f[k] = smax(g, smin(c, z - ez("shelf", y), 0.014), 0.006)
+    low = z - ez("shelf", y) + 0.035  # the lid's face runs straight down past the gap; the bumper below it is a part of its own
+    cut = lambda c: smax(g, smin(c, low, 0.014), 0.006)
+    f[k] = cut(c) - w * (cut(g) - g)  # without a step where the lid ends
     return f
 
 

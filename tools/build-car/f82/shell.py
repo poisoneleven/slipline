@@ -16,7 +16,8 @@ def noedge(p):
     corner = (x < -3.3) & (z < 0.52) & (np.abs(sdf(YZ(p), holO)) < e * 1.5)
     slot = (x < -3.3) & (z < 0.52) & (y > 0.43) & (y < 0.72) & (np.abs(z - SLOT + 0.012) < 0.0005)
     shelf_ = (x < -3.7) & (y < 0.45) & (z > 0.60) & (z < 0.68)
-    return mid(p) | bowl | kidney | hollow | intake | corner | slot | shelf_
+    middle = (x > 0.6) & (z < 0.48) & (y < 0.52) & (np.abs(sdf(YZ(p), intO)) < e)
+    return mid(p) | bowl | kidney | hollow | intake | corner | slot | shelf_ | middle
 
 
 def noround(p):
@@ -43,6 +44,14 @@ def build(K, PT):
     K.add("Carbon", *PT["roof"], mirror=True)
     V, T, N = PT["seam"]
     K.add("Trim", V - N * 0.0012, T, N, mirror=True)
+    # ---- a dark strip behind the gap above the rear bumper
+    A, B, _, OA, OB = edges(PT["rpaint"], lambda p: ~((p[:, 2] > 0.57) & (np.abs(p[:, 2] - tailline(p)) < 0.012)))
+    V, _, N = PT["rpaint"]
+    G = np.concatenate([V[A] - N[A] * 0.011 - OA * 0.002, V[B] - N[B] * 0.011 - OB * 0.002, V[B] - N[B] * 0.011 + OB * 0.016, V[A] - N[A] * 0.011 + OA * 0.016])
+    m = len(A)
+    i = np.arange(m)
+    T = np.concatenate([np.stack([i, i + m, i + 2 * m], 1), np.stack([i, i + 2 * m, i + 3 * m], 1)])
+    K.add("Under", G, facing(G, T, np.concatenate([N[A], N[A]])), angle=60, mirror=True)
     # ---- walls of the hollows at the rear bumper's corners
     o = resample(holO, 150, closed=True)
     x = xb(bumper, o[:, 0], o[:, 1])
@@ -102,7 +111,7 @@ def build(K, PT):
     # ---- floor
     y = np.array([0, 0.22, 0.42, 0.56, 0.66, 0.74])
     fx = np.r_[xf(body, y[:5], 0 * y[:5] + 0.235) - 0.030, 0.36]
-    rx = np.r_[xb(bumper, y[:5], 0 * y[:5] + 0.310) + 0.045, -3.20]
+    rx = np.r_[xb(bumper, y[:5], 0 * y[:5] + 0.310) + 0.110, -3.20]
     for x, x0, zz in ((fx, 0.36, 0.178), (rx, -3.20, 0.290)):
         V = np.concatenate([np.stack([x, y, 0 * y + zz], 1), np.stack([0 * y + x0, y, 0 * y + zz], 1)])
         T = grid(2, len(y))[: 2 * len(y)]

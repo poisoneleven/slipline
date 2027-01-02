@@ -3,7 +3,7 @@ import sys, time, pickle
 import shapely.geometry as sg
 import onbody
 from surfaces import *
-from surfaces import _crease as crease_
+from surfaces import _crease as crease_, _step as step_
 from onbody import *
 from kit import crease
 import screen as glass_
@@ -106,7 +106,7 @@ SLOT = 0.3640  # height of the dark slot in them, above the wing at their foot
 
 def hollow_(P, wing=False):  # how far they lie back: deeper towards the bottom, where a wing comes back out
     y, z = np.abs(P[:, 1]), P[:, 2]
-    d = np.interp(z, [0.298, 0.312, SLOT], [0.001, 0.003, 0.023]) if wing else np.interp(z, [0.33, 0.480], [0.034, 0.013])
+    d = np.interp(z, [0.298, 0.310, SLOT], [0.001, 0.004, 0.039]) if wing else np.interp(z, [0.33, 0.480], [0.034, 0.013])
     return d * ss(y - np.interp(z, holI[:, 1], holI[:, 0]), 0.0, 0.085)
 
 
@@ -115,8 +115,14 @@ def tailline(P):  # height of the gap above the rear bumper: below the boot lid,
     return np.where(np.abs(P[:, 1]) < 0.60, foot(P[:, 1]), TL(np.clip(t, 30, 86)))
 
 
+def slope(P, front):  # the bumper's slope below lamps and boot lid: 0 at its top, 1 at its crease
+    t = polar(P, front)[1]
+    lo, hi = (f(t) for f in step_["front" if front else "rear"])
+    return (hi - P[:, 2]) / (hi - lo)
+
+
 TL = PchipInterpolator([30, 45, 48, 50.6, 52.3, 54.2, 57.8, 63.7, 69.9, 76.3, 86], [0.7445, 0.7445, 0.7510, 0.7540, 0.7395, 0.7235, 0.7050, 0.6800, 0.6560, 0.6320, 0.5960])
-low_f = lambda P: np.interp(polar(P, True)[1], [0, 0.30, 0.40, 0.52, 0.60, 0.90, 0.97, 1.12, 1.5], [0.1590, 0.1610, 0.1690, 0.1900, 0.1700, 0.1680, 0.1680, 0.1640, 0.1620])  # lower edges of both bumpers
+low_f = lambda P: np.interp(polar(P, True)[1], [0, 0.30, 0.40, 0.46, 0.50, 0.54, 0.62, 0.90, 0.97, 1.12, 1.5], [0.1590, 0.1610, 0.1690, 0.1790, 0.1940, 0.2110, 0.2150, 0.1680, 0.1680, 0.1640, 0.1620])  # lower edges of both bumpers
 low_r = lambda P: np.interp(polar(P, False)[1], [0, 0.45, 0.62, 0.76, 0.84, 1.0, 1.2, 1.5], [0.300, 0.2920, 0.2920, 0.2920, 0.2850, 0.2420, 0.2360, 0.2340])
 
 if __name__ == "__main__":
@@ -183,9 +189,9 @@ if __name__ == "__main__":
         *((lambda P, d=d: crest(P) - d) for d in (-0.012, 0.0, 0.012)),
         *((lambda P, d=d: where(top(P) & (np.abs(P[:, 1]) > 0.22), np.abs(P[:, 1]) - crease_(np.clip(P[:, 0], -0.62, 0.62)) - d)) for d in (-0.012, 0.0, 0.012)),
         *((lambda P, d=d: where((P[:, 0] < -0.33) & (P[:, 0] > -0.62) & (P[:, 1] > 0.8) & (P[:, 2] > 0.66), P[:, 2] - np.interp(-P[:, 0], [0.346, 0.383, 0.459, 0.576, 0.70], [0.727, 0.736, 0.748, 0.755, 0.757]) + d)) for d in (0.0, 0.010, 0.020)),
+        *((lambda P, d=d: where((P[:, 0] > 0.15) & (P[:, 2] > 0.44) & (P[:, 2] < 0.62) & (polar(P, True)[1] < 1.15), 0.02 * (slope(P, True) - d))) for d in (0.0, 0.5, 0.75, 1.0, 1.25, 1.5)),
     ):
         V, T, K = cut(V, T, K, g, body)
-    K = None
     K = None
     for g in (
         lambda P: P[:, 1],
@@ -239,6 +245,8 @@ if __name__ == "__main__":
     K = None
     for d in (-0.012, -0.004, 0.004, 0.014):
         V, T, K = cut(V, T, K, lambda P: where((P[:, 0] < -3.7) & (np.abs(P[:, 1]) < 0.52) & (P[:, 2] > 0.55), edge_("shelf", P) - d), bumper)
+    for d in (0.0, 0.6, 1.0, 1.4):
+        V, T, K = cut(V, T, K, lambda P: where((P[:, 0] < -3.1) & (P[:, 1] > 0.45) & (P[:, 2] > 0.50) & (polar(P, False)[1] < 1.1), 0.02 * (slope(P, False) - d)), bumper)
     K = None
     under = lambda P: where(P[:, 1] < 0.445, (ex("bot", P[:, 1]) + 0.014) - P[:, 0])  # what lies below the boot lid
     gHol = lambda P: where(P[:, 0] < -3.3, sdf(YZ(P), holO))

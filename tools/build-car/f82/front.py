@@ -1,4 +1,5 @@
 # details of the front: lamps with their rings, kidneys, the three intakes, number plate, the maker's sign
+import shapely
 from cutbody import *
 from onbody import *
 
@@ -18,7 +19,7 @@ def on45(F, s, z, off=0.0):
 
 
 ccw = lambda p: p if sg.Polygon(p).exterior.is_ccw else p[::-1]
-P1, P2 = np.array([0.5610, 0.5560, 0.6030]), np.array([0.4700, 0.6840, 0.6150])  # middles of the two rings, measured in two photographs
+P1, P2 = np.array([0.5610, 0.5560, 0.6045]), np.array([0.4700, 0.6840, 0.6190])  # middles of the two rings, measured in two photographs
 OUT = np.array([0.832, 0.555, 0.0])  # the way the lamp looks
 
 
@@ -48,11 +49,11 @@ def lamp(K):
         K.add("Trim", W, facing(W, T, face[T[:, 0] % len(o)]), mirror=True, angle=60)
     # ---- dark housing: a bowl behind the glass, seen at 45 degrees like the outline
     O = ccw(i)
-    P, T = patch(resample(O, 130, closed=True), 0.022, lines=[(resample(inset(O, 0.012), 90, closed=True), True)], minang=20)
+    P, T = patch(resample(O, 130, closed=True), 0.022, lines=[(resample(inset(O, 0.0045), 110, closed=True), True), (resample(inset(O, 0.011), 90, closed=True), True)], minang=20)
     d = np.maximum(-sdf(P, O), 0)
     G = on45(glassF, P[:, 0], P[:, 1])
-    deep = np.interp(P[:, 0], [-0.17, -0.11, -0.05, 0.22, 0.28, 0.40], [0.010, 0.030, 0.062, 0.062, 0.036, 0.012])
-    deep = 0.0003 + deep * (1 - (1 - np.clip(d / 0.020, 0, 1)) ** 2)
+    deep = np.interp(P[:, 0], [-0.17, -0.12, -0.075, 0.215, 0.26, 0.40], [0.010, 0.030, 0.076, 0.078, 0.040, 0.012])
+    deep = 0.0003 + deep * (1 - (1 - np.clip(d / 0.0115, 0, 1)) ** 2)
     K.add("LampBody", G - np.outer(deep, [D45, D45, 0]), facing(G, T, np.broadcast_to([D45, D45, 0], (len(T), 3))), mirror=True, angle=60)
     # ---- the two rings: bright tubes, flat above and below, each around a lens in a black frame
     l = unit(np.cross([0, 0, 1.0], OUT))
@@ -60,7 +61,7 @@ def lamp(K):
     a = np.linspace(0, 2 * np.pi, 56, endpoint=False)
     sq = lambda v, p: np.sign(v) * np.abs(v) ** p
     for c, tilt, on in ((P1, 0.10, False), (P2, 0.10, True)):
-        o = np.stack([0.0500 * sq(np.cos(a), 0.86), 0.0455 * sq(np.sin(a), 0.74)], 1)
+        o = np.stack([0.0500 * sq(np.cos(a), 0.86), 0.0435 * sq(np.sin(a), 0.74)], 1)
         o[:, 0] += tilt * o[:, 1]
         at = lambda q, x: c + np.outer(q[:, 0], l) + np.outer(q[:, 1], up) + np.outer(np.broadcast_to(x, len(q)), OUT)
         prof = [(1.00, -0.004), (1.00, 0.0025), (0.945, 0.0048), (0.885, 0.0025), (0.870, -0.004)]
@@ -77,33 +78,35 @@ def lamp(K):
         V = np.concatenate([at(o * k, x) for k, x in rows])
         T = grid(len(rows), len(a), False, True)
         K.add("Chrome", V, facing(V, T, np.broadcast_to(OUT, (len(T), 3))), mirror=True, angle=30)
-        k = np.array([0.64, 0.45, 0.25, 0.0])
-        rows = [(v, -0.0195 + 0.010 * (1 - (v / 0.64) ** 2)) for v in k]
-        V = np.concatenate([at(o * v, x) for v, x in rows])
-        T = grid(len(rows), len(a), False, True)
-        r = np.repeat(np.arange(len(rows) - 1), 2 * len(a))[: len(T)]
-        face = facing(V, T, np.broadcast_to(OUT, (len(T), 3)))
-        rim = (V[T] - c).dot(l).__abs__().max(1) > 0.0  # all of it
-        if on:  # of the two the outer one is the dipped beam
-            q = np.linalg.norm(((V[T].mean(1) - c)[:, None] * np.stack([l, up])).sum(-1) / [0.0500, 0.0455], axis=1)
-            for mat, s in (("Projector", q > 0.52), ("BeamRim", (q <= 0.52) & (q > 0.36)), ("Beam", q <= 0.36)):
-                v, t = compact(V, face[s])
-                K.add(mat, v, t, mirror=True, angle=80)
-        else:
-            K.add("Projector", V, face[rim], mirror=True, angle=80)
-    # ---- the brow: a narrow light along the upper edge
-    s = np.linspace(-0.105, 0.300, 40)
+        # the lens in its middle; of the two lamps the outer one is the dipped beam
+        bulge = lambda v: -0.0195 + 0.010 * (1 - (v / 0.64) ** 2)
+        for mat, k in (("Projector", (0.64, 0.52)), ("BeamRim", (0.52, 0.36)), ("Beam", (0.36, 0.18, 0.0))) if on else (("Projector", (0.64, 0.45, 0.25, 0.0)),):
+            V = np.concatenate([at(o * v, bulge(v)) for v in k])
+            T = grid(len(k), len(a), False, True)
+            K.add(mat, V, facing(V, T, np.broadcast_to(OUT, (len(T), 3))), mirror=True, angle=80)
+    # ---- the brow: a bright shelf along the upper edge that cuts the tops of the rings, with a narrow light in it
+    s = np.linspace(-0.120, 0.315, 44)
     top = np.array([sg.LineString([(v, 0.4), (v, 0.9)]).intersection(sg.Polygon(O)).bounds[3] for v in s])
-    z = smooth(np.stack([s, top], 1), 3)[:, 1] - np.interp(s, [-0.105, 0.0, 0.15, 0.30], [0.012, 0.013, 0.013, 0.010])
-    h = np.interp(s, [-0.105, -0.06, 0.20, 0.300], [0.0015, 0.0042, 0.0042, 0.0012])
-    R = [on45(glassF, s, z + k * h, -dd) for k, dd in ((-1, 0.022), (-1, 0.0125), (0, 0.0105), (1, 0.0125), (1, 0.022))]
+    top = smooth(np.stack([s, top], 1), 3)[:, 1]
+    w = np.interp(s, [-0.120, -0.07, 0.00, 0.20, 0.27, 0.315], [0.004, 0.011, 0.0165, 0.0165, 0.011, 0.003])  # its width
+    rows = [(-1.0, 0.050), (-1.0, 0.0165), (-0.92, 0.0155), (-0.35, 0.0220), (0.0, 0.0300)]
+    R = [on45(glassF, s, top - 0.0085 + k * w, -dd * np.interp(w, [0.003, 0.0165], [0.45, 1.0])) for k, dd in rows]
     V = np.concatenate(R)
     T = grid(len(R), len(s))
-    K.add("LampGlow", V, facing(V, T, V[T].mean(1) - np.concatenate([on45(glassF, s, z, -0.019)] * len(R))[T].mean(1)), mirror=True, angle=50)
+    K.add("Chrome", V, facing(V, T, V[T].mean(1) - np.concatenate([on45(glassF, s, top - 0.006, -0.070)] * len(R))[T].mean(1)), mirror=True, angle=40)
+    R = [on45(glassF, s, top - 0.0085 - k * w, -dd * np.interp(w, [0.003, 0.0165], [0.45, 1.0])) for k, dd in ((0.90, 0.0152), (0.78, 0.0135), (0.62, 0.0168))]
+    strip(K, "LampGlow", R[0], R[1], (D45, D45, -0.3))
+    strip(K, "LampGlow", R[1], R[2], (D45, D45, 0.6))
+    # ---- bright strip along the lower edge
+    s = np.linspace(-0.150, 0.262, 44)
+    bot = np.array([sg.LineString([(v, 0.4), (v, 0.9)]).intersection(sg.Polygon(O)).bounds[1] for v in s])
+    bot = smooth(np.stack([s, bot], 1), 2)[:, 1]
+    w = np.interp(s, [-0.150, -0.11, -0.05, 0.20, 0.262], [0.002, 0.0085, 0.0060, 0.0060, 0.002])
+    strip(K, "Chrome", on45(glassF, s, bot + 0.0012, -0.0050), on45(glassF, s, bot + 0.0012 + w, -0.0150), (D45, D45, 1.0))
     # ---- between ring and outer end: bright slats, above them the amber reflector
-    for k, (z0, s0, s1) in enumerate(((0.6150, 0.226, 0.276), (0.6300, 0.228, 0.292), (0.6450, 0.230, 0.306), (0.6600, 0.232, 0.300))):
+    for k, (z0, s0, s1) in enumerate(((0.6130, 0.226, 0.272), (0.6260, 0.226, 0.286), (0.6390, 0.226, 0.299), (0.6520, 0.226, 0.309), (0.6640, 0.226, 0.298))):
         s = np.linspace(s0, s1, 7)
-        A, B = on45(glassF, s, 0 * s + z0, -0.012), on45(glassF, s, 0 * s + z0 + 0.0075, -0.030)
+        A, B = on45(glassF, s, 0 * s + z0, -0.012), on45(glassF, s, 0 * s + z0 + 0.0042, -0.030)
         strip(K, "Chrome", A, B, (D45, D45, 0.8))
         strip(K, "Chrome", A, A - [0.012, 0.012, 0.003], (D45, D45, -2.0))
     q = closed(A_((0.300, 0.6630), (0.332, 0.6740), (0.352, 0.6860), (0.344, 0.6900), (0.318, 0.6880), (0.296, 0.6780)), 0.002, 40)
@@ -152,17 +155,17 @@ def kidneys(K):
     T = grid(len(R), len(o), False, True)
     m = np.concatenate([0.5 * (R[2] + R[5]) - [0.014, 0, 0]] * len(R))
     K.add("Chrome", V, facing(V, T, V[T].mean(1) - m[T].mean(1)), angle=50, mirror=True)
-    pocket(K, kidI, KF, 0.080, 90, 0.0285, True)
+    pocket(K, i, KF, 0.080, 90, 0.0285, True)
     # ---- upright black double bars
-    S = sg.Polygon(kidI).buffer(0.0008)
+    S = sg.Polygon(i).buffer(0.0003)
     y0, _, y1, _ = S.bounds
     for yc in np.linspace(y0, y1, 9)[1:-1]:
         for y in (yc - 0.0062, yc + 0.0062):
             l = S.intersection(sg.LineString([(y, 0.4), (y, 0.8)])).bounds
-            z = np.linspace(l[1] - 0.001, l[3] + 0.001, 7)
+            z = np.linspace(l[1], l[3], 7)
             P = np.stack([xf(KF, 0 * z + y, z), 0 * z + y, z], 1)
             n = unit(M.normals(KF, P) * [1, 0, 1])
-            P = P + n * (-0.0035 + 0.0040 * np.sin(np.pi * np.linspace(0, 1, 7)))[:, None]
+            P = P + n * (-0.0050 + 0.0050 * np.sin(np.pi * np.linspace(0, 1, 7)))[:, None]
             K.add("GlossBlack", *sweep(P, np.array([(-0.0019, -0.036), (0.0019, -0.036), (0.0023, -0.0012), (0.0012, 0.0004), (-0.0012, 0.0004), (-0.0023, -0.0012)]), n, caps=False), angle=30, mirror=True)
 
 
@@ -218,15 +221,16 @@ def intake(K):
 
 # the outer intake in front of each wheel, as seen from 45 degrees (way across the corner, height): the winglet's lower edge, the lip's
 # front edge, the front edge of the blade
-WING = A_((-0.2400, 0.3110), (-0.1950, 0.3270), (-0.1560, 0.3300), (-0.1170, 0.3320), (-0.0600, 0.3370), (-0.0035, 0.3440), (0.0330, 0.3530), (0.0650, 0.3680), (0.0950, 0.3900), (0.1180, 0.4045))
-LIP = A_((-0.1790, 0.2200), (-0.1485, 0.2000), (-0.1117, 0.1830), (-0.0600, 0.1785), (-0.0099, 0.1780), (0.0400, 0.1790), (0.0742, 0.1830), (0.0900, 0.1930), (0.1000, 0.2120))
+WING = A_((-0.2520, 0.3065), (-0.2400, 0.3100), (-0.1950, 0.3270), (-0.1560, 0.3300), (-0.1170, 0.3320), (-0.0600, 0.3370), (-0.0035, 0.3440), (0.0330, 0.3530), (0.0650, 0.3680), (0.0950, 0.3900), (0.1180, 0.4045))
+LIP = A_((-0.1900, 0.2290), (-0.1760, 0.2170), (-0.1485, 0.2000), (-0.1117, 0.1830), (-0.0600, 0.1785), (-0.0099, 0.1780), (0.0400, 0.1790), (0.0742, 0.1830), (0.0900, 0.1930), (0.1000, 0.2120))
 BLADE = A_((0.1420, 0.3950), (0.1470, 0.3700), (0.1290, 0.3170), (0.1080, 0.2400), (0.1000, 0.2120), (0.0960, 0.1650))  # its front edge; towards the wheel it runs back to
-BACK_ = A_((0.5430, 0.7640, 0.3950), (0.5400, 0.7640, 0.3700), (0.5260, 0.7600, 0.3170), (0.4940, 0.7530, 0.2400), (0.4850, 0.7480, 0.2120), (0.4680, 0.7350, 0.1650))
+BACK_ = A_((0.5360, 0.7640, 0.3950), (0.5290, 0.7640, 0.3700), (0.5110, 0.7600, 0.3170), (0.4870, 0.7530, 0.2400), (0.4750, 0.7480, 0.2120), (0.4520, 0.7350, 0.1650))
 
 
 def side_intake(K):
     F = body
-    at = lambda q, d: on45(lambda P: F(P) + d, q[:, 0], q[:, 1])  # d below the paint
+    flat = lambda P: F(np.stack([P[:, 0], P[:, 1], np.maximum(P[:, 2], 0.310)], 1))  # upright, also where the bumper below it comes forward
+    at = lambda q, d: on45(lambda P: F(P) + np.resize(d, len(P)), q[:, 0], q[:, 1])  # d below the paint
     edge = resample(outO, 220, closed=True)
     # ---- the painted wall along the upper and the inner edge
     up = edge[(edge[:, 1] > 0.214) & ~((edge[:, 0] > 0.17) & (edge[:, 1] < 0.34))]
@@ -251,7 +255,9 @@ def side_intake(K):
     # ---- the lip below: a sharp front edge, from there up and back to the grille
     l = curve(LIP, 1, 40)
     k = np.linspace(0, 1, len(l))
-    low, high = at(l, 0.0), np.stack([np.interp(k, [0, 0.2, 0.5, 0.8, 1], [0.660, 0.630, 0.575, 0.520, 0.500]), np.interp(k, [0, 0.2, 0.5, 0.8, 1], [0.455, 0.520, 0.605, 0.680, 0.712]), np.interp(k, [0, 0.2, 0.5, 0.8, 1], [0.285, 0.258, 0.236, 0.232, 0.240])], 1)
+    low = at(l, np.interp(k, [0, 0.10], [0.0040, 0.0]))
+    y, z = (np.interp(k, [0, 0.12, 0.25, 0.50, 0.75, 1.0], v) for v in ([0.452, 0.487, 0.517, 0.575, 0.641, 0.722], [0.288, 0.256, 0.234, 0.222, 0.217, 0.222]))
+    high = np.stack([xf(flat, y, z) - 0.0610, y, z], 1)
     mid_ = 0.5 * (low + high) + np.outer(np.sin(np.pi * k), [0.006, 0.006, -0.006])
     V = np.concatenate([low - [0.0012, 0.0012, -0.0012], low * 0.90 + high * 0.10 + [0, 0, 0.0016], mid_, high])
     T = grid(4, len(l))
@@ -259,11 +265,11 @@ def side_intake(K):
     strip(K, "Paint", low - [0.0012, 0.0012, -0.0012], low - [0.045, 0.040, 0.004], (0.2, 0.2, -1.0))
     # ---- inner wall: from the bar beside the middle intake to the grille
     s = edge[(edge[:, 0] < -0.17) & (edge[:, 1] < 0.312) & (edge[:, 1] > 0.214)]
-    s = s[np.argsort(s[:, 1])]
+    s = resample(s[np.argsort(s[:, 1])], 12)
     A = at(s, 0.0008)
     q = np.linspace(0, 1, len(s))[:, None]
     B = np.array([0.655, 0.470, 0.285]) * (1 - q) + np.array([0.650, 0.500, 0.345]) * q
-    strip(K, "Paint", A, B, (0.9, 0.3, 0.1))
+    strip(K, "Paint", A, B, (0.9, 0.3, 0.1), angle=180)
     # ---- the blade: an upright fin whose face runs back towards the wheel, beside it the slot for the air around it
     z = np.linspace(0.166, 0.392, 16)
     A = on45(lambda P: F(P) + 0.0045, np.interp(z, BLADE[::-1, 1], smooth(BLADE[::-1, :1], 1)[:, 0] if False else BLADE[::-1, 0]), z)
@@ -281,16 +287,35 @@ def side_intake(K):
     strip(K, "Paint", C, C - [0.022, 0.006, 0], (0.3, -1.0, 0))
     strip(K, "Under", C - [0.022, 0.006, 0], C - [0.140, 0.010, 0], (0.3, -1.0, 0))
     # ---- grille and a dark back wall
-    R = sg.Polygon([(0.455, 0.300), (0.500, 0.262), (0.560, 0.232), (0.640, 0.222), (0.715, 0.226), (0.748, 0.250), (0.762, 0.320), (0.766, 0.400), (0.640, 0.408), (0.520, 0.396), (0.470, 0.370)])
-    mesh_(K, R, F, 0.0620, 0.0100, 1.30, mirror=True)
+    R = sg.Polygon([(0.450, 0.275), (0.487, 0.238), (0.520, 0.215), (0.575, 0.203), (0.641, 0.198), (0.712, 0.203), (0.722, 0.300), (0.742, 0.365), (0.745, 0.400), (0.640, 0.408), (0.520, 0.396), (0.460, 0.370)])
+    mesh_(K, R, flat, 0.0620, 0.0100, 1.30, mirror=True)
     q = resample(np.array(R.buffer(0.03).exterior.coords)[:-1], 60, closed=True)
     P, T = patch(ccw(q), 0.05)
-    V = np.stack([xf(F, P[:, 0], P[:, 1].clip(0.19)) - 0.085, P[:, 0], P[:, 1]], 1)
+    V = np.stack([xf(flat, P[:, 0], P[:, 1]) - 0.085, P[:, 0], P[:, 1]], 1)
     K.add("Under", V, facing(V, T, np.broadcast_to([1.0, 0, 0], (len(T), 3))), angle=60, mirror=True)
 
 
 SIGN = 0.6960  # height of the maker's sign above the kidneys
-PLATE = np.array([0.7960, 0, 0.4320])
+PLATE = np.array([0.7905, 0, 0.4320])
+BEND = 0.42  # the plate follows the bumper's bend a little: so much further back at the distance y, times y squared
+
+
+def bent(K, c):
+    "number plate with its holder, bent like the bumper behind it"
+    o = np.asarray(rounded([(-0.26, -0.055), (0.26, -0.055), (0.26, 0.055), (-0.26, 0.055)], 0.007, 4), float)
+    P, T = patch(resample(o, 110, closed=True), 0.05)
+    at = lambda q, d: np.stack([c[0] - BEND * q[:, 0] ** 2 + d, q[:, 0], c[2] + q[:, 1]], 1)
+    N = unit(np.stack([0 * P[:, 0] + 1, 2 * BEND * P[:, 0], 0 * P[:, 0]], 1))
+    V = at(P, 0.0)
+    K.add("Plate", V, facing(V, T, N[T[:, 0]]), N, uv=np.stack([P[:, 0] / 0.52 + 0.5, 0.5 - P[:, 1] / 0.11], 1))
+    q = ccw(resample(np.asarray(rounded([(-0.266, -0.061), (0.266, -0.061), (0.266, 0.061), (-0.266, 0.061)], 0.009, 4), float), 110, closed=True))
+    i = offring(q, 0.0035)
+    back = np.stack([np.minimum(xf(body, q[:, 0], q[:, 1] + c[2]) - 0.003, at(q, -0.006)[:, 0]), q[:, 0], q[:, 1] + c[2]], 1)
+    R = [at(i, -0.0010), at(i, 0.0014), at(q, 0.0004), back]
+    V = np.concatenate(R)
+    T = grid(len(R), len(q), False, True)
+    m = np.concatenate([at(i * 0.97, -0.004)] * len(R))
+    K.add("Trim", V, facing(V, T, V[T].mean(1) - m[T].mean(1)), angle=40)
 
 
 def build(K, PT):
@@ -298,17 +323,7 @@ def build(K, PT):
     kidneys(K)
     intake(K)
     side_intake(K)
-    # ---- number plate on a holder that reaches back to the bumper
-    o = rounded([(-0.266, -0.062), (0.266, -0.062), (0.266, 0.062), (-0.266, 0.062)], 0.008, 4)
-    o = resample(np.asarray(o, float), 120, closed=True) + [0, PLATE[2]]
-    A = np.stack([0 * o[:, 0] + PLATE[0] - 0.0030, o[:, 0], o[:, 1]], 1)
-    B = np.stack([np.minimum(xf(body, o[:, 0], o[:, 1]) - 0.003, PLATE[0] - 0.004), o[:, 0], o[:, 1]], 1)
-    V = np.concatenate([A, B])
-    T = grid(2, len(o), False, True)
-    K.add("Trim", V, facing(V, T, (V[T].mean(1) - PLATE) * [0, 0.4, 1]), angle=50)
-    v, t = rbox((0.0090, 0.532, 0.124), 0.0035, 1)
-    K.add("Trim", v + PLATE - [0.0052, 0, 0], t)
-    plate(K, PLATE, (1, 0, 0.004))
+    bent(K, PLATE)
     # ---- the maker's sign
     S = np.array([float(xf(U, 0.0, SIGN)), 0, SIGN])
     n = M.normals(lambda P: U(P, True), S[None])[0]
