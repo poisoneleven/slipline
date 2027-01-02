@@ -54,9 +54,9 @@ def s3(t, a, b):
 
 def flare(P):  # the wide, soft swell around the arches
     o = 0.0
-    for k, (h, w) in enumerate(((0.020, 0.17), (0.028, 0.22))):
+    for k, (h, w) in enumerate(((0.020, 0.21), (0.028, 0.29))):
         t = np.clip(arch(P, k) / w, 0, 1)
-        o = o + h * (1 - t) ** 2 * (1 + 2 * t)
+        o = o + h * (1 - t * t * t * (10 - 15 * t + 6 * t * t))  # begins without a jump in its bend, which would kink reflections
     return o * s3(np.abs(P[:, 1]), 0.45, 0.65)
 
 
@@ -73,15 +73,15 @@ VENT = np.array([(-0.3415, 0.7285), (-0.3460, 0.7100), (-0.3520, 0.6900), (-0.36
 _vent = PchipInterpolator(VENT[::-1, 1], VENT[::-1, 0])
 
 
-ventup = lambda x: np.interp(-x, [0.346, 0.383, 0.459, 0.576, 0.70], [0.727, 0.736, 0.748, 0.755, 0.757])  # its upper edge
+_ventlow = PchipInterpolator([0.440, 0.476, 0.523, 0.576, 0.700], [0.5600, 0.5465, 0.5335, 0.5280, 0.5260])
+ventlow = lambda x: _ventlow(np.clip(-x, 0.440, 0.700))  # its lower edge: a fine line that runs back from the slot's foot
 
 
-def vent(P):  # behind the opening the wing lies deeper and comes back out towards the door; a crisp edge above, a soft one below
+def vent(P):  # behind the opening the wing lies deeper and comes back out towards the door; above it ends at the upper crease, below at a finer line
     x, z = P[:, 0], P[:, 2]
     t = _vent(np.clip(z, 0.546, 0.728)) - x
-    up = ventup(x)
-    low = np.interp(-x, [0.476, 0.523, 0.576, 0.70], [0.549, 0.534, 0.528, 0.526])
-    v = (1 - np.clip(1 - (up - z) / 0.022, 0, 1) ** 2) * ss(z, low - 0.006, low + 0.050)
+    up = crestline(x)
+    v = (1 - np.clip(1 - (up - z) / 0.022, 0, 1) ** 2) * (1 - np.clip(1 - (z - ventlow(x)) / 0.075, 0, 1) ** 2)
     return 0.021 * ss(t, 0.0, 0.016) * (1 - ss(t, 0.03, 0.235)) * v * (np.abs(P[:, 1]) > 0.6)
 
 
@@ -89,7 +89,7 @@ def vent(P):  # behind the opening the wing lies deeper and comes back out towar
 # one below, and between them a band that leans outwards. Their courses are the same within 2 mm in four straightened photographs
 SIDE = np.array(
     # x, height of the upper crease, height of the lower one, how much the band leans against the rest (as a slope)
-    [(0.30, 0.744, 0.734, 0), (0.45, 0.757, 0.745, 0), (0.60, 0.7720, 0.7536, 0.09), (0.83, 0.7900, 0.7655, 0.18), (1.057, 0.8085, 0.7755, 0.18), (1.283, 0.8255, 0.7836, 0.17), (1.51, 0.8405, 0.7900, 0.17), (1.737, 0.8530, 0.7960, 0.17),
+    [(0.30, 0.716, 0.712, 0), (0.346, 0.727, 0.722, 0), (0.383, 0.736, 0.730, 0), (0.459, 0.7480, 0.7410, 0), (0.60, 0.7665, 0.7530, 0.09), (0.83, 0.7895, 0.7655, 0.18), (1.057, 0.8085, 0.7755, 0.18), (1.283, 0.8255, 0.7836, 0.17), (1.51, 0.8405, 0.7900, 0.17), (1.737, 0.8530, 0.7960, 0.17),
      (1.963, 0.8632, 0.8036, 0.17), (2.077, 0.8677, 0.8090, 0.17), (2.19, 0.8720, 0.8160, 0.18), (2.303, 0.8765, 0.8262, 0.19), (2.417, 0.8808, 0.8400, 0.21), (2.53, 0.8848, 0.8565, 0.24), (2.643, 0.8882, 0.8705, 0.27), (2.734, 0.8910, 0.8790, 0.29),
      (2.825, 0.8936, 0.8833, 0.30), (3.074, 0.8980, 0.8890, 0.28), (3.25, 0.9000, 0.8912, 0.22), (3.42, 0.9012, 0.8925, 0)]
 ).T
@@ -160,19 +160,34 @@ def crease(x, y):
     return 0.0045 * np.exp(-a / np.where(d < 0, 0.16, 0.075)) * ss(x, -0.62, -0.35) * (1 - ss(x, 0.42, 0.62))
 
 
-def deck(x, y):  # what the body is on top; inside the cabin the bonnet goes over into the boot lid
+# how high the shoulder below the side windows begins: one even curve, found so that the body meets the windows' measured lower edge
+_shoulder = CubicSpline([0.95, 1.45, 1.95, 2.45, 2.75, 3.05, 3.25], [1.0322, 0.9814, 0.9827, 0.9454, 0.9696, 0.9741, 0.9428], bc_type="natural")
+
+
+# the boot lid's lip sinks towards the gaps beside it, and the top bends down to it over the last 9 cm: how much, and where the edge is
+_droop = PchipInterpolator([0.40, 0.44, 0.48, 0.52, 0.56, 0.585, 0.62, 0.68, 0.74, 0.81], [0, 0.0026, 0.0062, 0.0104, 0.0150, 0.0176, 0.0175, 0.0110, 0.0035, 0])
+_brink = PchipInterpolator([0.40, 0.44, 0.48, 0.52, 0.56, 0.585, 0.62, 0.66, 0.70, 0.75, 0.81], [-3.7329, -3.7183, -3.7017, -3.6830, -3.6600, -3.6420, -3.6153, -3.5800, -3.5350, -3.4650, -3.3700])
+
+
+def deck(x, y):  # what the body is on top: bonnet, shoulder along the cabin, boot lid
     t = ss(-x, 0.95, 2.5)
     z = (1 - t) * SF["V"]["B"](x, y) + t * SF["V"]["R"](x, y)
+    q, v = np.clip(-x, 0.7, 3.4), np.abs(y)
+    w = ss(q, 0.75, 1.05) * (1 - ss(q, 3.05, 3.40)) * ss(v, 0.54, 0.64)
+    z = z + w * (_shoulder(q) - (0.15 + 0.65 * ss(q, 1.4, 3.1)) * (v - 0.78) - z)
     k = (x > -0.75) & (x < 0.75) & (np.abs(y) < 0.9)
     z[k] += dome(x[k], y[k]) + crease(x[k], y[k])
+    k = (x < -3.40) & (v > 0.40)
+    z[k] -= _droop(np.minimum(v[k], 0.80)) * np.clip(1 - (x[k] - _brink(np.minimum(v[k], 0.80))) / 0.090, 0, 1.3) ** 2
     return z
 
 
 def radius(x, tf, tr):  # of the edge between the sides and the top, over the angle around nose and tail
-    return np.where(x > -1.4, 0.045 + 0.085 * ss(tf, 0.30, 0.95), 0.018 + 0.15 * ss(tr, 0.60, 0.92))  # the boot lid's lip is crisp, its edge fades out on the wing
+    a = ss(-x, 1.0, 2.4)
+    return (1 - a) * (0.045 + 0.085 * ss(tf, 0.30, 0.95)) + a * (0.004 + 0.016 * ss(tr, 0.70, 0.80) + 0.148 * ss(tr, 0.73, 0.98))  # the boot lid's lip is crisp, its edge fades out on the wing
 
 
-def U(P, plain=False):
+def flanks(P):  # nose, sides and tail, without the top -> how far outside them, angle around the nose and around the tail
     x, y, z = P[:, 0], np.abs(P[:, 1]), P[:, 2]
     s = SF["V"]
     a, b = ss(x, -0.25, 0.15), ss(-x, 2.65, 3.05)
@@ -181,7 +196,12 @@ def U(P, plain=False):
     side = (1 - a - b) * (y - s["W"](x, z))
     side = side + a * (rf - s["PF"](z, tf) - step(P, tf, True) * s["BF"](0 * tf, tf))
     side = side + b * (rr - s["PR"](z, tr) - step(P, tr, False) * s["BR"](0 * tr, tr))
-    f = smax(side, z - deck(x, y), radius(x, tf, tr))
+    return side, tf, tr
+
+
+def U(P, plain=False):
+    side, tf, tr = flanks(P)
+    f = smax(side, P[:, 2] - deck(P[:, 0], P[:, 1]), radius(P[:, 0], tf, tr))
     return f if plain else f - flare(P) + dent(P) + vent(P) - swage(P)
 
 
@@ -225,7 +245,11 @@ def face(y, z):  # x of the boot lid's rear face
     q = (z - zl) / (zt_ - zl)
     deep = 0.048 * np.maximum(1 - (y / 0.64) ** 2, 0)
     upper = ex("low", y) + (ex("lip", y) - ex("low", y)) * q + deep * hollow(np.clip(q, -3.0, 1.3))
-    return smax(lower, upper, 0.010)
+    return smax(lower, upper, 0.010) + _meet(np.clip(y, 0.40, 0.60)) * ss(z, 0.88, 0.95)
+
+
+# towards the gap the lip comes forward a little, so that it meets the edge of the wing beside it
+_meet = PchipInterpolator([0.40, 0.44, 0.48, 0.52, 0.56, 0.585, 0.60], [0, 0.0015, 0.0019, 0.0036, 0.0070, 0.0103, 0.0127])
 
 
 hollow = PchipInterpolator([-3.0, -1.0, 0.0, 0.2, 0.41, 0.6, 0.78, 0.9, 1.0, 1.3], [-15.0, -5.0, 0.0, 0.70, 1.0, 0.93, 0.62, 0.30, 0.0, -0.9])
@@ -239,14 +263,15 @@ def lid(P, f):
         return f
     f = f.copy()
     x, y, z = x[k], y[k], z[k]
-    w = ss(y, np.interp(z, _gz, _gy) - 0.085 - 0.055 * ss(z, 0.93, 0.97), np.interp(z, _gz, _gy) - 0.010 + 0.010 * ss(z, 0.93, 0.97))
+    w = ss(y, np.interp(z, _gz, _gy) - 0.085, np.interp(z, _gz, _gy) - 0.010 + 0.014 * ss(z, 0.93, 0.97))
     low = z - ez("shelf", y) + 0.035  # the lid's face runs straight down past the gap; the bumper below it is a part of its own
-    g = smax(z - deck(x, y), smin(face(y, z) - x, low, 0.014), 0.006)
+    g = smax(z - deck(x, y), smin(face(y, z) - x, low, 0.014), 0.0012)
     f[k] += (1 - w) * (g - f[k]) * ss(-x, 3.40, 3.46)  # without a step where the lid ends
     return f
 
 
-# ---- cabin: side glass S, roof R, and two even panes of glass, so that they mirror without waves
+# ---- cabin: side glass S, roof R (an even dome, from its outline in four photographs and the car's height), and two even panes of
+# glass, so that they mirror without waves
 def pane(k, z, y):
     t = z - SH["panes"][k]["zm"]
     q = np.asarray(y, float) ** 2
@@ -262,8 +287,33 @@ def H(P):
     b = z - SF["H"]["R"](xr, y) + 0.25 * np.abs(x - xr)
     c = (x - pane("front", z, y)) * 0.55
     d = (pane("rear", z, y) - x) * 0.45
-    kr = 0.06 + 0.04 * ss(-x, 1.25, 1.75) + 0.03 * ss(-x, 1.9, 2.35)
-    return smax(smax(smax(a, c, 0.05), d, 0.05), b, kr)
+    kr = 0.06 + 0.04 * ss(-x, 1.25, 1.75) + 0.03 * ss(-x, 1.9, 2.35)  # the roof rounds softly into the sides
+    k = 0.020 + 0.030 * ss(y, 0.42, 0.56)  # but its edges towards both windows are tight: the panes lie almost flush in it
+    return smax(smax(smax(a, b, kr), c, k), d, k)
+
+
+# the side windows, seen from the side: the outline of their dark frame
+def _frame():
+    import shapely.geometry as sg
+
+    p = lambda q, it, n: smooth(resample(q[:, [0, 2]], n), it * 12, closed=False)
+    g = sg.Polygon(np.concatenate([L["dlotop"][:1, [0, 2]], p(L["dlotop"][1:], 1, 260), p(L["dlobot"][::-1], 2, 120)])).buffer(0)
+    g = g.buffer(-0.0035, quad_segs=8).buffer(0.0070, quad_segs=8).buffer(-0.0035, quad_segs=8)
+    q = np.array(g.exterior.coords)[:-1]
+    return resample(q if sg.Polygon(q).exterior.is_ccw else q[::-1], 420, closed=True)
+
+
+dlo = _frame()
+
+
+def window(P):
+    "0 outside the side windows, 1 behind the strip of their frame: there the glass goes on below the shoulder as one even pane"
+    x, y, z = P[:, 0], np.abs(P[:, 1]), P[:, 2]
+    w = np.zeros(len(P))
+    k = (y > 0.35) & (x > -2.95) & (x < -0.65) & (z > 0.86) & (z < 1.36)
+    if k.any():
+        w[k] = ss(-sdf(P[k][:, [0, 2]], dlo), 0.0, 0.011)
+    return w
 
 
 def upper(P):
@@ -271,7 +321,9 @@ def upper(P):
     # the rear pillar flows into the shoulder and around the window's lower corner into the wing; only the glass meets the lid at an angle
     k = 0.003 + 0.117 * ss(x + 3.24, 0.0, 0.42) * ss(-x, 1.7, 2.5) + 0.024 * (1 - ss(-x, 1.7, 2.5))
     k = smax(k, 0.003 + 0.027 * ss(y, 0.590, 0.690), 0.008)
-    return smin(lid(P, U(P)), smax(H(P), 0.87 + 0.09 * ss(-x, 3.27, 3.57) - z, 0.045), k)
+    h = smax(H(P), 0.87 + 0.09 * ss(-x, 3.27, 3.57) - z, 0.045)
+    f = smin(lid(P, U(P)), h, k)
+    return f + (h - f) * window(P)
 
 
 def body(P):

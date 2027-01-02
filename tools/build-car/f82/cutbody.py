@@ -54,8 +54,7 @@ kidO = closed(calm(L["kidney"][:-1, 1:], 8), 0.003, 150)
 _y = A_((0.50, 0.290), (0.52, 0.306), (0.55, 0.3255), (0.58, 0.3390), (0.61, 0.3480), (0.64, 0.3540), (0.68, 0.3590))
 kidI = closed(_poly(sg.Polygon(kidO).buffer(-0.0075).intersection(sg.Polygon([(0, 0.4), *_y[:, ::-1], (0, 0.8)]))), 0.010, 150)
 # ---- side windows, seen from the side: the dark band and what is in it
-TOP, BOT = L["dlotop"][:, [0, 2]], L["dlobot"][:, [0, 2]]
-dlo = closed(np.concatenate([TOP[:1], curve(TOP[1:], 1, 260), curve(BOT[::-1], 2, 120)]), 0.0035, 420)
+# (their outline, dlo, stands in surfaces.py)
 
 
 def _inner():
@@ -125,15 +124,18 @@ TL = PchipInterpolator([30, 45, 48, 50.6, 52.3, 54.2, 57.8, 63.7, 69.9, 76.3, 86
 low_f = lambda P: np.interp(polar(P, True)[1], [0, 0.30, 0.40, 0.46, 0.50, 0.54, 0.62, 0.90, 0.97, 1.12, 1.5], [0.1590, 0.1610, 0.1690, 0.1790, 0.1940, 0.2110, 0.2150, 0.1680, 0.1680, 0.1640, 0.1620])  # lower edges of both bumpers
 low_r = lambda P: np.interp(polar(P, False)[1], [0, 0.45, 0.62, 0.76, 0.84, 1.0, 1.2, 1.5], [0.300, 0.2920, 0.2920, 0.2920, 0.2850, 0.2420, 0.2360, 0.2340])
 
-# ---- crisp edges, as functions that are 0 on them, and how far from them the surface is itself again: the boot lid's lip, the upper edge
+# ---- crisp edges, as functions that are 0 on them, and how far from them the surface is itself again: the boot lid's lip, the lower edge
 # of the air outlet, both creases along the side, the edge of the bonnet's dome. They are kept as lines when the mesh is thinned out, and each side has its own normals
-_lip = lambda P: face(P[:, 1], P[:, 2]) - P[:, 0] - P[:, 2] + deck(P[:, 0], P[:, 1])  # where the lid's face meets its top
+def _lip(P):  # where the lid's face meets its top, and beside the lid the wing's side its top
+    return np.where(np.abs(P[:, 1]) < 0.589, face(P[:, 1], P[:, 2]) - P[:, 0], flanks(P)[0] - flare(P)) - P[:, 2] + deck(P[:, 0], P[:, 1])
+
+
 _else = lambda ok, v: np.where(ok, v, 0.5)
 _flank = lambda P, a, b: (P[:, 0] < -a) & (P[:, 0] > -b) & (np.abs(P[:, 1]) > 0.6) & (P[:, 2] > 0.70) & (P[:, 2] < 0.95)
 CRISP = (
-    (lambda P: _else((P[:, 0] < -3.55) & (np.abs(P[:, 1]) < 0.572) & (P[:, 2] > 0.95), _lip(P)), 0.0060),
-    (lambda P: _else((P[:, 0] < -0.346) & (P[:, 0] > -0.585) & (np.abs(P[:, 1]) > 0.8) & (P[:, 2] > 0.66) & (P[:, 2] < 0.80), P[:, 2] - ventup(P[:, 0])), 0.0025),
-    (lambda P: _else(_flank(P, 0.46, 3.42), P[:, 2] - crestline(P[:, 0])), 0.0035),
+    (lambda P: _else((P[:, 0] < -3.55) & (np.abs(P[:, 1]) < 0.655) & (P[:, 2] > 0.95), _lip(P)), 0.0120),
+    (lambda P: _else((P[:, 0] < -0.455) & (P[:, 0] > -0.670) & (np.abs(P[:, 1]) > 0.8) & (P[:, 2] > 0.49) & (P[:, 2] < 0.60), P[:, 2] - ventlow(P[:, 0])), 0.0030),
+    (lambda P: _else(_flank(P, 0.346, 3.42), P[:, 2] - crestline(P[:, 0])), 0.0035),
     (lambda P: _else(_flank(P, 0.60, 3.42), P[:, 2] - footline(P[:, 0])), 0.0035),
     (lambda P: _else((P[:, 0] > -0.60) & (P[:, 0] < 0.20) & (P[:, 2] > 0.80) & (np.abs(P[:, 1]) < 0.45), ridge(P[:, 0], P[:, 1])), 0.0030),
 )
@@ -180,11 +182,12 @@ def sided(F, P, side=None):
             continue
         p, v = P[k], g(P[k])
         d, n = M.grad(g, p), M.normals(F, p)
-        d = d - n * (d * n).sum(1)[:, None]
-        l = np.maximum(np.linalg.norm(d, axis=1), 0.3)
-        r = v / l  # distance from the edge
+        l = np.maximum(np.linalg.norm(d - n * (d * n).sum(1)[:, None], axis=1), 0.3)  # v / l: distance from the edge
         t = np.where(v > 0, 1, -1) if side is None else np.where(side[k, i] != 0, side[k, i], np.where(v > 0, 1, -1))
-        Q[k] += (d / l[:, None]) * np.where(np.abs(r) < off, t * off - r, 0)[:, None]
+        goal, q = np.where(np.abs(v / l) < off, t * off * l, v), p
+        for a in (0.25, 0.5, 0.75, 1.0):  # along the surface, step by step: right on the edge its normal says nothing about either side
+            q = tip(F, lambda X: g(X) - (v + a * (goal - v)), q, 3)
+        Q[k] += q - p
     N = M.normals(F, P)
     k = np.abs(Q - P).max(1) > 0
     N[k] = M.normals(F, M.project_on(F, Q[k], 3))
@@ -330,11 +333,12 @@ if __name__ == "__main__":
         V, T, K = cut(V, T, K, g, body)
     print("inner cuts", len(T), "%.1fs" % (time.time() - t0))
     I = {k: side(V, T, g) for k, g in cuts.items()}
-    take("paint", body, V, T, ~(I["dlo"] | I["ws"] | I["rs"] | I["bowl"] | I["roof"]), 0.00030, 0.12, 12.0, 1.0, crisp=True)
-    take("roof", body, V, T, I["roof"] & I["roofI"], 0.00030, 0.16, 12.0, 1.0)
-    take("seam", body, V, T, I["roof"] & ~I["roofI"], 0.0004, 0.16, 16.0)
+    c = V[T].mean(1)  # the narrow strips in front of and behind the roof panel are black like its seams
+    strip = (c[:, 2] > 1.2) & (c[:, 1] < np.interp(-c[:, 0], -SEAM[:, 0], SEAM[:, 1])) & ((sdf(XY2(c), wsO) < 0.016) | (sdf(XY2(c), rsO) < 0.016)) & ~(I["ws"] | I["rs"] | I["roof"])
+    take("paint", body, V, T, ~(I["dlo"] | I["ws"] | I["rs"] | I["bowl"] | I["roof"] | strip), 0.00030, 0.12, 12.0, 1.0, crisp=True)
+    take("roof", body, V, T, I["roof"] & I["roofI"], 0.00020, 0.075, 6.0, 1.0)
+    take("seam", body, V, T, (I["roof"] & ~I["roofI"]) | strip, 0.0004, 0.16, 16.0)
     take("bowls", body, V, T, I["bowl"], 0.00015, 0.022, 8.0)
-    take("ring", body, V, T, I["dlo"] & ~I["dloI"], 0.0005, 0.14, 22.0, 1.5)
     take("rubber", body, V, T, I["dloI"] & ~(I["gF"] | I["pillar"] | I["gB"]))
     take("glassF", body, V, T, I["gF"], smooth_=0.7)
     take("pillar", body, V, T, I["pillar"], smooth_=1.0)

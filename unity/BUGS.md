@@ -25,7 +25,8 @@ Updated with every milestone. Newest first within each section.
 
 ## Graphics upgrade (22 Dec 2026)
 
-- **The garage holds three cars: Audi A4 B5, Opel Zafira B and BMW E46 Coupé** (owner's requests, 25, 27 and 28 Dec 2026). The six parametric
+- **The garage holds four cars: Audi A4 B5, Opel Zafira B, BMW E46 Coupé and BMW M4 F82** (owner's requests, 25, 27 and 28 Dec 2026 and
+  2 Jan 2027). The six parametric
   cars of the web game were in it before; to bring one back, add it to `GARAGE` in `tools/export-cars/export.ts` and run
   `npm run export-cars`. Models are glTF, imported by glTFast. At load time every glTF material is converted to the car's own shader (`MaterialLibrary.FromGltf`,
   see "Car material"): glTFast's own shaders drew nothing in the first web build.
@@ -89,6 +90,24 @@ Updated with every milestone. Newest first within each section.
   and the wings without dents, its lip runs over the full width, and a hidden bend across the roof and the dips beside both windows
   are gone. Against four photographs the back's outline lies within 2 cm, mostly within 1; a fifth, whose viewpoint could not be
   pinned down well, differs by up to 5 cm at the bumper.
+
+## BMW M4 F82, id `bmw-f82` (2 Jan 2027)
+
+- **Own model, built by scripts** (`tools/build-car/f82`, about 169k triangles, 66k while driving): the coupé before its facelift, with
+  the carbon roof, the domed bonnet, the air outlets in the wings, black five-spoke double wheels and blue brakes. Length, width, height and
+  wheelbase are the published ones; the lines were traced from free photographs of M4s and, for the parts they share, of the saloon M3
+  (F80) and the plain 4 Series (F32), and fitted to them in 3D. The photographs are not in the repository. The cabin is simplified, the
+  underside plain, and all four wheels are alike (the real rear tyres are 2 cm wider).
+- **Not certain:** nose and rear bumper may be 1 to 2 cm off, because the photographs contradict each other there. The roof's dome comes from
+  its outline in four photographs, held to the published height. Estimated: depth and fins of the diffuser, wheel offsets, the rear
+  track, where the third brake light sits, the wipers' place, most of the cabin.
+- **Name, badge and lettering are trademarks**, there at the owner's request (private project), like those of the other cars.
+- **Data sheet:** 431 PS, 1537 kg with the double-clutch gearbox, rear-wheel drive; 52 % of the weight in front is assumed. In the game it is
+  the quickest of the four: 4.6 s to 100 km/h (Audi 5.6, E46 5.9, Opel 7.3), and a lap of Sulzbach takes the test driver about ten
+  seconds less. It holds the most grip and steers the quickest into a slide.
+- **Its sound is no recording of an M4:** no free one was found. It is made of the real cycles of an older M3's straight six, sent
+  through what two turbochargers do to an exhaust, with pops and bangs of real explosions and the sigh of a real blow-off valve
+  (`tools/build-sound/m4.py`, and its README for what is assumed). Judged by measurements only, never by ear.
 
 ## Sound of the Audi (26 Dec 2026)
 
@@ -392,7 +411,7 @@ Asked for by the owner. Each car drives with dipped headlamps, on both maps and 
   the surfaces get from sun and sky, in the same pass: no more draw calls.
 - **Stronger than in reality.** In the sun of this evening one would hardly see real headlamps on the road; here one should. In the
   shade they are seen best. **Known:** nothing throws a shadow in this light, and puddles do not mirror the lamps themselves.
-- **The lamps of the cars** (`Beam` in `tools/build-car/assemble.py`): the Audi's and the BMW's outer lens, bluish white as xenon is, and the
+- **The lamps of the cars** (`Beam` in `tools/build-car/assemble.py`): the Audi's and the E46's outer lens, bluish white as xenon is, the M4's, white as light-emitting diodes are, and the
   Opel's outer reflector, yellowish as halogen is. They shine in the garage as well. High beams, fog lamps and the rear lamps stay off, the
   ghost car has no lights.
 - **Light in the houses:** 3,600 window panes in the town have a lit room behind them, in about every other house and most shops. Who is at home is made up

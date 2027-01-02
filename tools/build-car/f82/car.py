@@ -33,26 +33,34 @@ FRONT, BACK_ = L["gapA"][:, [0, 2]], L["gapB"][:, [0, 2]]
 DOOR = [np.concatenate([[(-0.7190, 0.9080)], FRONT[1:], [(-0.6390, 0.2800)]]), np.concatenate([[(-1.9680, 0.9700)], BACK_[1:], [(-1.8600, 0.3100)]])]
 _h = L["hoodfront"][L["hoodfront"][:, 1] > 0]
 BONNET = np.concatenate([[(float(np.interp(0, L["hoodfront"][::-1, 1], L["hoodfront"][::-1, 0])), -0.02)], _h[::-1][:, :2], [(0.4650, 0.7140)], L["bonnetgap"][1:, :2], [(-0.6100, 0.7650)]])
-BOOT = np.concatenate([[(-3.2640, 0.5760)], L["bootside"][1:, :2], [(-3.6480, 0.5860), (-3.6600, 0.5800)]])
+CORNER = on45r(body, np.polyval(GAP45, [0.9775]), np.array([0.9775]))[0]  # the boot lid's corner at the end of its lip
+BOOT = np.concatenate([[(-3.2640, 0.5760)], L["bootside"][1:-2, :2], [(-3.5720, 0.6204), (-3.5950, 0.6155), (-3.6150, 0.6060), CORNER[:2] + [0.0030, 0]]])
 VIEWS = dict(paint=[(0, 1, 0.18), (0, 0.05, 1), (1, 0, 0.35), (-1, 0, 0.12)], rpaint=[(-1, 0.25, 0.1), (-0.25, 1, 0.1), (0, 0, 1)])
+
+
+def beside(n=90):
+    "the gap beside the boot lid on top, as far as the lid's corner"
+    p = on_top(BOOT, n)
+    p = p[p[:, 2] > 0.95]
+    return np.concatenate([p, p[-1] + (CORNER - p[-1]) * np.linspace(0, 1, 9)[1:, None]])
 
 
 def down():
     "the gap from the boot lid's corner down to the tail lamps, which it runs through"
-    z = np.linspace(0.984, 0.895, 40)
+    z = np.linspace(CORNER[2], 0.895, 40)
     return on45r(body, np.polyval(GAP45, z), z)
 
 
 def drawn():
     a, b = (on_side(d, 300) for d in DOOR)
-    return np.concatenate([a, b, on_top(BONNET, 900), on_top(BOOT, 300), down(), M.project_on(body, resample(L["fbumpgap"], 60), 3)])
+    return np.concatenate([a, b, on_top(BONNET, 900), beside(300), down(), M.project_on(body, resample(L["fbumpgap"], 60), 3)])
 
 
 def marks(shade, Q, part, near, px):
     "panel gaps, seams and the small covers, drawn into the brightness of the paint. Q: place of every pixel, px: its size"
     upper_ = part <= 1  # the body with the front bumper; 2 is the rear one
     wing = M.project_on(body, smooth(resample(L["fbumpgap"], 60), 4), 3)
-    d = near(*(on_side(p, 160) for p in DOOR), on_top(BONNET, 220), on_top(BOOT), down(), wing)
+    d = near(*(on_side(p, 160) for p in DOOR), on_top(BONNET, 220), beside(), down(), wing)
     line = np.clip(0.5 - (d - 0.0017) / (1.3 * px), 0, 1) * upper_
     halo = np.exp(-((d / 0.0070) ** 2)) * upper_
     # fine seams: between wing and pillar at the windscreen's corner, around the cover of the headlamp washer

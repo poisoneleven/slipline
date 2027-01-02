@@ -166,29 +166,53 @@ def wipers(K):
 
 
 def aerial(K):
-    "a fin on the roof, its back almost upright"
-    t = np.array([0.0, 0.03, 0.10, 0.22, 0.38, 0.56, 0.74, 0.88, 0.96, 1.0])
-    x = -2.4080 - 0.1900 * t
-    top = np.interp(t, [0, 0.10, 0.25, 0.55, 0.90, 0.97, 1.0], [0.0, 0.0085, 0.0185, 0.0370, 0.0560, 0.0560, 0.0480])
-    w = np.interp(t, [0, 0.03, 0.10, 0.25, 0.50, 0.85, 1.0], [0.0020, 0.0070, 0.0125, 0.0180, 0.0200, 0.0165, 0.0135])
-    a = np.linspace(0, np.pi, 15)
-    c, s = np.cos(a), np.sin(a)
-    Y = w[:, None] * np.sign(c) * np.abs(c) ** 0.9 * (1 - 0.62 * s)
-    X = np.repeat(x[:, None], len(a), 1) - 0.010 * s * (t[:, None] > 0.95)
-    Z = zt(body, X.ravel(), Y.ravel()).reshape(X.shape) - 0.0015 + (top[:, None] + 0.0015) * s**0.85
+    "a shark's fin on the roof: a wide foot, a thin blade whose front rises in a curve and whose back falls in a hollow one"
+    t = np.array([0.0, 0.03, 0.08, 0.16, 0.27, 0.40, 0.53, 0.65, 0.74, 0.79, 0.82, 0.86, 0.91, 0.96, 1.0])
+    top = PchipInterpolator([0, 0.08, 0.20, 0.40, 0.60, 0.74, 0.795, 0.83, 0.88, 0.94, 1.0], [0.0015, 0.0105, 0.0235, 0.0410, 0.0535, 0.0595, 0.0600, 0.0500, 0.0360, 0.0225, 0.0110])(t)
+    foot_ = PchipInterpolator([0, 0.05, 0.15, 0.35, 0.60, 0.85, 0.95, 1.0], [0.0015, 0.0100, 0.0190, 0.0275, 0.0305, 0.0265, 0.0190, 0.0090])(t)
+    h = np.array([0.0, 0.06, 0.14, 0.26, 0.42, 0.60, 0.78, 0.90, 0.97, 1.0])
+    half = (0.20 + 0.80 * (1 - h) ** 2.0) * np.sqrt(1 - h**8)
+    h, half = np.r_[h, h[-2::-1]], np.r_[half, -half[-2::-1]]
+    X = np.repeat(-2.3950 - 0.2050 * t[:, None], len(h), 1)
+    Y = foot_[:, None] * half
+    Z = zt(body, X.ravel(), Y.ravel()).reshape(X.shape) - 0.0015 + (top[:, None] + 0.0015) * h
     V = np.stack([X, Y, Z], -1).reshape(-1, 3)
-    T = grid(len(t), len(a))
-    m = np.stack([X, 0 * Y, np.repeat(Z[:, :1], len(a), 1)], -1).reshape(-1, 3)
+    m = np.stack([X, 0 * Y, np.repeat(Z[:, :1], len(h), 1)], -1).reshape(-1, 3)
+    T = grid(len(t), len(h))
     K.add("GlossBlack", V, facing(V, T, V[T].mean(1) - m[T].mean(1)), angle=50)
-    E = V.reshape(len(t), len(a), 3)[-1]
-    T = fill(ccw(E[:, 1:]))
-    E = E if sg.Polygon(E[:, 1:]).exterior.is_ccw else E[::-1]
-    K.add("GlossBlack", E, facing(E, T, np.broadcast_to([-1.0, 0, 0], (len(T), 3))), angle=60)
+
+
+def frame(K):
+    """the dark frame around the side windows: a strip that begins at the paint's edge and ends below the glass. Along the bottom it
+    stands out as far as the door does, and a rubber lip closes the ledge between its upper edge and the glass"""
+    pane = lambda P: smax(H(P), 0.87 - P[:, 2], 0.045)  # the glass's surface, which goes on below the frame
+    near = sg.Polygon(dloI).exterior
+    keep = [0]
+    way = np.unwrap(np.arctan2(*(np.roll(dlo, -1, 0) - dlo).T[::-1]))
+    for i in range(1, len(dlo)):  # points close to each other only where the outline bends
+        if abs(way[i] - way[keep[-1]]) > np.radians(3.0) or np.linalg.norm(dlo[i] - dlo[keep[-1]]) > 0.055:
+            keep.append(i)
+    p = dlo[keep]
+    q = np.array([np.array(near.interpolate(near.project(sg.Point(a))).coords[0]) for a in p])
+    s = np.array([0.0, 0.10, 0.34, 0.56, 0.66, 0.74, 0.84, 0.94, 1.0])
+    X = p[:, None] + (q - p)[:, None] * s[None, :, None]
+    Y = ys(pane, *X.reshape(-1, 2).T).reshape(len(p), len(s))
+    e = np.maximum(ys(body, *p.T) - Y[:, 0], 0)
+    Y = Y + e[:, None] * (1 - ss(s, 0.60, 0.96)) - np.array([0.0035, 0.0012, 0.0010, 0.0010, 0.0012, 0.0015, 0.0020, 0.0028, 0.0090])
+    V = np.stack([X[..., 0], Y, X[..., 1]], -1)
+    n, m = len(p), len(s)
+    T = grid(n, m, True, False)
+    V = V.reshape(-1, 3)
+    T = facing(V, T, np.broadcast_to([0.0, 1.0, 0.35], (len(T), 3)))
+    lip = (T % m).min(1) >= 3
+    lip &= e[T // m].mean(1) > 0.006
+    K.add("GlossBlack", V, T[~lip], angle=42, mirror=True)
+    K.add("Trim", V, T[lip], angle=60, mirror=True)
 
 
 def build(K, PT):
     # ---- windows
-    K.add("GlossBlack", *withrim(moved(PT["ring"], -0.0015), r=0.0012, depth=0.008, skip=lambda p: np.abs(sdf(XZ(p), dlo)) < 0.003), mirror=True)
+    frame(K)
     K.add("Trim", *moved(PT["rubber"], -0.0046), mirror=True)
     K.add("Glass", *moved(PT["glassF"], -0.0050), mirror=True)
     K.add("GlossBlack", *withrim(moved(PT["pillar"], -0.0028), r=0.0008, depth=0.004), mirror=True)
@@ -207,6 +231,7 @@ def build(K, PT):
     aerial(K)
     # ---- fuel flap (right side only)
     q = np.array(rounded([(-2.8290, 0.9580), (-3.0560, 0.9550), (-3.0750, 0.8280), (-2.8360, 0.8240)], [0.034, 0.034, 0.030, 0.036], 8))
+    q = resample(q, step=0.005, closed=True)  # close together, because it runs over a crease
     P, n = surf(body, q[:, 0], q[:, 1], 0.0003)
     V, T = sweep(P, np.array([(-0.0015, -0.001), (0.0015, -0.001), (0.0015, 0.0002), (-0.0015, 0.0002)]), n, closed=True)
     K.add("Under", V * [1, -1, 1], T[:, ::-1], angle=30)

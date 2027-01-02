@@ -82,7 +82,7 @@ Nordschleife, built by `tools/build-ring` and fetched when it is chosen.
 | Reused | How |
 |---|---|
 | Vehicle model and the play-tested tuning | Ported line by line to C# at first; replaced on 24 Dec 2026 by the law measured from Drifto recordings. |
-| Car data sheets | Exported from `src/cars/cars.ts` by `npm run export-cars`; `VehicleParams.WithGameTune` turns them into handling. The Audi A4 B5 (id `osprey-95`), the Opel Zafira B (id `zafira-b`) and the BMW E46 (id `bmw-e46`) are Unity-only: their data sheets are in the same file (`HANDMADE`), their models come from `tools/build-car`. |
+| Car data sheets | Exported from `src/cars/cars.ts` by `npm run export-cars`; `VehicleParams.WithGameTune` turns them into handling. The Audi A4 B5 (id `osprey-95`), the Opel Zafira B (id `zafira-b`), the BMW E46 (id `bmw-e46`) and the BMW M4 F82 (id `bmw-f82`) are Unity-only: their data sheets are in the same file (`HANDMADE`), their models come from `tools/build-car`. |
 | Road projection queries | `TrackPath` (same approach as `src/world/Track.ts`). |
 | Bot drivers used as physics tests | The idea: `SteerBot` + `CoreTests` drive whole laps. |
 | Game rules (grass grip and drag, off-road distance) | `DriveSession`. |

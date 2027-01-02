@@ -9,7 +9,7 @@
 //                     pause, a crash and the results
 //   ghost             a run that ends with points has to drive along in the next one, and still after the page was loaded again,
 //                     until it is switched off in the settings
-//   cars:2            the garage's third car (0 is the first): from all sides, in another paint, behind the menu, sliding both ways
+//   cars:3            the garage's fourth car (0 is the first): from all sides, in another paint, behind the menu, sliding both ways
 //   menu              every scene behind the main menu
 //   tour:<metre>:<n>  n places along the lap, 400 m apart, with the test driver at the wheel
 //   ring:<metre>:<n>  the Nordschleife: it has to be fetched and built while a bar shows how far it is; then n places, 700 m apart
