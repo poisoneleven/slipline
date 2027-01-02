@@ -82,6 +82,30 @@ def vent(P):  # behind the opening the wing lies deeper and comes back out towar
     return 0.021 * ss(t, 0.0, 0.016) * (1 - ss(t, 0.03, 0.235)) * v * (np.abs(P[:, 1]) > 0.6)
 
 
+# ---- two creases run along the side, from the air outlet through the door's handle to the tail lamp: a crisp one above, a softer
+# one below, and between them a band that leans outwards. Their courses are the same within 2 mm in four straightened photographs
+SIDE = np.array(
+    # x, height of the upper crease, height of the lower one, how much the band leans against the rest (as a slope)
+    [(0.30, 0.744, 0.734, 0), (0.45, 0.757, 0.745, 0), (0.60, 0.7720, 0.7536, 0.09), (0.83, 0.7900, 0.7655, 0.18), (1.057, 0.8085, 0.7755, 0.18), (1.283, 0.8255, 0.7836, 0.17), (1.51, 0.8405, 0.7900, 0.17), (1.737, 0.8530, 0.7960, 0.17),
+     (1.963, 0.8632, 0.8036, 0.17), (2.077, 0.8677, 0.8090, 0.17), (2.19, 0.8720, 0.8160, 0.18), (2.303, 0.8765, 0.8262, 0.19), (2.417, 0.8808, 0.8400, 0.21), (2.53, 0.8848, 0.8565, 0.24), (2.643, 0.8882, 0.8705, 0.27), (2.734, 0.8910, 0.8790, 0.29),
+     (2.825, 0.8936, 0.8833, 0.30), (3.074, 0.8980, 0.8890, 0.28), (3.25, 0.9000, 0.8912, 0.22), (3.42, 0.9012, 0.8925, 0)]
+).T
+_upper, _lower, _lean = (PchipInterpolator(SIDE[0], q) for q in SIDE[1:])
+crestline, footline = (lambda x, f=f: f(np.clip(-x, 0.30, 3.42)) for f in (_upper, _lower))
+
+
+def swage(P):
+    "how far the side stands out (or in) there: out at the upper crease, in at the lower one, so that its mean place stays the measured one"
+    x, z = P[:, 0], P[:, 2]
+    k = _lean(np.clip(-x, 0.30, 3.42))
+    a, b = crestline(x), footline(x)
+    u = 0.5 * k * (a - b)
+    band = 0.5 * k * (2 * z - a - b)
+    r = smin(u * np.clip(1 - (z - a) / 0.085, 0, 2) ** 2, band, 0.0007)
+    r = smax(r, -u * np.clip(1 - (b - z) / 0.115, 0, 2) ** 2, 0.0014)
+    return np.where((np.abs(P[:, 1]) > 0.6) & (z > 0.60) & (z < 1.01), r, 0)
+
+
 # ---- nose and tail are measured as distances from two upright axes, so that they run round the corners without a seam
 AXF, AXR = -0.05, -2.85
 
@@ -150,7 +174,7 @@ def U(P, plain=False):
     side = side + a * (rf - s["PF"](z, tf) - step(P, tf, True) * s["BF"](0 * tf, tf))
     side = side + b * (rr - s["PR"](z, tr) - step(P, tr, False) * s["BR"](0 * tr, tr))
     f = smax(side, z - deck(x, y), radius(x, tf, tr))
-    return f if plain else f - flare(P) + dent(P) + vent(P)
+    return f if plain else f - flare(P) + dent(P) + vent(P) - swage(P)
 
 
 # ---- sill: a narrow hollow below the door, then an edge that stands out, rounded below

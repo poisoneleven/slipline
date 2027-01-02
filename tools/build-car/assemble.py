@@ -18,6 +18,7 @@ ARG = [a for a in ARG if a not in ("fast", "embed")]
 OUT = ARG[0] if ARG else ID + ".glb"
 TEX = int(ARG[1]) if len(ARG) > 1 else 2048
 CGF = REAR * WB  # front axle to centre of mass
+HIGH = ZW if isinstance(ZW, dict) else dict(F=ZW, R=ZW)  # heights of the wheel centres
 
 
 def pose(P):
@@ -121,11 +122,12 @@ for m, (V, T, N, uv) in K.merged().items():
     if m not in ("Glass", "LampGlass"):
         addocc(pose(V), T)
 AXLE = dict(F=(0, TF), R=(-WB, TR))
+turning = lambda w: "spin" + w if "spin" + w in WH else "spin"  # some cars have wider wheels behind than in front
 for w, (x, y) in AXLE.items():
-    for k in ("spin", "disc" + w, "cal" + w):
+    for k in (turning(w), "disc" + w, "cal" + w):
         for m, (V, T, N, uv) in WH[k].merged().items():
             for s in (1, -1):
-                c = np.array([x, s * y, ZW])
+                c = np.array([x, s * y, HIGH[w]])
                 addocc(V * ([1, s, 1] if k == "cal" + w else [s, s, 1]) + c, T, None if k == "cal" + w else c)
 n = 0
 OV = []
@@ -204,7 +206,7 @@ def ambient(Q, N, nd=160, size=1150, OV=OV):
     U = unit(np.where(np.abs(z)[:, None] < 0.95, np.cross(D, [0, 0, 1.0]), np.cross(D, [1.0, 0, 0])))
     rad = np.where(z > 0, 1.0, 0.30)  # sky above, light from the ground below
     f = lambda A: np.ascontiguousarray(A, float)
-    num, den = _ambient(f(Q), f(N), f(OV), np.ascontiguousarray(OT, np.int64), D, U, np.cross(D, U), rad, size, int(size * 0.72), size / 5.0, np.array([-1.36, 0, 0.6]), 0.0065, nb.get_num_threads())
+    num, den = _ambient(f(Q), f(N), f(OV), np.ascontiguousarray(OT, np.int64), D, U, np.cross(D, U), rad, size, int(size * 0.72), size / 5.0, np.array([-WB / 2, 0, 0.6]), 0.0065, nb.get_num_threads())
     return num.sum(0) / np.maximum(den.sum(0), 1e-9)
 
 
@@ -334,6 +336,12 @@ PLAIN = dict(
     BadgeWhite=((0.74, 0.75, 0.76), 0.0, 0.18),
     Beam=((0.8, 0.8, 0.8), 0.0, 0.2, BEAM),  # the dipped headlamps, which are on: the lamp's cover takes away most of it …
     BeamRim=((0.5, 0.5, 0.5), 0.0, 0.2, tuple(c * c * c * 1.1 / GLOW for c in BEAM)),  # … and the edge of their lens, where one sees the colour
+    Carbon=((0.0125, 0.0128, 0.0138), 0.0, 0.22),  # carbon fibre under clear varnish
+    Reflector=((0.300, 0.0065, 0.0090), 0.0, 0.14),
+    DarkRim=((0.100, 0.103, 0.112), 0.9, 0.30),
+    CaliperBlue=((0.010, 0.090, 0.450), 0.15, 0.30),
+    BadgeSky=((0.060, 0.290, 0.620), 0.1, 0.20),
+    BadgeRed=((0.560, 0.012, 0.018), 0.1, 0.20),
 )
 FIELDS = 32  # places in the table
 FIELD = 4  # pixels: a field is larger than one, so that neighbours never mix
@@ -410,7 +418,7 @@ def both(a, b):
     return k
 
 
-SPIN = {w: both(WH["spin"], WH["disc" + w]) for w in AXLE}
+SPIN = {w: both(WH[turning(w)], WH["disc" + w]) for w in AXLE}
 
 
 def wheels_seen(turns=6):
@@ -421,7 +429,7 @@ def wheels_seen(turns=6):
         c, s = np.cos(2 * np.pi * i / turns), np.sin(2 * np.pi * i / turns)
         R = np.array([[c, 0, -s], [0, 1, 0], [s, 0, c]])
         around = np.concatenate([V if at is None else (V - at) @ R + at for (V, T), at in zip(occ, centre)])
-        Q = [((V @ R if spin else V) + [*AXLE[w], ZW], N @ R if spin else N) for w, spin, m, V, N in L]
+        Q = [((V @ R if spin else V) + [*AXLE[w], HIGH[w]], N @ R if spin else N) for w, spin, m, V, N in L]
         for (w, spin, m, V, N), a in zip(L, ambients(Q, 24 if FAST else 64, around)):
             out[w, spin][m] = out[w, spin].get(m, 0) + a / turns
     return out
@@ -431,12 +439,12 @@ seen = wheels_seen()
 print("and of the wheels %.1fs" % (time.time() - t0))
 for nm, s, x, y in (("WheelFL", 1, 0, TF), ("WheelFR", -1, 0, TF), ("WheelRL", 1, -WB, TR), ("WheelRR", -1, -WB, TR)):
     w = nm[5]
-    pv = g.node(nm, root, None, (s * y, ZW, x + CGF))
+    pv = g.node(nm, root, None, (s * y, HIGH[w], x + CGF))
     g.node("Spin", pv, g.mesh(nm, wheel(SPIN[w], s, seen[w, True], True)))
     g.node("Caliper", pv, g.mesh("Caliper" + nm[5:], wheel(WH["cal" + w], s, seen[w, False], False)))
 size = g.save(OUT)
 tri = sum(len(v[1]) for v in bodyparts.values())
-wt = sum(WH[k].count()[m] for k in ("spin", "discF", "calF") for m in WH[k].count())
+wt = sum(WH[k].count()[m] for k in (turning("F"), "discF", "calF") for m in WH[k].count())
 print({m: len(v[1]) for m, v in bodyparts.items()})
 print(
     "body %d triangles, wheel %d, total %d; file %.2f MB; %.1fs" % (tri, wt, tri + 4 * wt, size / 1e6, time.time() - t0)

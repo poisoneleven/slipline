@@ -3,7 +3,7 @@ from front import *
 
 TS0, TS1 = -2.3930, -1.8380  # the lamps' picture covers this field, seen at 45 degrees
 TZ0, TZ1 = 0.7380, 0.9300
-LEDS = (400, 452)  # a bright place of that picture of 1024 x 512, for the third brake light
+LEDS = (560, 401)  # a bright place of that picture of 1024 x 512, for the third brake light
 
 
 def glassR(P):

@@ -149,12 +149,20 @@ if __name__ == "__main__":
         p[b] += d[b] * np.minimum(0.0016 / np.maximum(np.linalg.norm(d[b], axis=1), 1e-9), 0.5)[:, None]
         return p
 
+    def pieces(V, T, least):
+        "without its separate pieces of fewer triangles: hollows inside the body, crumbs beside a cut"
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+
+        l = connected_components(coo_matrix((np.ones(2 * len(T)), (np.r_[T[:, 0], T[:, 1]], np.r_[T[:, 1], T[:, 2]])), (len(V),) * 2), False)[1][T[:, 0]]
+        return compact(V, T[np.bincount(l)[l] >= least])
+
     def take(name, F, V, T, sel, eps=0.00035, maxlen=0.14, angle=16.0, smooth_=0):
         if not sel.any():
             print("empty", name)
             return
         v, t = compact(V, T[sel])
-        v, t = tidy(v, t)
+        v, t = pieces(*tidy(v, t), 20)
         n = M.normals(F, v)
         a = len(t)
         v, t, n = simplify(v, t, n, eps=eps, maxlen=maxlen, angle=angle)
@@ -176,6 +184,7 @@ if __name__ == "__main__":
     gVent = lambda P: where((P[:, 1] > 0.6) & (P[:, 0] > -1), sdf(XZ(P), ventO))
     # --- body with the front bumper: one skin, the gaps in it are drawn
     V, T = M.iso(body, (-4.02, -0.03, 0.14), (0.84, 0.98, 1.44), H_, 2)
+    V, T = pieces(V, T, len(T) // 2)
     a = len(T)
     V, T, _ = refine(body, V, T, M.normals(body, V), 2.5, 0.0045, 2, bend=5)  # finer where the surface bends sharply
     print("mesh", a, len(T), "%.1fs" % (time.time() - t0))
@@ -189,6 +198,8 @@ if __name__ == "__main__":
         *((lambda P, d=d: crest(P) - d) for d in (-0.012, 0.0, 0.012)),
         *((lambda P, d=d: where(top(P) & (np.abs(P[:, 1]) > 0.22), np.abs(P[:, 1]) - crease_(np.clip(P[:, 0], -0.62, 0.62)) - d)) for d in (-0.012, 0.0, 0.012)),
         *((lambda P, d=d: where((P[:, 0] < -0.33) & (P[:, 0] > -0.62) & (P[:, 1] > 0.8) & (P[:, 2] > 0.66), P[:, 2] - np.interp(-P[:, 0], [0.346, 0.383, 0.459, 0.576, 0.70], [0.727, 0.736, 0.748, 0.755, 0.757]) + d)) for d in (0.0, 0.010, 0.020)),
+        *((lambda P, d=d: where((P[:, 0] < -0.42) & (P[:, 0] > -3.45) & (P[:, 1] > 0.6) & (P[:, 2] > 0.70) & (P[:, 2] < 0.95), P[:, 2] - crestline(P[:, 0]) - d)) for d in (-0.0035, 0.0, 0.0035)),
+        *((lambda P, d=d: where((P[:, 0] < -0.50) & (P[:, 0] > -3.45) & (P[:, 1] > 0.6) & (P[:, 2] > 0.70) & (P[:, 2] < 0.95), P[:, 2] - footline(P[:, 0]) - d)) for d in (-0.0070, 0.0)),
         *((lambda P, d=d: where((P[:, 0] > 0.15) & (P[:, 2] > 0.44) & (P[:, 2] < 0.62) & (polar(P, True)[1] < 1.15), 0.02 * (slope(P, True) - d))) for d in (0.0, 0.5, 0.75, 1.0, 1.25, 1.5)),
     ):
         V, T, K = cut(V, T, K, g, body)

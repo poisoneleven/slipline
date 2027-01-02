@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Builds a car from the scripts in its folder and writes the game model (about 30 s on four cores).
-#   build.sh <audi|zafira|e46> [model.glb]
+#   build.sh <audi|zafira|e46|f82> [model.glb]
 # Tested with Python 3.13. The libraries go into work/, which git ignores; set PYTHON to use your own environment.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-car="${1:?which car: audi, zafira or e46}"
+car="${1:?which car: audi, zafira, e46 or f82}"
 id="$(sed -n 's/^ID = "\(.*\)"$/\1/p' "$here/$car/car.py")"
 out="$(realpath -m "${2:-$here/../../unity/Assets/Slipline/Resources/Slipline/Cars/$id.glb}")"
 if [ -z "${PYTHON:-}" ]; then
