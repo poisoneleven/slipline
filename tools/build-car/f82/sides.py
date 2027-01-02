@@ -6,11 +6,7 @@ from screen import DEEP, PANEL, panel
 ccw = lambda q: q if (q[:, 0] * np.roll(q[:, 1], -1) - q[:, 1] * np.roll(q[:, 0], -1)).sum() > 0 else q[::-1]
 plain = lambda p: U(p, True) - flare(p)  # the side without its small hollows
 
-# ---- the mirror: its outlines seen from the side, from the front and from above, measured in four photographs
-SIDE = A_((-0.9300, 0.9180), (-0.9350, 0.9600), (-0.9420, 0.9970), (-0.9560, 1.0320), (-0.9820, 1.0580), (-1.0200, 1.0690), (-1.0600, 1.0670), (-1.1500, 1.0580), (-1.1500, 0.9180))  # x, z
-FRONT = A_((1.0110, 0.9720), (1.0110, 0.9960), (1.0060, 1.0180), (0.9930, 1.0380), (0.9700, 1.0530), (0.9350, 1.0630), (0.8850, 1.0690), (0.8200, 1.0730), (0.7300, 1.0760), (0.7300, 1.0650), (0.7800, 1.0610), (0.8080, 1.0500), (0.8290, 1.0310), (0.8420, 1.0080), (0.8480, 0.9850), (0.8420, 0.9690), (0.8270, 0.9630), (0.7800, 0.9630), (0.7800, 0.9190), (0.8700, 0.9200), (0.9400, 0.9240), (0.9800, 0.9320), (1.0030, 0.9480))  # y, z: with both arms
-TOPV = A_((-0.9280, 0.7200), (-0.9300, 0.8500), (-0.9360, 0.9000), (-0.9500, 0.9450), (-0.9760, 0.9800), (-1.0180, 1.0030), (-1.0750, 1.0130), (-1.1500, 1.0120), (-1.1500, 0.8660), (-1.0900, 0.8600), (-1.0500, 0.8450), (-1.0200, 0.8000), (-1.0000, 0.7200))  # x, y
-SIDE, FRONT, TOPV = (closed(p, 0.002, 220) for p in (SIDE, FRONT, TOPV))
+# ---- the mirror: measured in four photographs from the front, from the side and from behind
 TILT = np.radians(7.3)
 C0 = np.array([-1.0960, 0.9390, 0.9950])  # middle of its glass
 MU, MF = np.array([-np.sin(TILT), np.cos(TILT), 0]), np.array([np.cos(TILT), np.sin(TILT), 0])
@@ -22,21 +18,30 @@ def rmax(a, b, r):  # like max, the edge between both rounded with a radius
 
 
 def house(P):
+    "one round shell over front, top and outer end, a flat underside; towards the door an upper and a lower arm with an opening between them"
     x, y, z = P.T
-    lean = 0.030 * (1 - ss(y, 0.76, 0.87)) * ss(z, 0.97, 1.03)  # the upper arm reaches forward
-    k = 0.0035 + 0.0265 * ss(y, 0.850, 0.905)
-    f = sdf(np.stack([y, z], 1), FRONT)
-    s = sdf(np.stack([x - lean, z], 1), SIDE)
-    t = sdf(np.stack([x - lean, y], 1), TOPV)
-    return smax(smax(f, s, k), t, k)
+    x = x - 0.030 * (1 - ss(y, 0.74, 0.87)) * ss(z, 0.97, 1.05)  # the upper arm reaches forward
+    o = np.maximum(y - 0.790, 0)
+    front = (x + 0.9270 + 0.150 * (z - 0.918) + 0.62 * o * o) / 1.012
+    top = z - 1.0770 + 0.045 * np.maximum(y - 0.740, 0) + 0.10 * np.maximum(-1.02 - x, 0)
+    out = y - 1.0130 + 0.05 * np.abs(z - 0.985)
+    R, n = np.array([0.062, 0.050, 0.064])[:, None], 2.3
+    q = np.stack([front, top, out]) / R + 1
+    f = (np.where(q.max(0) > 0, (np.maximum(q, 0) ** n).sum(0) ** (1 / n), q.max(0)) - 1) * 0.056
+    f = rmax(f, 0.9180 + 0.055 * np.maximum(y - 0.905, 0) + 0.05 * np.maximum(-1.03 - x, 0) - z, 0.016)
+    h = (np.maximum(np.abs(y - 0.730) / 0.1160, 1e-4) ** 2.5 + np.maximum(np.abs(z - 1.0120) / 0.0490, 1e-4) ** 2.5) ** (1 / 2.5)
+    f = rmax(f, (1 - h) * 0.060, 0.008)  # the opening
+    a, b = -0.9960 - x, 0.8600 - y  # behind the arms
+    return rmax(f, -rmax(-a, -b, 0.030), 0.010)
 
 
-SPLIT = lambda P: P[:, 2] - np.where(P[:, 1] < 0.853, np.interp(P[:, 2], [0.975, 0.99], [1.2, 0.5]), np.interp(P[:, 1], [0.853, 0.868, 0.890, 0.930, 0.960, 1.02], [0.9640, 0.9640, 0.9700, 0.9880, 0.9920, 0.9920]))  # painted above, black below
+_edge = PchipInterpolator([0.72, 0.800, 0.840, 0.858, 0.880, 0.905, 0.930, 0.955, 1.03], [1.0200, 1.0120, 0.9890, 0.9720, 0.9670, 0.9730, 0.9850, 0.9915, 0.9925])
+SPLIT = lambda P: P[:, 2] - _edge(np.clip(P[:, 1], 0.72, 1.03))  # painted above, with the upper arm; black below, with the lower one
 
 
 def mirror(K):
     F1 = lambda P: rmax(house(P), -back(P), 0.0035)
-    V0, T0 = M.iso(F1, (-1.125, 0.725, 0.912), (-0.915, 1.022, 1.084), 0.0032, 3)
+    V0, T0 = M.iso(F1, (-1.125, 0.725, 0.910), (-0.890, 1.022, 1.088), 0.0027, 3)
     well = lambda P: np.where((back(P) < 0.004) & (P[:, 1] > 0.86), -house(P) - 0.0070, -0.01)  # the hollow for the glass is built below
     V0, T0, _ = split(V0, T0, well, snap=0.2)
     V0, T0 = compact(V0, T0[side(V0, T0, well)])
@@ -45,7 +50,7 @@ def mirror(K):
         sel = side(V, T, h) == (mat != "Paint")
         v, t = compact(V, T[sel])
         v, t = tidy(v, t)
-        v, t, n = simplify(v, t, M.normals(F1, v), eps=0.0004 if mat == "Paint" else 0.0007, maxlen=0.04 if mat == "Paint" else 0.06, angle=20 if mat == "Paint" else 35)
+        v, t, n = simplify(v, t, M.normals(F1, v), eps=0.0003 if mat == "Paint" else 0.0006, maxlen=0.03 if mat == "Paint" else 0.06, angle=20 if mat == "Paint" else 35)
         n = M.normals(F1, v)
         if mat == "Paint":
             v, t, n = refine(F1, v, t, n, 2.0, 0.007, 3)

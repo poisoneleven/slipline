@@ -181,7 +181,7 @@ def ez(k, y):
 
 _g = L["bootgap"][np.argsort(L["bootgap"][:, 2])]
 _gz = np.linspace(0.62, 1.0, 20)
-_gy = np.interp(_gz, _g[:, 2], _g[:, 1])
+_gy = np.interp(np.maximum(_gz, 0.672), _g[:, 2], _g[:, 1])  # below that the gap runs across the car
 
 
 def face(y, z):  # x of the boot lid's rear face

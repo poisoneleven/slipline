@@ -44,14 +44,25 @@ def build(K, PT):
     K.add("Carbon", *PT["roof"], mirror=True)
     V, T, N = PT["seam"]
     K.add("Trim", V - N * 0.0012, T, N, mirror=True)
-    # ---- a dark strip behind the gap above the rear bumper
-    A, B, _, OA, OB = edges(PT["rpaint"], lambda p: ~((p[:, 2] > 0.57) & (np.abs(p[:, 2] - tailline(p)) < 0.012)))
-    V, _, N = PT["rpaint"]
-    G = np.concatenate([V[A] - N[A] * 0.011 - OA * 0.002, V[B] - N[B] * 0.011 - OB * 0.002, V[B] - N[B] * 0.011 + OB * 0.016, V[A] - N[A] * 0.011 + OA * 0.016])
-    m = len(A)
-    i = np.arange(m)
-    T = np.concatenate([np.stack([i, i + m, i + 2 * m], 1), np.stack([i, i + 2 * m, i + 3 * m], 1)])
-    K.add("Under", G, facing(G, T, np.concatenate([N[A], N[A]])), angle=60, mirror=True)
+    # ---- dark strips behind the gap above the rear bumper, one from each side
+    for part, d in (("rpaint", 0.011), ("paint", 0.009)):
+        A, B, _, OA, OB = edges(PT[part], lambda p: ~((p[:, 0] < -2.9) & (p[:, 2] > 0.57) & (np.abs(p[:, 2] - tailline(p)) < 0.012)))
+        V, _, N = PT[part]
+        G = np.concatenate([V[A] - N[A] * d - OA * 0.002, V[B] - N[B] * d - OB * 0.002, V[B] - N[B] * d + OB * 0.016, V[A] - N[A] * d + OA * 0.016])
+        m = len(A)
+        i = np.arange(m)
+        T = np.concatenate([np.stack([i, i + m, i + 2 * m], 1), np.stack([i, i + 2 * m, i + 3 * m], 1)])
+        K.add("Under", G, facing(G, T, np.concatenate([N[A], N[A]])), angle=60, mirror=True)
+    y = np.r_[np.linspace(0, 0.40, 9), np.linspace(0.42, 0.56, 12)]  # and a dark band further in, which ends every look through it
+    z = foot(y)
+    q = np.stack([-np.gradient(z, y), np.ones(len(y))], 1)
+    q /= np.linalg.norm(q, axis=1)[:, None]
+    G = []
+    for s in (-0.030, 0.0, 0.030):
+        a, b = np.maximum(y + q[:, 0] * s, 0), z + q[:, 1] * s
+        G.append(np.stack([xb(body, a, np.maximum(b, 0.655)) + 0.026, a, b], 1))
+    V, T = np.concatenate(G), grid(3, len(y))
+    K.add("Under", V, facing(V, T, np.broadcast_to([-1.0, 0, 0], (len(T), 3))), mirror=True)
     # ---- walls of the hollows at the rear bumper's corners
     o = resample(holO, 150, closed=True)
     x = xb(bumper, o[:, 0], o[:, 1])
@@ -94,7 +105,7 @@ def build(K, PT):
     # ---- wheel wells: they follow the arch, closed towards the middle
     for w, c, A, yi, a0, a1, zl in ((0, WF, AF, 0.470, -104, 112, 0.172), (1, WR, AR, 0.470, -106, 104, 0.240)):
         a = np.radians(np.linspace(a0, a1, 36))
-        r = np.polyval(A, np.clip(a, -1.9, 1.9)) + 0.0045
+        r = np.polyval(A, np.clip(a, -1.9, 1.9)) + 0.0036
         x, z = c[0] + r * np.sin(a), c[1] + r * np.cos(a)
         sl = (x < -0.2) & (x > -2.6) & (z < zseam(x) + 0.003)  # beside the sill panel
         r = np.where(sl, r - 0.0065, r)
@@ -102,10 +113,10 @@ def build(K, PT):
         out = ys(lambda P: U(P), x, z)
         s = bis(lambda y: sill(np.stack([x, y, np.clip(z, zseam(x) - 0.108, zseam(x) - 0.010)], 1)), 0 * x + 0.70, 0 * x + 0.99)
         out = np.where(sl, s + 0.004, out)
-        out = np.where(out < 0.6, 0.80, out) - 0.012
+        out = np.where(out < 0.6, 0.80, out)
         ring = lambda y, s=1.0: np.stack([c[0] + (x - c[0]) * s, 0 * x + y, c[1] + (z - c[1]) * s], 1)
-        G = np.concatenate([ring(out), ring(yi + 0.02), ring(yi, 0.95), np.stack([c[0] + (x - c[0]) * 0.95, 0 * x + yi, 0 * x + zl], 1)])
-        T = grid(4, len(a))
+        G = np.concatenate([ring(out - 0.0030, 1 - 0.0024 / 0.36), ring(out - 0.0110), ring(yi + 0.02), ring(yi, 0.95), np.stack([c[0] + (x - c[0]) * 0.95, 0 * x + yi, 0 * x + zl], 1)])
+        T = grid(5, len(a))
         m = np.array([c[0], 0.62, c[1] - 0.05])
         K.add("Under", G, facing(G, T, m - G[T].mean(1)), angle=50, mirror=True)
     # ---- floor
