@@ -51,6 +51,33 @@ shorter pipes, and filtered with the balance of overtones measured at the M3's e
 nine cracks, one at every second or third cylinder. Beside the Audi's they are shorter and sit higher (1.2 to 2.1 kHz instead of
 0.6 to 1.2 kHz for the bangs).
 
+## What the surroundings send back
+
+`around.py` works out for every second metre of a lap what walls, bridges and trees send back of the car's own sound, from which side
+and how much later, and where the road is wet. It follows the sound through the same houses, rails and trees that the game draws, so the
+workshops of both maps have to have run before. The game's files are `Slipline/Sound/around-town.bytes` and `around-ring.bytes`.
+
+```bash
+pip install numpy scipy pillow embreex
+python tools/build-sound/around.py town unity/Assets/Slipline/Resources/Slipline/Sound/around-town.bytes     # half a minute at most
+python tools/build-sound/around.py ring unity/Assets/Slipline/Resources/Slipline/Sound/around-ring.bytes
+python tools/build-sound/around.py town - 1230 3600          # only tells what these metres sound like
+```
+
+`Surroundings` reads the file and says how loud each part is where the car is; `EchoBank` makes the tones of a house front, a street,
+woods and the underside of a bridge; `SliplineAudio.jslib` sends the car's sound through them. Nobody has to drive to hear or to measure it:
+the tests let a robot drive, and `listen.mjs` plays that drive through the game's own sound player in a browser without a window.
+
+```bash
+dotnet unity/CoreTests/bin/Release/net8.0/CoreTests.dll --echo /tmp/drive town 3050 30 bmw-e46     # from metre 3050, 30 seconds
+node tools/build-sound/listen.mjs /tmp/drive          # /tmp/drive/with.wav
+node tools/build-sound/listen.mjs /tmp/drive dry      # /tmp/drive/dry.wav: the car alone
+```
+
+**What is measured, what is assumed.** Walls, distances, heights and trees are those of the maps. How much a wall, a hedge or a lawn
+swallows and how rough it is are usual values, not measured ones; small things like parked cars or signs are not in it. The ear is taken to
+be where the camera is. The street's rumble and the woods are played louder than worked out, or the engine would drown them.
+
 ## Sources
 
 | What | Recording | By | Licence |

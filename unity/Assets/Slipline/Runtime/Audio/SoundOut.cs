@@ -35,6 +35,9 @@ namespace Slipline
         [DllImport("__Internal")] static extern int SlipAudio_Song(string url, int bus);
         [DllImport("__Internal")] static extern void SlipAudio_SongSet(int id, float volume, float tau);
         [DllImport("__Internal")] static extern void SlipAudio_Bus(int bus, float volume, float tau);
+        [DllImport("__Internal")] static extern float SlipAudio_Rate();
+        [DllImport("__Internal")] static extern void SlipAudio_Echo(int[] answers, float[] later, int times);
+        [DllImport("__Internal")] static extern void SlipAudio_Around(float[] parts, int count, float tau);
         const bool Web = true;
 #else
         const bool Web = false;
@@ -280,6 +283,27 @@ namespace Slipline
             busTarget[(int)bus] = volume;
             busGlide[(int)bus] = Mathf.Max(0.005f, glide);
             _ = Host; // make sure the updater exists
+#endif
+        }
+
+        /// <summary>
+        /// Gives the car's sound something to come back from: walls, a street, woods, a bridge. Silent until <see cref="Around"/>.
+        /// Only in the web build, which mixes its sound itself.
+        /// </summary>
+        public static void MakeEcho(float[] later)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            int rate = (int)SlipAudio_Rate();
+            if (rate <= 0) return;
+            SlipAudio_Echo(System.Array.ConvertAll(Core.EchoBank.All(rate), a => SlipAudio_Clip(a, a.Length, rate)), later, later.Length);
+#endif
+        }
+
+        /// <summary>Glides to what comes back of the car now: the parts of <see cref="Core.Surroundings"/>, each compared with the car itself.</summary>
+        public static void Around(float[] parts, float glide = 0.04f)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            SlipAudio_Around(parts, parts.Length, glide);
 #endif
         }
 

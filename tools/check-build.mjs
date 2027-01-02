@@ -136,6 +136,13 @@ const report = async () => {
   if (!car) throw new Error("the game does not say how the car is driven");
   return car;
 };
+/** How loud walls on the left and on the right, a street, woods and a bridge answer the car's sound right now (see Surroundings.cs). */
+const echoes = async (where) => {
+  const all = await page.evaluate(() => (window.slipEcho || []).map((e) => e.now)), sum = (a, b) => Math.hypot(...all.slice(a, b)).toFixed(2);
+  if (all.length !== 14 || all.some((v) => !(v >= 0 && v < 2))) errors.push("the sound has no surroundings: " + all.join(" "));
+  else console.log(`${where}: of the car's sound comes back from the left ${sum(0, 5)}, right ${sum(5, 10)}, along the street ${sum(10, 11)}, woods ${sum(11, 13)}, bridge ${sum(13)}`);
+  return Math.hypot(...all);
+};
 /** A thumb on the steering bar, held at one place for a while; pulled down, it works the pedals. Returns what the car does then. */
 const steer = async (x, frames, name, down = 0) => {
   const cdp = await context.newCDPSession(page), at = (px, py = 0) => [{ id: 0, x: px, y: 765 + py }];
@@ -162,9 +169,11 @@ try {
   if (what === "play") {
     const menu = await look("menu"); await drawn(8);
     if (!moved(menu, await look("menu-later"))) errors.push("the menu's picture stands still");
+    if ((await echoes("menu")) > 0) errors.push("the menu echoes");
     await open("play", 5); await look("maps"); await tap(220, maps.town, 16);
     const start = await look("run"); await drawn(14);
     if (!moved(start, await look("run-later"))) errors.push("the run's picture stands still");
+    if ((await echoes("between the houses")) < 0.1) errors.push("the houses do not echo");
     await sharp();
     if (!song) errors.push("the menu's song was not loaded");
     const sound = await page.evaluate(() => window.slipAudio && window.slipAudio.state);
@@ -251,10 +260,10 @@ try {
   } else if (what === "ring") {
     await playRing(6, "ring-loading"); const start = await look("ring-countdown"); await drawn(30);
     if (!moved(start, await look("ring-run"))) errors.push("the car on the Nordschleife stands still");
-    for (let i = 0; i < +count; i++) { const s = +from + 700 * i; await tell("Visit", s); await drawn(6); await look("ring-" + s); }
+    for (let i = 0; i < +count; i++) { const s = +from + 700 * i; await tell("Visit", s); await drawn(6); await look("ring-" + s); await echoes("ring-" + s); }
   } else if (what === "tour") {
     await play("town", 3); await sharp();
-    for (let i = 0; i < +count; i++) { const s = +from + 400 * i; await tell("Visit", s); await drawn(6); await look("metre-" + s); }
+    for (let i = 0; i < +count; i++) { const s = +from + 400 * i; await tell("Visit", s); await drawn(6); await look("metre-" + s); await echoes("metre-" + s); }
   }
 } catch (e) { errors.push(String(e).slice(0, 400)); await look("stuck").catch(() => {}); }
 if (notes.size) console.log("\nnotes from the game:\n  " + [...notes].slice(0, 12).join("\n  "));

@@ -6,7 +6,7 @@
 // interrupts it (phone call, screen lock, switching apps).
 var SliplineAudio = {
   $SA: {
-    ctx: null, master: null, buses: [], clips: [], voices: [], groups: [], songs: [],
+    ctx: null, master: null, buses: [], clips: [], voices: [], groups: [], songs: [], car: null, echo: null,
 
     init: function () {
       if (SA.ctx) return true;
@@ -27,6 +27,7 @@ var SliplineAudio = {
       SA.master.connect(comp); comp.connect(out.first);
       var car = SA.ceiling(0.5, 0.95);
       car.last.connect(out.first);
+      SA.car = car.first;
       for (var i = 0; i < 4; i++) { var g = SA.ctx.createGain(); g.connect(i === 0 ? car.first : SA.master); SA.buses.push(g); }
       var resume = function () {
         if (SA.ctx.state !== "running" && !document.hidden) SA.ctx.resume();
@@ -214,6 +215,70 @@ var SliplineAudio = {
     else s.end = setTimeout(function () {
       if (s.src) { s.src.stop(); s.src.disconnect(); s.src = null; }
     }, 6000 * tau);
+  },
+
+  /** How many samples a second the player works with: the answers of an echo have to come in the same. */
+  SlipAudio_Rate: function () { return SA.init() ? SA.ctx.sampleRate : 0; },
+
+  /**
+   * What comes back of the car's sound from its surroundings. answers: clips (Core/Audio/EchoBank.cs), for the left and the right ear
+   * each: how a house front, a street, woods and a bridge answer a clap; later: how much later (s) walls are heard, one time
+   * for each distance. Every way starts with its own volume, so what is already in the air goes on sounding when the walls
+   * are gone, and nothing is ever cut off. All are silent until SlipAudio_Around.
+   */
+  SlipAudio_Echo: function (answers, later, times) {
+    if (!SA.ctx || SA.echo) return;
+    var c = SA.ctx, sends = [];
+    var send = function (wait, to, input) {
+      var g = c.createGain(), last = g;
+      g.gain.value = 0;
+      SA.buses[0].connect(g);
+      if (wait > 0) { last = c.createDelay(0.25); last.delayTime.value = wait; g.connect(last); }
+      last.connect(to, 0, input);
+      sends.push({ gain: g.gain, now: 0 });
+    };
+    var answer = function (k) { // left and right each go their own way through it
+      var l = SA.clips[HEAP32[(answers >> 2) + 2 * k]], r = SA.clips[HEAP32[(answers >> 2) + 2 * k + 1]];
+      var both = c.createBuffer(2, l.length, l.sampleRate), ears = c.createChannelMerger(2), space = c.createConvolver();
+      both.getChannelData(0).set(l.getChannelData(0)); both.getChannelData(1).set(r.getChannelData(0));
+      space.normalize = false; space.buffer = both;
+      ears.connect(space); space.connect(SA.car);
+      return { ears: ears, space: space };
+    };
+    var walls = answer(0), street = answer(1), woods = answer(2), under = answer(3);
+    for (var side = 0; side < 2; side++)
+      for (var i = 0; i < times; i++) send(HEAPF32[(later >> 2) + i], walls.ears, side);
+    // the other ear hears a wall, too: a little later, and duller, because the head is in the way
+    var apart = c.createChannelSplitter(2), across = c.createChannelMerger(2);
+    walls.space.connect(apart);
+    for (var ear = 0; ear < 2; ear++) {
+      var round = c.createDelay(0.01), dull = c.createBiquadFilter(), part = c.createGain();
+      round.delayTime.value = 0.0005; dull.type = "lowpass"; dull.frequency.value = 1800; dull.Q.value = 0.5; part.gain.value = 0.4;
+      apart.connect(round, ear); round.connect(dull); dull.connect(part); part.connect(across, 0, 1 - ear);
+    }
+    across.connect(SA.car);
+    // a street and a bridge are around both ears
+    var fill = function (wait, room) {
+      var one = c.createGain();
+      one.connect(room.ears, 0, 0); one.connect(room.ears, 0, 1);
+      send(wait, one, 0);
+    };
+    fill(0.12, street);
+    send(0.02, woods.ears, 0); send(0.02, woods.ears, 1);
+    fill(0, under);
+    SA.echo = window.slipEcho = sends; // the browser check looks at it
+  },
+
+  /** Glides to how loud each part of the echo is now: walls on the left, walls on the right, street, woods left and right, bridge. */
+  SlipAudio_Around: function (parts, count, tau) {
+    if (!SA.echo) return;
+    for (var i = 0; i < count && i < SA.echo.length; i++) {
+      var e = SA.echo[i], v = HEAPF32[(parts >> 2) + i];
+      if (v < 0.004) v = 0;
+      if (v === e.now || (v > 0 && Math.abs(v - e.now) < 0.02 * e.now)) continue; // nobody hears that
+      e.gain.setTargetAtTime(v, SA.ctx.currentTime, tau);
+      e.now = v;
+    }
   },
 
   /** Glides a bus (0 car, 1 effects, 2 menu clicks, 3 music) to a volume. */

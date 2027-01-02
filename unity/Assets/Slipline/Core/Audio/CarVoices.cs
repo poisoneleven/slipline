@@ -19,7 +19,7 @@ namespace Slipline.Core
         /// <summary>Loudness of the engine at full load: its loops are all equally loud, 16 dB below a bang's peak.</summary>
         const float EngineGain = 1.15f, TurboGain = 0.36f;
         /// <summary>Loudness of the loops made in code (SynthBank).</summary>
-        public const float Screech = 0.4f, Gravel = 0.38f, Road = 0.22f, Scrape = 0.55f;
+        public const float Screech = 0.4f, Gravel = 0.38f, Road = 0.22f, Scrape = 0.55f, Spray = 0.45f;
         static readonly string[] Names = { "pop ", "bang ", "shift ", "blowoff ", "flutter " };
         static readonly float[] Gains = { 0.95f, 2f, 1.5f, 0.75f, 0.75f };
         /// <summary>How far the pitch may stray, so that no two sound the same.</summary>

@@ -179,6 +179,7 @@ namespace Slipline
             world = next;
             world.gameObject.SetActive(true);
             world.LookFrom(s);
+            audio.Enter(on.fetched ? "ring" : "town", world.Road);
             look.Haze(world.HazeFrom, world.HazeTo, world.Farthest);
             chase.hills = on.fetched ? ring.Road : null;
             if (fx == null) fx = TyreEffects.Create(car, look, chase.GetComponent<Camera>());

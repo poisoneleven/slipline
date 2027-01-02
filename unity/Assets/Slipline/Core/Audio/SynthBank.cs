@@ -8,6 +8,7 @@ namespace Slipline.Core
     ///  - Tyre screech: a wavering tonal squeal over band-passed noise.
     ///  - Gravel: low rumble with stone crackle, for the grass and verge.
     ///  - Road: low-passed noise for tyre roar and wind at speed.
+    ///  - Spray: a bright hiss with the patter of drops, for tyres in water.
     /// Engine-free (float arrays), so the tests can render and check them.
     /// </summary>
     public static partial class SynthBank
@@ -100,6 +101,27 @@ namespace Slipline.Core
                 lp2 += (lp1 - lp2) * 0.06f;
                 float swell = 0.8f + 0.2f * MathF.Sin(2f * MathF.PI * 0.4f * i / Rate);
                 raw[i] = (lp2 * 3f + bp.Process(w) * 0.5f) * swell;
+            }
+            var buf = Loop(raw, n, fade);
+            Normalize(buf, 0.8f);
+            return buf;
+        }
+
+        /// <summary>Tyres that run through water: a bright hiss, and drops that patter against the car from below.</summary>
+        public static float[] Spray(int seed = 7)
+        {
+            int n = Rate * 3, fade = Rate / 3;
+            var raw = new float[n + fade];
+            var rng = new Rng(seed);
+            var low = Biquad.BandPass(1500f, 0.7f); var mid = Biquad.BandPass(3600f, 0.6f); var high = Biquad.BandPass(7400f, 0.8f); var drop = Biquad.BandPass(1250f, 3f);
+            float gust = 0.8f, aim = 0.8f;
+            for (int i = 0; i < raw.Length; i++)
+            {
+                if (i % (Rate / 30) == 0) aim = 0.62f + 0.38f * rng.Next();
+                gust += (aim - gust) * 0.003f;
+                float w = rng.Next() * 2f - 1f;
+                float hit = rng.Next() < 0.006f ? (rng.Next() * 2f - 1f) * 4f : 0f;
+                raw[i] = (low.Process(w) * 0.55f + mid.Process(w) * 0.9f + high.Process(w) * 0.8f) * gust + drop.Process(hit) * 0.5f;
             }
             var buf = Loop(raw, n, fade);
             Normalize(buf, 0.8f);

@@ -399,6 +399,23 @@ Asked for by the owner. Each car drives with dipped headlamps, on both maps and 
   (`Face.light` in `tools/build-town/depth.py`), always the same. Curtains glow, and the wet road mirrors it. It costs no
   triangle and no draw call. Houses further than 60 m from the lap and those along the Nordschleife have painted windows, which stay dark.
 
+## Sound that answers the surroundings (2 Jan 2027)
+
+Asked for by the owner. What the car sounds like depends on what stands beside the road, on both maps, at every metre.
+
+- **Houses and walls** throw engine, pops and bangs back, louder on the side where they are close, later the farther away they are. In
+  the narrow streets a bang rings on for half a second and the engine is 2 to 5 dB louder, on the open road nothing comes back. **Bridges**
+  boom, **woods** answer softly and without bright tones. All of it is worked out beforehand from the maps' own houses, rails and trees
+  (`tools/build-sound/around.py`, 0.4 MB for both maps); while driving, the game only looks up 14 numbers per picture.
+- **Wet patches:** where the road shines the tyres hiss, hum less and squeal less.
+- **The car's own sound is the same as before**, only what comes back is added. Nothing is switched: each part glides, and what is already on
+  its way sounds out. Measured on drives of 30 s through the game's own sound player (`tools/build-sound/listen.mjs`): no clicks, no hollow
+  tone, both sides equally loud on average, 31 s of sound worked out in 2 s. **Judged by measurements only, never by ear.**
+- **Known:** it takes headphones to hear on which side a wall stands; the speakers of a phone held upright hardly tell left from right.
+  Crashes, chimes and music do not echo. Small things (parked cars, signs) are not
+  in the calculation. Only the web build has it: the Unity editor and a future native app play the car without surroundings
+  (`SoundOut.Around`).
+
 ## Evening light and clouds (31 Dec 2026)
 
 Asked for by the owner. The sun stands 15 degrees high in the west-south-west, in both maps and in the menus.

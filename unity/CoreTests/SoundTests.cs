@@ -35,6 +35,8 @@ static class SoundTests
         }
         Tyres(p, check);
         Generated(check);
+        Answers(check);
+        Around(check);
     }
 
     // ---- what is in the files ----
@@ -209,19 +211,20 @@ static class SoundTests
             $"{shifts} shifts, {bursts} of them with a burst, up to {max:F0} rpm, {blowOffs} blow-offs");
     }
 
-    /// <summary>A robot's drive through the town, 60 pictures a second.</summary>
-    static void Drive(VehicleParams p, EngineProfile engine, float seconds, Action<float, CarSoundModel, DriftVehicleSim> each)
+    /// <summary>A robot's drive, 60 pictures a second: through the town from its start, or anywhere else.</summary>
+    static void Drive(VehicleParams p, EngineProfile engine, float seconds, Action<float, CarSoundModel, DriveSession> each, TownRoad road = null, float from = 5f, Surroundings around = null)
     {
         var m = new CarSoundModel(engine);
         var car = new DriftVehicleSim(p);
-        var ses = new DriveSession(car, TownTests.Road().Drive());
-        ses.Respawn(5f, 0f);
+        road ??= TownTests.Road();
+        var ses = new DriveSession(car, road.Drive());
+        ses.Respawn(from, from > 5f ? 20f : 0f);
         var bot = new SteerBot { style = 1f };
         for (int i = 0; i < seconds / Dt; i++)
         {
             ses.StepOnce(VehicleInput.Auto(bot.Update(car, ses.track, ses.q.s, Dt)));
             if (ses.offRoad) ses.Respawn(ses.q.s, 12f);
-            if (i % 2 == 0) { m.Update(Dt * 2, car, 1f, ses.onGrass, true); each(i * Dt, m, car); }
+            if (i % 2 == 0) { m.Update(Dt * 2, car, 1f, ses.onGrass, true, ses.touching, around == null ? 0f : around.UnderWheels(road.InLap(ses.q.s), ses.q.lateral)); each(i * Dt, m, ses); }
         }
     }
 
@@ -314,7 +317,7 @@ static class SoundTests
 
     static void Generated(Action<string, bool, string> check)
     {
-        var loops = new[] { ("screech", SynthBank.Screech()), ("gravel", SynthBank.Gravel()), ("road", SynthBank.Road()), ("scrape", SynthBank.Scrape()) };
+        var loops = new[] { ("screech", SynthBank.Screech()), ("gravel", SynthBank.Gravel()), ("road", SynthBank.Road()), ("scrape", SynthBank.Scrape()), ("spray", SynthBank.Spray()) };
         var broken = loops.Where(x => !Sane(x.Item2, 0.9f) || !Seamless(x.Item2)).Select(x => x.Item1).ToList();
         check("tyre and road loops are clean and seamless", broken.Count == 0, $"{loops.Length} loops {string.Join(", ", broken)}");
 
@@ -326,7 +329,127 @@ static class SoundTests
         check("button clicks are short and clean", clicks.All(c => c.Length < Rate / 4 && MathF.Abs(c[^1]) < 0.01f && Sane(c, 0.5f)), string.Join(", ", clicks.Select(c => $"{c.Length * 1000 / Rate} ms")));
     }
 
+    // ---- what comes back from the surroundings ----
+
+    static byte[] Resource(string name)
+    {
+        using var s = typeof(SoundTests).Assembly.GetManifestResourceStream(name);
+        var b = new byte[s.Length];
+        for (int at = 0; at < b.Length;) at += s.Read(b, at, b.Length - at);
+        return b;
+    }
+
+    /// <summary>The answers of walls, street, woods and bridge: as loud as what goes in, dying away, no two ears alike.</summary>
+    static void Answers(Action<string, bool, string> check)
+    {
+        string log = ""; bool ok = true;
+        foreach (int rate in new[] { 44100, 48000 })
+        {
+            var all = EchoBank.All(rate); var again = EchoBank.All(rate);
+            for (int k = 0; k < all.Length; k++)
+            {
+                var a = all[k]; float loud = MathF.Sqrt(a.Sum(v => v * v)), end = a.Skip(a.Length - a.Length / 50 - 2).Max(v => MathF.Abs(v)), top = Peak(a);
+                ok &= Sane(a, 1.5f) && loud > 0.2f && loud < 1.05f && end < 0.06f * top && a.SequenceEqual(again[k]);
+                if (k % 2 == 1) { float same = a.Zip(all[k - 1]).Sum(v => v.First * v.Second) / (loud * MathF.Sqrt(all[k - 1].Sum(v => v * v))); ok &= same < 0.9f; if (rate == 48000) log += $" {new[] { "front", "street", "woods", "bridge" }[k / 2]} {a.Length * 1000 / rate} ms {Db(loud):F1} dB, ears alike {same:F2};"; }
+            }
+        }
+        check("echoes are as loud as they should be and die away", ok, log.Trim().TrimEnd(';'));
+    }
+
+    /// <summary>What the two maps answer: loud between the houses, next to nothing in the open, a boom under the bridges, and never a jump.</summary>
+    static void Around(Action<string, bool, string> check)
+    {
+        foreach (var (name, road) in new[] { ("town", TownTests.Road()), ("ring", RingTests.Road()) })
+        {
+            var around = Surroundings.Read(Resource("around-" + name + ".bytes"));
+            var parts = new float[Surroundings.Parts]; var before = new float[Surroundings.Parts];
+            float Walls(float s, float left) { around.At(s, left, parts); float e = 0f; for (int k = 0; k < 2 * Surroundings.Times; k++) e += parts[k] * parts[k]; return e; }
+            float Loud(float from, float to) { float e = 0f; int n = 0; for (float s = from; s < to; s += 2f, n++) e += Walls(s, 0f); return 10f * MathF.Log10(e / n + 1e-9f); }
+            // 50 m/s and 60 pictures a second: how much any part changes from one to the next
+            float jump = 0f, most = 0f, where = 0f; bool sane = true; int wet = 0, metres = 0, under = 0;
+            for (float s = 0f; s < road.Lap; s += 50f / 60f, metres++)
+            {
+                (before, parts) = (parts, before);
+                float left = 2f * MathF.Sin(s * 0.03f);
+                around.At(s, left, parts);
+                for (int k = 0; k < parts.Length; k++)
+                {
+                    sane &= parts[k] >= 0f && parts[k] < 2f;
+                    most = MathF.Max(most, parts[k]);
+                    if (metres > 0 && MathF.Abs(parts[k] - before[k]) > jump) { jump = MathF.Abs(parts[k] - before[k]); where = s; }
+                }
+                if (parts[Surroundings.Under] > 0.15f) under++;
+                if (around.UnderWheels(s, left) > 0.15f) wet++;
+            }
+            // one lap is as good as the next, and whoever turns round has the other side on the left
+            around.At(0.5f, 0f, before); around.At(0.5f + road.Lap, 0f, parts);
+            bool Same(float a, float b) => MathF.Abs(a - b) < 1e-3f;
+            bool round = before.Zip(parts).All(v => Same(v.First, v.Second));
+            around.At(700f, 1f, before); around.At(700f, 1f, parts); Surroundings.Face(parts, -1f);
+            bool turned = Enumerable.Range(0, Surroundings.Times).All(k => Same(parts[Surroundings.Left + k], before[Surroundings.Right + k]) && Same(parts[Surroundings.Right + k], before[Surroundings.Left + k])) && Same(parts[Surroundings.Woods], before[Surroundings.Woods + 1]);
+            Surroundings.Face(parts, 1f); turned &= Same(parts[Surroundings.Left], before[Surroundings.Right]);
+            bool later = Enumerable.Range(1, Surroundings.Times - 1).All(k => around.later[k] > around.later[k - 1]) && around.later[0] > 0.005f && around.later[^1] < 0.2f;
+            check($"surroundings of the {name}: whole lap, no jumps", around.length == road.Lap && sane && round && turned && later && jump < 0.35f,
+                $"{around.length} m, loudest part {most:F2}, largest step {jump:F2} at metre {where:F0}, wet wheels on {100 * wet / metres} %");
+            float close = name == "town" ? Loud(3200f, 3700f) : Loud(4008f, 4022f), open = name == "town" ? Loud(1500f, 2900f) : Loud(5600f, 6000f);
+            check($"surroundings of the {name}: loud between walls, quiet in the open", close > open + 8f && (name == "town" ? under == 0 : under > 8 && under < 50), $"{close:F0} dB {(name == "town" ? "between the old houses" : "under the bridge")}, {open:F0} dB in the open, something overhead for {under * 50 / 60} m");
+        }
+    }
+
     // ---- to listen to ----
+
+    /// <summary>One of the loops made in code, its volume and speed gliding as in the game's sound player.</summary>
+    sealed class Loop
+    {
+        readonly float[] b; double at; float volume, pitch = 1f;
+        public Loop(float[] b) { this.b = b; }
+
+        public void Add(float[] to, float toVolume, float toPitch, float glide)
+        {
+            float k = 1f - MathF.Exp(-1f / (glide * Rate));
+            for (int i = 0; i < to.Length; i++)
+            {
+                volume += (toVolume - volume) * k; pitch += (toPitch - pitch) * k;
+                int a = (int)at; float f = (float)(at - a);
+                to[i] += (b[a] * (1f - f) + b[(a + 1) % b.Length] * f) * volume;
+                at = (at + pitch) % b.Length;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A robot's drive for tools/build-sound/listen.mjs, which plays it through the game's own sound player: the car alone (drive.f32, mono),
+    /// for each picture the time, the metre of the lap, the wetness and what the surroundings answer (frames.f32), and the answers themselves.
+    /// Arguments: folder, town or ring, first metre, seconds, car, samples a second of the player.
+    /// </summary>
+    public static void Echo(string[] args)
+    {
+        string folder = args[0], map = args[1], id = args.Length > 4 ? args[4] : "osprey-95";
+        float from = float.Parse(args[2]), seconds = float.Parse(args[3]); int rate = args.Length > 5 ? int.Parse(args[5]) : 48000;
+        var road = map == "town" ? TownTests.Road() : RingTests.Road();
+        var around = Surroundings.Read(Resource("around-" + map + ".bytes"));
+        var engine = EngineProfile.For(id);
+        var v = new CarVoices(Bank(engine.sounds)); Mixer mix = null;
+        Loop screech = new Loop(SynthBank.Screech()), gravel = new Loop(SynthBank.Gravel()), hum = new Loop(SynthBank.Road()), scrape = new Loop(SynthBank.Scrape()), spray = new Loop(SynthBank.Spray());
+        var drive = new List<float>(); var frames = new List<float>(); var parts = new float[Surroundings.Parts];
+        Drive(Car.All.First(c => c.id == id).handling, engine, seconds, (t, m, ses) =>
+        {
+            v.Update(m); mix ??= new Mixer(v); int at = mix.engine.Count; mix.Play(Dt * 2, m.turboPitch);
+            var b = Enumerable.Range(at, mix.engine.Count - at).Select(i => mix.engine[i] + mix.exhaust[i] + mix.turbo[i]).ToArray();
+            screech.Add(b, m.screechVol * CarVoices.Screech, m.screechPitch, 0.06f); gravel.Add(b, m.gravelVol * CarVoices.Gravel, m.gravelPitch, 0.06f);
+            hum.Add(b, m.roadVol * CarVoices.Road, m.roadPitch, 0.1f); scrape.Add(b, m.scrapeVol * CarVoices.Scrape, m.scrapePitch, 0.05f); spray.Add(b, m.sprayVol * CarVoices.Spray, m.sprayPitch, 0.03f);
+            drive.AddRange(b);
+            float metre = road.InLap(ses.q.s);
+            around.At(metre, ses.q.lateral, parts); Surroundings.Face(parts, MathF.Cos(MathF.Atan2(ses.car.vy, ses.car.vx) - ses.q.heading));
+            frames.AddRange(new[] { t, metre, ses.car.speed, around.UnderWheels(metre, ses.q.lateral) }); frames.AddRange(parts);
+        }, road, from, around);
+        System.IO.Directory.CreateDirectory(folder);
+        void Write(string name, IEnumerable<float> x) { var a = x.ToArray(); var b = new byte[a.Length * 4]; Buffer.BlockCopy(a, 0, b, 0, b.Length); System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, name), b); }
+        var answers = EchoBank.All(rate);
+        Write("drive.f32", drive); Write("frames.f32", frames); Write("answers.f32", answers.SelectMany(a => a));
+        System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "about.json"), "{\"rate\":" + Rate + ",\"player\":" + rate + ",\"row\":" + (4 + Surroundings.Parts) + ",\"later\":[" + string.Join(",", around.later) + "],\"answers\":[" + string.Join(",", answers.Select(a => a.Length)) + "]}");
+        Console.WriteLine($"{drive.Count / (float)Rate:F0} s from metre {from:F0} to {frames[^(3 + Surroundings.Parts)]:F0} of the {map} in {folder}");
+    }
 
     /// <summary>24 s of driving in each car, then the effects in a row.</summary>
     public static void Preview(string path)

@@ -56,6 +56,7 @@ namespace Slipline.Core
         public int gear = 1;
         /// <summary>0..1.</summary>
         public float boost;
+        float water;                                   // that the tyres carry (0 to 1)
         float cut, limiter, wob, spool;                // seconds left without ignition; seconds on the limiter
         float lift, rest, fuel, popTime, nextPop;      // seconds left; fuel: strength of the pops that are left
         float own = Long, fed;                         // seconds since the player was last off the gas himself; on the gas since then
@@ -76,6 +77,8 @@ namespace Slipline.Core
         /// <summary>The turbo's whistle and rush of air.</summary>
         public float turboVol, turboPitch = 1f;
         public float screechVol, screechPitch, gravelVol, gravelPitch, roadVol, roadPitch, scrapeVol, scrapePitch = 1f;
+        /// <summary>Tyres in water: they hiss.</summary>
+        public float sprayVol, sprayPitch = 1f;
         /// <summary>Sounds that start in this update.</summary>
         public readonly List<CarShotEvent> shots = new List<CarShotEvent>(8);
         /// <summary>True while the driver is off the throttle (see above).</summary>
@@ -167,7 +170,8 @@ namespace Slipline.Core
         /// <param name="onGrass">Wheels off the tarmac.</param>
         /// <param name="active">False before the start and after a crash: the engine idles.</param>
         /// <param name="scraping">Bodywork along a wall.</param>
-        public void Update(float dt, DriftVehicleSim sim, float throttle, bool onGrass, bool active, bool scraping = false)
+        /// <param name="wet">How wet the road is under the tyres: 0 dry, 0.5 a closed film of water, 1 a puddle.</param>
+        public void Update(float dt, DriftVehicleSim sim, float throttle, bool onGrass, bool active, bool scraping = false, float wet = 0f)
         {
             shots.Clear();
             var e = engine;
@@ -250,6 +254,15 @@ namespace Slipline.Core
             float v = Clamp01(sim.speed / 40f);
             roadVol = v * v * 0.55f + v * 0.1f;
             roadPitch = 0.7f + v * 0.6f;
+
+            // into water at once, but out of it the tyres spray on for a moment. They hiss instead of humming, and hardly squeal
+            float soaked = onGrass ? 0f : Clamp01(wet * 1.7f);
+            water += (soaked - water) * (1f - MathF.Exp(-dt / (soaked > water ? 0.035f : 0.16f)));
+            float fast = Clamp01(sim.speed / 28f);
+            sprayVol = water * (0.12f * Clamp01(fast * 4f) + 0.88f * fast * fast);
+            sprayPitch = 0.78f + 0.34f * fast;
+            roadVol *= 1f - 0.45f * water;
+            screechVol *= 1f - 0.6f * water;
         }
 
         static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;

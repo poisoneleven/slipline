@@ -37,6 +37,7 @@ static class Program
         if (args.Contains("--smoke")) { SmokeTests.Run(Check); foreach (var line in report) Console.WriteLine(line); return failures == 0 ? 0 : 1; }
         if (args.Contains("--pedal")) { PedalTests.Run(p, Check); foreach (var line in report) Console.WriteLine(line); return failures == 0 ? 0 : 1; }
         if (args.Contains("--lines")) { MapLineTests.Write(); return 0; }
+        if (args.Contains("--echo")) { SoundTests.Echo(args.SkipWhile(a => a != "--echo").Skip(1).ToArray()); return 0; }
         if (args.Contains("--ghost")) { GhostTests.Run(p, Check); foreach (var line in report) Console.WriteLine(line); return failures == 0 ? 0 : 1; }
         if (args.Contains("--scenes")) { TownTests.Scenes(args); return 0; }
         if (args.Contains("--show")) { TownTests.Show(p, args.SkipWhile(a => a != "--show").Skip(1).FirstOrDefault()); return 0; }
