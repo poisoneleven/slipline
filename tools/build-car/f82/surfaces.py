@@ -21,7 +21,17 @@ class Poly:  # a low polynomial, the same left and right: it cannot make waves, 
         return sum(c * a**i * b**j for c, (i, j) in zip(s.c, s.terms))
 
 
-SF = {m: {n: (Poly if "terms" in d else Spline)(d) for n, d in g.items()} for m, g in SH["surf"].items()}
+class Side:  # the side windows: one even bend along the car and one over the height
+    def __init__(s, d):
+        s.d = d
+
+    def __call__(s, x, z):
+        d = s.d
+        u, v = (np.asarray(x, float) - d["x0"]) / d["xs"], (np.asarray(z, float) - d["z0"]) / d["zs"]
+        return sum(c * u**i * v**j for c, (i, j) in zip(d["c"], d["terms"]))
+
+
+SF = {m: {n: (Side if "xs" in d else Poly if "terms" in d else Spline)(d) for n, d in g.items()} for m, g in SH["surf"].items()}
 
 
 # ---- wheel arches: radius over angle around the wheel centre, fitted to the measured edges
@@ -48,6 +58,28 @@ def flare(P):  # the wide, soft swell around the arches
         t = np.clip(arch(P, k) / w, 0, 1)
         o = o + h * (1 - t) ** 2 * (1 + 2 * t)
     return o * s3(np.abs(P[:, 1]), 0.45, 0.65)
+
+
+# ---- small hollows in the sides, seen from there (x, z): behind the door handle and the air outlet in the front wing
+BOWL = (-1.8270, 0.8570, 0.0780, 0.0450)  # middle and half axes
+
+
+def dent(P):
+    r = ((P[:, 0] - BOWL[0]) / BOWL[2]) ** 2 + ((P[:, 2] - BOWL[1]) / BOWL[3]) ** 2
+    return 0.0215 * np.clip(1 - r, 0, 1) ** 1.35 * (np.abs(P[:, 1]) > 0.6)
+
+
+VENT = np.array([(-0.3465, 0.7280), (-0.3530, 0.7120), (-0.3620, 0.6920), (-0.3750, 0.6660), (-0.3900, 0.6390), (-0.4070, 0.6130), (-0.4260, 0.5900), (-0.4480, 0.5650), (-0.4750, 0.5460)])  # its front edge
+_vent = PchipInterpolator(VENT[::-1, 1], VENT[::-1, 0])
+
+
+def vent(P):  # behind the opening the wing lies deeper and comes back out towards the door; a crisp edge above, a soft one below
+    x, z = P[:, 0], P[:, 2]
+    t = _vent(np.clip(z, 0.546, 0.728)) - x
+    up = np.interp(-x, [0.346, 0.383, 0.459, 0.576, 0.70], [0.727, 0.736, 0.748, 0.755, 0.757])
+    low = np.interp(-x, [0.476, 0.523, 0.576, 0.70], [0.549, 0.534, 0.528, 0.526])
+    v = (1 - ss(z, up - 0.020, up)) * ss(z, low - 0.006, low + 0.050)
+    return 0.021 * ss(t, 0.0, 0.016) * (1 - ss(t, 0.03, 0.235)) * v * (np.abs(P[:, 1]) > 0.6)
 
 
 # ---- nose and tail are measured as distances from two upright axes, so that they run round the corners without a seam
@@ -118,7 +150,22 @@ def U(P, plain=False):
     side = side + a * (rf - s["PF"](z, tf) - step(P, tf, True) * s["BF"](0 * tf, tf))
     side = side + b * (rr - s["PR"](z, tr) - step(P, tr, False) * s["BR"](0 * tr, tr))
     f = smax(side, z - deck(x, y), radius(x, tf, tr))
-    return f if plain else f - flare(P)
+    return f if plain else f - flare(P) + dent(P) + vent(P)
+
+
+# ---- sill: a narrow hollow below the door, then an edge that stands out, rounded below
+def zseam(x):  # the door's lower edge
+    return np.interp(-x, [0.30, 0.42, 0.65, 0.83, 1.03, 1.45, 1.84, 2.24, 2.45, 2.60], [0.270, 0.274, 0.282, 0.288, 0.293, 0.301, 0.311, 0.325, 0.333, 0.338])
+
+
+_sill = PchipInterpolator([-0.150, -0.126, -0.116, -0.105, -0.094, -0.082, -0.066, -0.048, -0.030, -0.014, 0.0, 0.05], [-0.060, -0.012, 0.0030, 0.0100, 0.0120, 0.0105, 0.0030, -0.0055, -0.0095, -0.0080, -0.0045, -0.0045])
+
+
+def sill(P):
+    x, y, z = P[:, 0], np.abs(P[:, 1]), P[:, 2]
+    d = (z - zseam(x)) * 0.118 / (zseam(x) - np.interp(-x, [0.4, 2.45], [0.160, 0.180]))
+    side = y - SF["V"]["W"](x, 0 * x + 0.300) - flare(P) - _sill(np.clip(d, -0.150, 0.05))
+    return smax(side, -0.124 - d, 0.016)
 
 
 # ---- boot lid: its edges were solved from photographs, x and z over y; the face between them is a simple hollow
@@ -195,3 +242,19 @@ def upper(P):
 
 def body(P):
     return upper(P)
+
+
+_ramp = PchipInterpolator([0.0, 0.20, 0.34, 0.405, 0.440, 0.468, 0.492, 0.512, 0.532, 0.553, 0.575, 0.65], [0.6490, 0.6460, 0.6430, 0.6420, 0.6455, 0.6555, 0.6715, 0.6920, 0.7155, 0.7360, 0.7440, 0.7445])
+
+
+def foot(y):  # height of the gap below the boot lid and, at its sides, of the slanting gap up to the lamps
+    return _ramp(np.clip(np.abs(y), 0, 0.65))
+
+
+def shelf(y):  # how high the rear bumper reaches: a shelf below the boot lid, at its sides a ramp up to the lamps
+    y = np.abs(y)
+    return smax(ez("shelf", y), foot(y) - 0.0016 + 0.03 * ss(y, 0.53, 0.60), 0.004)
+
+
+def bumper(P):  # the rear bumper is a part of its own, so that the corner between shelf and boot lid is sharp
+    return smax(U(P), (P[:, 2] - shelf(P[:, 1])) * np.where(np.abs(P[:, 1]) < 0.43, 1, 0.7), 0.005)

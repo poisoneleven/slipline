@@ -5,6 +5,7 @@ from kit import *
 import mesh as M
 
 D45 = 1 / np.sqrt(2)
+BACK = -3.85  # behind every car; a longer one sets its own value, see f82/cutbody.py
 
 
 def V45f(P):
@@ -34,7 +35,7 @@ def xf(F, y, z, lo=0.25, hi=1.05):
 
 
 def xb(F, y, z):
-    return xf(F, y, z, -2.95, -3.85)
+    return xf(F, y, z, -2.95, BACK)
 
 
 def ys(F, x, z):

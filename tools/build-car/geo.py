@@ -532,10 +532,11 @@ def _qem(V, N, T, B, eps, maxlen, cosn, target, wb):
     return V, N, T[alive]
 
 
-def refine(F, V, T, N, tol=3.0, short=0.020, rounds=3):
+def refine(F, V, T, N, tol=3.0, short=0.020, rounds=3, bend=None):
     """splits the edges of a thinned mesh where the paint would mirror wrongly: where the real direction of the surface F in
     the middle of an edge differs by more than tol degrees from the one the game draws there. Border edges stay as they are, except on the middle
-    line, where the car's other half gets the same: there half the tolerance, because a flaw meets its own mirror image."""
+    line, where the car's other half gets the same: there half the tolerance, because a flaw meets its own mirror image.
+    bend: looks only at edges along which the surface turns by more than so many degrees, which is much faster on a fine mesh"""
     from mesh import normals, project_on, unit
 
     for r in range(rounds):
@@ -543,13 +544,15 @@ def refine(F, V, T, N, tol=3.0, short=0.020, rounds=3):
         E = np.sort(np.stack([T, np.roll(T, -1, 1)], -1), -1).reshape(-1, 2)
         e, inv, c = np.unique(E, axis=0, return_inverse=True, return_counts=True)
         inv = inv.reshape(-1, 3)
-        P = project_on(F, V[e].mean(1), 3)
-        q = normals(F, P)
+        P, q = V[e].mean(1), unit(N[e].sum(1))
+        look = np.ones(len(e), bool) if bend is None else (N[e[:, 0]] * N[e[:, 1]]).sum(1) < np.cos(np.radians(bend))
+        P[look] = project_on(F, P[look], 3)
+        q[look] = normals(F, P[look])
         mid = (np.abs(V[e][..., 1]) < 1e-5).all(1) & (c == 1)
         P[mid, 1] = q[mid, 1] = 0
         q[mid] = unit(q[mid])
         off = np.degrees(np.arccos(np.clip((q * unit(N[e].sum(1))).sum(1), -1, 1)))
-        s = (off > np.where(mid, 0.5 * tol, tol)) & (mid | (c == 2)) & (np.linalg.norm(V[e[:, 0]] - V[e[:, 1]], axis=1) > short)
+        s = look & (off > np.where(mid, 0.5 * tol, tol)) & (mid | (c == 2)) & (np.linalg.norm(V[e[:, 0]] - V[e[:, 1]], axis=1) > short)
         if not s.any():
             break
         new = np.full(len(e), -1)
