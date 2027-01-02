@@ -93,8 +93,8 @@ outO = A_((-0.2405, 0.3120), (-0.2280, 0.3330), (-0.2035, 0.3660), (-0.1780, 0.3
 outO = closed(outO, 0.005, 220)
 # ---- air outlet in the front wing: a slanting slot behind its edge, seen from the side
 _v = resample(VENT, 40)
-_t = np.linspace(0, 1, 40)
-ventO = closed(np.concatenate([_v + [0.0006, 0], (_v - np.stack([0.0250 * np.sin(np.pi * np.clip(_t * 0.94 + 0.04, 0, 1)) ** 0.6, 0 * _t], 1))[::-1]]), 0.002, 150)
+_w = np.interp(_v[:, 1], [0.546, 0.552, 0.561, 0.581, 0.605, 0.651, 0.675, 0.704, 0.729], [0, 0.0120, 0.0240, 0.0275, 0.0285, 0.0300, 0.0320, 0.0305, 0.0255])  # how wide it is, measured in the same photograph
+ventO = closed(np.concatenate([_v + [0.0006, 0], (_v - np.stack([_w, 0 * _w], 1))[::-1]]), 0.002, 150)
 # ---- rear bumper, seen from behind (y, z): the black diffuser in the middle, the hollows at the corners
 _v = A_((0.0, 0.3820), (0.150, 0.3800), (0.250, 0.3775), (0.330, 0.3730), (0.370, 0.3680), (0.400, 0.3590), (0.430, 0.3390), (0.455, 0.3170), (0.478, 0.2960), (0.500, 0.2700), (0.505, 0.20))
 insO = closed(both(np.concatenate([_v, [(0.0, 0.18)]])[::-1]), 0.0, 260)
@@ -126,7 +126,7 @@ low_f = lambda P: np.interp(polar(P, True)[1], [0, 0.30, 0.40, 0.46, 0.50, 0.54,
 low_r = lambda P: np.interp(polar(P, False)[1], [0, 0.45, 0.62, 0.76, 0.84, 1.0, 1.2, 1.5], [0.300, 0.2920, 0.2920, 0.2920, 0.2850, 0.2420, 0.2360, 0.2340])
 
 # ---- crisp edges, as functions that are 0 on them, and how far from them the surface is itself again: the boot lid's lip, the upper edge
-# of the air outlet, both creases along the side. They are kept as lines when the mesh is thinned out, and each side has its own normals
+# of the air outlet, both creases along the side, the edge of the bonnet's dome. They are kept as lines when the mesh is thinned out, and each side has its own normals
 _lip = lambda P: face(P[:, 1], P[:, 2]) - P[:, 0] - P[:, 2] + deck(P[:, 0], P[:, 1])  # where the lid's face meets its top
 _else = lambda ok, v: np.where(ok, v, 0.5)
 _flank = lambda P, a, b: (P[:, 0] < -a) & (P[:, 0] > -b) & (np.abs(P[:, 1]) > 0.6) & (P[:, 2] > 0.70) & (P[:, 2] < 0.95)
@@ -135,6 +135,7 @@ CRISP = (
     (lambda P: _else((P[:, 0] < -0.346) & (P[:, 0] > -0.585) & (np.abs(P[:, 1]) > 0.8) & (P[:, 2] > 0.66) & (P[:, 2] < 0.80), P[:, 2] - ventup(P[:, 0])), 0.0025),
     (lambda P: _else(_flank(P, 0.46, 3.42), P[:, 2] - crestline(P[:, 0])), 0.0035),
     (lambda P: _else(_flank(P, 0.60, 3.42), P[:, 2] - footline(P[:, 0])), 0.0035),
+    (lambda P: _else((P[:, 0] > -0.60) & (P[:, 0] < 0.20) & (P[:, 2] > 0.80) & (np.abs(P[:, 1]) < 0.45), ridge(P[:, 0], P[:, 1])), 0.0030),
 )
 
 
@@ -280,15 +281,15 @@ if __name__ == "__main__":
     a = len(T)
     V, T, _ = refine(body, V, T, M.normals(body, V), 2.5, 0.0045, 2, bend=5)  # finer where the surface bends sharply
     print("mesh", a, len(T), "%.1fs" % (time.time() - t0))
-    # along crisp edges the triangles lie in rows: the boot lid's lip, the power dome's edge, the crease beside it, the vent's upper edge
+    # along crisp edges the triangles lie in rows, and so they do on the slope below the dome, along the bonnet's crease and on the bumper
     K = None
     edge_ = lambda k, P: P[:, 0] - ex(k, P[:, 1]) + P[:, 2] - ez(k, P[:, 1])
     top = lambda P: (P[:, 0] > -0.60) & (P[:, 0] < 0.60) & (P[:, 2] > 0.66) & (P[:, 1] < 0.66)
-    crest = lambda P: where(top(P), sdf(np.stack([P[:, 0], np.abs(P[:, 1])], 1), CREST, False) * np.where(np.abs(P[:, 1]) < np.interp(-P[:, 0], -CREST[240:, 0], CREST[240:, 1], left=-1), 1, -1))
     for g, _ in CRISP:
         V, T, K = split(V, T, g, lock=K, proj=lambda P: tip(body, g, P), snap=0.3, reach=0.3)
     for g in (
-        *((lambda P, d=d: crest(P) - d) for d in (-0.012, 0.0, 0.012)),
+        lambda P: where(top(P), ridge(P[:, 0], P[:, 1]) + 0.02),
+        lambda P: where(top(P), ridge(P[:, 0], P[:, 1]) + 0.06),
         *((lambda P, d=d: where(top(P) & (np.abs(P[:, 1]) > 0.22), np.abs(P[:, 1]) - crease_(np.clip(P[:, 0], -0.62, 0.62)) - d)) for d in (-0.012, 0.0, 0.012)),
         *((lambda P, d=d: where((P[:, 0] > 0.15) & (P[:, 2] > 0.44) & (P[:, 2] < 0.62) & (polar(P, True)[1] < 1.15), 0.02 * (slope(P, True) - d))) for d in (0.0, 0.5, 0.75, 1.0, 1.25, 1.5)),
     ):

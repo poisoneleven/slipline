@@ -44,8 +44,16 @@ namespace Slipline.Core
             idleRpm = 700, redlineRpm = 6500, shiftTime = 0.2f, pops = 1f,
         };
 
+        // BMW M4 (F82): three litres, six cylinders in a row, two turbos, 431 hp up to 7,300 revs and a double-clutch gearbox
+        static readonly EngineProfile M4 = new EngineProfile
+        {
+            name = "3.0 litre twin-turbo straight six", sounds = "biturbo-i6",
+            credits = "M4 engine and turbos made from the recordings of the BMW M3 and of the blow-off valve, changed",
+            idleRpm = 760, redlineRpm = 7600, shiftTime = 0.08f, turbo = 0.7f, pops = 1f,
+        };
+
         /// <summary>Every engine: the car it is in, and the engine.</summary>
-        public static readonly (string car, EngineProfile engine)[] All = { ("osprey-95", Audi), ("zafira-b", Opel), ("bmw-e46", Bmw) };
+        public static readonly (string car, EngineProfile engine)[] All = { ("osprey-95", Audi), ("zafira-b", Opel), ("bmw-e46", Bmw), ("bmw-f82", M4) };
 
         public static EngineProfile Default => Audi;
 

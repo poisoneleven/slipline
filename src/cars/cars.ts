@@ -246,8 +246,23 @@ export const HANDMADE: CarSpec[] = [
       noseLen: 0.7, tailLen: 0.5, nosePow: 4.0, tailPow: 4.0, flare: 0.01, tumble: 0.76,
       head: 'angular', tail: 'lshape', grille: 'wide', spoiler: 'lip', exhaust: 'twin', defaultRim: 0, caliper: '#45484d', tailpipe: [-0.47, 0.272, 0.943],
       headlamp: [0.593, 0.628, 0.52], headlight: '#f2f9ff' },
-    // 231 hp, rear-wheel drive and nearly half its weight at the back: a deep slide costs it more speed than the other two
+    // 231 hp, rear-wheel drive and nearly half its weight at the back: a deep slide costs it more speed than the Audi and the Opel
     { mass: 1430, topSpeed: 30.5, power: 0.94, frontWeight: 0.51, maxSteer: 0.57 },
+  ),
+  makeCar(
+    { id: 'bmw-f82', name: 'BMW M4 F82', category: 'German Performance Coupe', tagline: 'Two turbos. Two black lines.',
+      unlockScore: 0,
+      paints: [P('Austin Yellow', '#d2a80f', 0.45, 0.25), P('Yas Marina Blue', '#1c6ea0', 0.6, 0.25), P('Sakhir Orange', '#b23c0c', 0.45, 0.25), P('Alpine White', '#eef0f0', 0.05, 0.22), P('Mineral Grey', '#5d6268', 0.6, 0.28), P('Black Sapphire', '#0e1116', 0.2, 0.1)],
+      stats: { power: 0.9, grip: 0.8, drift: 0.9, weight: 0.54 } },
+    { kind: 'coupe', length: 4.671, width: 1.87, height: 1.383, wheelbase: 2.812, frontOverhang: 0.79,
+      wheelR: 0.33, rimR: 0.241, tireW: 0.255, groundClear: 0.12,
+      noseTop: 0.72, beltH: 0.94, deckH: 1.0, tailTop: 1.0, bumperBotF: 0.17, bumperBotR: 0.25,
+      cowl: 0.6, windshield: 0.85, roofRear: 0.1, cabinEnd: -0.5, sideGlassEnd: 0.0, doors: 2,
+      noseLen: 0.7, tailLen: 0.5, nosePow: 4.0, tailPow: 4.0, flare: 0.03, tumble: 0.74,
+      head: 'angular', tail: 'lshape', grille: 'wide', spoiler: 'lip', exhaust: 'quadround', blackRoof: true, defaultRim: 0, caliper: '#195694',
+      tailpipe: [0.308, 0.293, 1.02], headlamp: [0.684, 0.619, 0.47], headlight: '#eff8ff' },
+    // 431 hp for a tonne and a half, all of it at the back, and wider tyres: the quickest of all, on the way out of a corner and into the next
+    { mass: 1537, topSpeed: 32.5, power: 1.12, frontWeight: 0.52, grip: 1.66, maxSteer: 0.57 },
   ),
 ];
 

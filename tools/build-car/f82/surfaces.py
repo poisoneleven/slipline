@@ -69,7 +69,7 @@ def dent(P):
     return 0.0215 * np.clip(1 - r, 0, 1) ** 1.35 * (np.abs(P[:, 1]) > 0.6)
 
 
-VENT = np.array([(-0.3465, 0.7280), (-0.3530, 0.7120), (-0.3620, 0.6920), (-0.3750, 0.6660), (-0.3900, 0.6390), (-0.4070, 0.6130), (-0.4260, 0.5900), (-0.4480, 0.5650), (-0.4750, 0.5460)])  # its front edge
+VENT = np.array([(-0.3415, 0.7285), (-0.3460, 0.7100), (-0.3520, 0.6900), (-0.3625, 0.6670), (-0.3760, 0.6450), (-0.3900, 0.6245), (-0.4070, 0.5990), (-0.4265, 0.5740), (-0.4480, 0.5550), (-0.4750, 0.5460)])  # its front edge
 _vent = PchipInterpolator(VENT[::-1, 1], VENT[::-1, 0])
 
 
@@ -130,23 +130,28 @@ def step(P, t, front):
     return smin(q, 1 + 0 * q, 0.35) * (1 - ss(t, np.radians(a), np.radians(b)))  # a slope down to a softly rounded crease
 
 
-# ---- bonnet: the power dome has a flat top with a fairly crisp edge; in front and at its sides a slope runs out softly.
+# ---- bonnet: the power dome has a flat top with a crisp edge; in front and at its sides a slope runs out softly.
 # Beside it a fine crease runs from the kidney's outer corner to the windscreen's corner
-CREST = np.array([(0.030, 0), (0.026, 0.05), (0.012, 0.095), (-0.020, 0.128), (-0.070, 0.143), (-0.15, 0.152), (-0.23, 0.166), (-0.32, 0.19), (-0.42, 0.222), (-0.55, 0.27)])
+CREST = np.array([(0.080, 0), (0.080, 0.06), (0.076, 0.11), (0.064, 0.15), (0.040, 0.180), (0.005, 0.202), (-0.045, 0.216), (-0.10, 0.228), (-0.20, 0.246), (-0.27, 0.262), (-0.40, 0.30), (-0.55, 0.35)])
 CREASE = np.array([(-0.62, 0.580), (-0.45, 0.566), (-0.302, 0.552), (-0.128, 0.535), (0.04, 0.512), (0.177, 0.473), (0.30, 0.418), (0.416, 0.352), (0.52, 0.290), (0.62, 0.235)])
-DOME, SLOPE, SOFT = 0.014, 0.17, 0.012
+DOME, SLOPE, SOFT = 0.040, 0.15, 0.001
 CREST = smooth(resample(np.concatenate([(CREST * [1, -1])[::-1][:-1], CREST]), 481), 60)  # without corners, which would show in reflections
 _crease = CubicSpline(CREASE[:, 0], CREASE[:, 1])
 
 
-def dome(x, y):
+def ridge(x, y):
+    "distance from the dome's edge, positive on its flat top"
     y = np.abs(y)
     c = CREST[240:]
     d = np.abs(sdf(np.stack([x, y], 1), CREST, False))
-    d = np.where(y < np.interp(-x, -c[:, 0], c[:, 1], left=-1), d, -d)  # positive on the flat top
+    return np.where(y < np.interp(-x, -c[:, 0], c[:, 1], left=-1), d, -d)
+
+
+def dome(x, y):
+    d = ridge(x, y)
     q = np.clip(1 + d / SLOPE, 0, 1)
     g = np.where(d <= -SOFT, q * q, np.where(d < SOFT, 1 - (SOFT - d) ** 2 / (2 * SOFT * SLOPE), 1))
-    return DOME * np.minimum(g, 1) * (1 - ss(-x, 0.24, 0.50))
+    return DOME * np.minimum(g, 1) * (1 - ss(-x, -0.02, 0.62))  # towards the windscreen the bonnet around it rises to the same height
 
 
 def crease(x, y):

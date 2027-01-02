@@ -1,5 +1,6 @@
 # details of the rear: lamps, the boot lid's hollow with the number plate, signs, reflectors, diffuser with its fins, four tail pipes
 from front import *
+from screen import RS, rs_top
 
 TS0, TS1 = -2.3930, -1.8380  # the lamps' picture covers this field, seen at 45 degrees
 TZ0, TZ1 = 0.7380, 0.9300
@@ -228,8 +229,23 @@ def corners(K):
     K.add("Under", V * [1, -1, 1], T[:, ::-1], angle=30)
 
 
+def third(K):
+    "third brake light: behind the glass at the upper edge of the rear window, just below its dark border"
+    y = np.linspace(-0.135, 0.135, 7)
+    row = lambda d, w, off: RS.lay(np.stack([rs_top(y * w) - d, y * w], 1), off)[0]
+    V = np.concatenate([row(0.052, 1, -0.009), row(0.066, 1, -0.009)])
+    T = grid(2, len(y))
+    out = np.broadcast_to([-0.5, 0, 1.0], (len(T), 3))
+    K.add("TailLight", V, facing(V, T, out), uv=np.tile(np.array(LEDS) / [1024, 512], (len(V), 1)), angle=40)
+    V = np.concatenate([row(0.048, 1.04, -0.030), row(0.048, 1.04, -0.0095), row(0.071, 1.04, -0.0095), row(0.071, 1.04, -0.030)])
+    T = grid(4, len(y))
+    m = V[T].mean(1)
+    K.add("Trim", V, facing(V, T, m - RS.lay(np.stack([rs_top(m[:, 1]) - 0.060, m[:, 1]], 1), -0.022)[0]), angle=40)
+
+
 def build(K, PT):
     lamps(K)
+    third(K)
     lid(K)
     diffuser(K)
     corners(K)

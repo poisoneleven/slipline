@@ -65,6 +65,24 @@ namespace Slipline
                     new CarPaint("Sapphire Black", new Color32(18, 19, 24, 255), 0.2f, 0.9f),
                 },
             },
+            new CarEntry
+            {
+                id = "bmw-f82", displayName = "BMW M4 F82", category = "German Performance Coupe",
+                tagline = "Two turbos. Two black lines.", unlockScore = 0, drivetrain = "RWD",
+                wheelRadius = 0.33f, length = 4.671f, width = 1.87f, height = 1.383f,
+                caliper = new Color32(25, 86, 148, 255), exhaust = new Vector3(0.308f, 0.293f, -2.48224f),
+                headlamp = new Vector3(0.684f, 0.619f, 1.81976f), headlight = new Color32(239, 248, 255, 255),
+                physics = new VehicleParams { mass = 1537f, inertia = 1869.06386f, cgToFront = 1.34976f, cgToRear = 1.46224f, engineForce = 11361.504f, topSpeed = 32.5f, frontDrive = 0f, grip = 1.66f, rearGripBias = 0.84f, maxSteer = 0.57f },
+                paints = new[]
+                {
+                    new CarPaint("Austin Yellow", new Color32(210, 168, 15, 255), 0.45f, 0.75f),
+                    new CarPaint("Yas Marina Blue", new Color32(28, 110, 160, 255), 0.6f, 0.75f),
+                    new CarPaint("Sakhir Orange", new Color32(178, 60, 12, 255), 0.45f, 0.75f),
+                    new CarPaint("Alpine White", new Color32(238, 240, 240, 255), 0.05f, 0.78f),
+                    new CarPaint("Mineral Grey", new Color32(93, 98, 104, 255), 0.6f, 0.72f),
+                    new CarPaint("Black Sapphire", new Color32(14, 17, 22, 255), 0.2f, 0.9f),
+                },
+            },
         };
     }
 }

@@ -1,7 +1,7 @@
 """
 Builds a car's sound bank from the recordings in work/ (see README.md):
 
-    python build.py audi|opel|bmw [--fetch] [--out file]
+    python build.py audi|opel|bmw|m4 [--fetch] [--out file]
 
 --fetch downloads the recordings first. The result goes straight into the game.
 """
@@ -20,6 +20,7 @@ import bmw
 import bmw_exhaust
 import engine
 import exhaust
+import m4
 import opel
 import turbo
 from filters import RATE
@@ -107,7 +108,17 @@ def the_bmw():
     return clips + [dict(name=name, rate=RATE, samples=y) for name, y in shots.items()]
 
 
-CARS = {"audi": ("biturbo-v6", AUDI, audi), "opel": ("opel-16v", OPEL, the_opel), "bmw": ("bmw-i6", BMW, the_bmw)}
+def the_m4():
+    clips = [engine_loop(name, cycles, y) for name, _, cycles, y in m4.build(load("m3.wav"))]
+    shots = bmw_exhaust.build(load("rs4.mp3"), lambda c: load(f"explode-{c}.wav"), bmw_exhaust.M4)
+    for name, y in {**shots, **turbo.soft(load("p406.mp3"))}.items():
+        loops = name == "spool"
+        clips.append(dict(name=name, rate=LOOP_RATE if loops else RATE, samples=np.clip(as_loop(y, LOOP_RATE) if loops else y, -1, 1)))
+    return clips
+
+
+CARS = {"audi": ("biturbo-v6", AUDI, audi), "opel": ("opel-16v", OPEL, the_opel), "bmw": ("bmw-i6", BMW, the_bmw),
+        "m4": ("biturbo-i6", {**BMW, "p406.mp3": AUDI["p406.mp3"]}, the_m4)}
 
 
 def main():

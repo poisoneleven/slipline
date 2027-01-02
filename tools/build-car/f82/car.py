@@ -9,6 +9,8 @@ REAR = float(os.environ.get("CGF", 0.48))  # share of the wheelbase from the fro
 ZW = dict(F=0.3275, R=0.3330)  # heights of the wheel centres
 TF, TR = 0.7895, 0.7950  # half tracks
 LOWF, LOWR = 0.0, 0.0  # the body was measured on M4s as they come from the factory: it stands as low as it should
+MIDDLE = -WB / 2
+ROUGH = dict(Under=3, Trim=1.6, Tire=1.6, DarkRim=1.6, Interior=1.5)  # how much simpler these may be while driving than elsewhere
 TYRE = (0.4292, "255/35 R19", 0.0836, 0.3275, 0.1085)  # section, side wall, radius, half the tread: see wheel.py
 
 

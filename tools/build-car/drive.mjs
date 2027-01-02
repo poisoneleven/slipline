@@ -71,7 +71,7 @@ function read(path) {
     for (const c of node.children) add(j.nodes[c], j.nodes[c].name === 'Spin' ? 5 + w : 1 + w);
   }
   for (const p of pieces) if (!MATERIALS.includes(p.material)) throw new Error('unknown material ' + p.material);
-  return { pieces, pivots };
+  return { pieces, pivots, rough: j.asset.extras?.rough ?? {} };
 }
 
 /** Corners of a piece in the car, with the wheels steered and turned (degrees). */
@@ -184,8 +184,9 @@ function places(at) {
 /**
  * @param error How far the surface may move; if none is given, as far as fits to where each place is seen from.
  * @param turn How many metres the direction of the surface counts.
+ * @param rough How many times further some materials may move; the plain ones by their place in the table, which is 32 wide.
  */
-function simplify(p, error, turn = error ? 0.03 : TURN[p.material] ?? 0.02) {
+function simplify(p, error, turn = error ? 0.03 : TURN[p.material] ?? 0.02, rough = {}) {
   // what is seen from different places is simplified on its own; and so are the colours of the small parts, which come from
   // a table: halfway between two of its numbers there is another colour
   const groups = new Map();
@@ -193,7 +194,8 @@ function simplify(p, error, turn = error ? 0.03 : TURN[p.material] ?? 0.02) {
     if (!p.seen[t]) continue;
     const own = p.index.subarray(t * 3, t * 3 + 3), colour = p.material === 'Parts' ? p.uv[own[0] * 2] : 0, key = p.seen[t] + ' ' + colour;
     if (p.material === 'Parts' && own.some(v => p.uv[v * 2] !== colour)) throw new Error('a triangle of two colours');
-    if (!groups.has(key)) groups.set(key, { error: error ?? (p.material in TURN ? GLOSSY : ERRORS)[p.seen[t] - 1], list: [] });
+    const more = rough[p.material === 'Parts' ? Math.floor(colour * 32) : p.material] ?? 1;
+    if (!groups.has(key)) groups.set(key, { error: error ?? (p.material in TURN ? GLOSSY : ERRORS)[p.seen[t] - 1] * more, list: [] });
     groups.get(key).list.push(...own);
   }
   const n = p.at.length / 3, attributes = new Float32Array(n * 5);
@@ -303,7 +305,7 @@ function pack(pieces, metres) {
 
 const time = Date.now(), model = read(input), count = p => p.reduce((n, q) => n + q.index.length / 3, 0);
 const views = watch(model, [4.6, 7, 12], [1, 9, 17, 26, 38, 55, 78]), seconds = ((Date.now() - time) / 1000).toFixed(1);
-const simple = model.pieces.map(p => ({ ...p, index: simplify(p) })), dark = shadow(model);
+const simple = model.pieces.map(p => ({ ...p, index: simplify(p, undefined, undefined, model.rough) })), dark = shadow(model);
 const below = { pieces: model.pieces.filter(p => p.material !== 'LampGlass').map(p => ({ ...p })), pivots: model.pivots };
 watch(below, [7, 12], [-9, -17, -27, -40]);
 for (const p of below.pieces) p.index = simplify(p, MIRRORED);

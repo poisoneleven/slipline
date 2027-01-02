@@ -1,5 +1,5 @@
 """
-The BMW's engine: a straight six, steady loops made of the real working cycles of one.
+The E46's engine: a straight six, steady loops made of the real working cycles of one. The M4's begins here too, see m4.py.
 
 The recording is of a BMW M3 driven flat out on an airstrip, with the microphone fixed to the car: more than twenty pulls
 through the gears, long stretches of coasting, and idling. The loops are built like the Audi's (see engine.py): each is a walk
@@ -54,12 +54,12 @@ def loudness(y, rate=RATE):
     return np.sqrt((p / (1 + (300 / hz) ** 4) / (1 + (hz / 9000) ** 4)).sum() * 2) / len(y)
 
 
-def build(x, log=print):
-    """Yields (name, rpm, cycles, samples)."""
+def build(x, log=print, load=LOAD, lift=LIFT, idling=715, level=LEVEL, treat=None):
+    """Yields (name, rpm, cycles, samples). treat(samples, cycles, rpm, under load) may turn the engine into another one."""
     pulls = [Pull(x, *p, guide=True) for p in PULLS]
     line_up(pulls, [p[:2] for p in PULLS].index(FIRST))
     falls = [Pull(x, *p, guide=True, window=0.16 if p[3] > 2000 else 0.2, steepest=6000) for p in FALLS]
-    cycle = {}
+    cycle, treated = {}, {}
 
     def finish(name, rpm, runs, seconds, near=(), run=(4, 9), rest=1.0, extra=None):
         y, count = loop([clean(r, rest) for r in runs], seconds, seed=int(rpm), run=run)
@@ -67,22 +67,27 @@ def build(x, log=print):
         if near:
             y, fit = in_step(y, count, [cycle[n] for n in near])
         cycle[name, rpm] = one_cycle(y, count)
+        if treat:
+            y = treat(y, count, rpm, name == "load")
+            if near:  # that may have moved it against its neighbours
+                y, fit = in_step(y, count, [treated[n] for n in near])
+            treated[name, rpm] = one_cycle(y, count)
         z = tone(high_pass(np.concatenate([y, y, y]), 42), PLACE)
         if extra:
             z = tone(z, extra)
         z = z[len(y):2 * len(y)]
         log(f"  {name} {rpm} rpm: {sum(len(r) for r in runs)} real cycles from {len(runs)} stretches"
             + "".join(f", {f:.2f} like {n[0]} {n[1]}" for n, f in zip(near, fit)))
-        gain = 10 ** (np.interp(rpm, *zip(*LEVEL)) / 20) / loudness(z)
+        gain = 10 ** (np.interp(rpm, *zip(*level)) / 20) / loudness(z)
         return f"{name} {rpm}", rpm, count, z * min(gain, 0.19 / np.sqrt((z ** 2).mean()))  # but no booming at low revs
 
-    for rpm, width, seconds in sorted(LOAD, reverse=True):
+    for rpm, width, seconds in sorted(load, reverse=True):
         runs = [r for p in pulls if p.fit > 0.55 for r in p.near(rpm, width)]
-        above = [("load", k) for k in [min((s[0] for s in LOAD if s[0] > rpm), default=0)] if k]
+        above = [("load", k) for k in [min((s[0] for s in load if s[0] > rpm), default=0)] if k]
         yield finish("load", rpm, runs, seconds, above, run=(7, 12) if rpm < 3200 else (4, 9))  # few cycles: jump less often
     before = []
-    for rpm, width, seconds in LIFT:
-        near = [("load", min((s[0] for s in LOAD), key=lambda s: abs(np.log(s / rpm))))] + before
+    for rpm, width, seconds in lift:
+        near = [("load", min((s[0] for s in load), key=lambda s: abs(np.log(s / rpm))))] + before
         runs = []
         for p in falls:  # each stretch turned to the common crank angle by itself
             for rows in p.near(rpm, width):
@@ -91,4 +96,4 @@ def build(x, log=print):
         yield finish("lift", rpm, runs, seconds, near, run=(3, 7), rest=0.6, extra=DULL)
         before = [("lift", rpm)]
     idle = Pull(x, *IDLE, window=0.3, steepest=900, guide=True)
-    yield finish("lift", 715, idle.near(715, 0.05), 2.6, before, rest=0.5, extra=DULL)
+    yield finish("lift", idling, idle.near(idling, 0.05), 2.6, before, rest=0.5, extra=DULL)

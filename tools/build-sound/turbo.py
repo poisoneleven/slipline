@@ -34,7 +34,7 @@ def ladder(x, first, sharpness, count, fall, rng):
     return y / y.std()
 
 
-def spool(seconds=3.0, seed=5):
+def spool(seconds=3.0, seed=5, whistles=((3180, 1.0), (3247, 0.85)), thin=1.6):
     """Both turbos at full boost, as a loop; the game plays it slower while they run up. Mostly air, and a thin, unsteady whistle."""
     rng, n, fade = np.random.default_rng(seed), int(seconds * RATE), int(0.4 * RATE)
     whole = n + fade
@@ -42,12 +42,12 @@ def spool(seconds=3.0, seed=5):
     air = tone(air, [(300, -10), (1000, -1), (2600, 0), (5000, -6), (9000, -14), (14000, -26)])
     air = air / air.std() * (1 + 0.22 * np.tanh(drift(whole, rng, 14, 1)))  # it comes in gusts
     whistle = np.zeros(whole)
-    for hz, loud in ((3180, 1.0), (3247, 0.85)):  # one per bank of cylinders, never at quite the same speed
+    for hz, loud in whistles:  # one per bank of cylinders, never at quite the same speed
         phase = 2 * np.pi * np.cumsum(hz * (1 + drift(whole, rng, 9, 0.0022))) / RATE
         rough = low_pass(rng.standard_normal(whole), 160)
         whistle += loud * (1 + 0.35 * np.tanh(drift(whole, rng, 22, 1))) * (
             np.sin(phase + 0.45 * rough / rough.std()) + 0.22 * np.sin(2 * phase + 1) + 0.10 * np.sin(2.94 * phase + 2))
-    x = air + 1.6 * whistle / whistle.std()
+    x = air + thin * whistle / whistle.std()
     w, y = np.arange(fade) / fade, x[:n].copy()
     y[:fade] = y[:fade] * np.sin(w * np.pi / 2) + x[n:] * np.cos(w * np.pi / 2)
     return full(y, 0.98)
@@ -97,6 +97,18 @@ def flutter(seed, first, beats, gap, length):
             break
     y = tone(y, [(120, -20), (400, -6), (900, 1), (2500, 2), (6000, -2), (12000, -10), (18000, -18)])
     return full(fade_out(drive(full(y), 1.6), length * 0.7, length), 0.95)
+
+
+def soft(valve):
+    """The M4's turbos: smaller, a little lower in tone, more air than whistle. Its valves blow back into the intake instead of into
+    the open, so they only sigh; where the Audi's compressors flutter, a shorter sigh is heard."""
+    out = {"spool": spool(seed=82, whistles=((2760, 1.0), (2822, 0.8)), thin=1.0)}
+    inside = [(200, -12), (600, 0), (1500, 2), (2500, 0), (4000, -6), (7000, -14), (12000, -26)]
+    for k, (at, length) in enumerate(VALVES[:4]):
+        out[f"blowoff {k}"] = full(fade_out(tone(blow_off(valve, 80 + k, at, length), inside), 0.45 * length, 0.9 * length), 0.95)
+    for k, (at, length) in enumerate(VALVES[1:4]):
+        out[f"flutter {k}"] = full(fade_out(tone(blow_off(valve, 90 + k, at, length), inside), 0.06 + 0.02 * k, 0.2 + 0.03 * k), 0.7)
+    return out
 
 
 def build(valve):

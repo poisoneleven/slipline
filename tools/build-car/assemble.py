@@ -19,6 +19,7 @@ OUT = ARG[0] if ARG else ID + ".glb"
 TEX = int(ARG[1]) if len(ARG) > 1 else 2048
 CGF = REAR * WB  # front axle to centre of mass
 HIGH = ZW if isinstance(ZW, dict) else dict(F=ZW, R=ZW)  # heights of the wheel centres
+MID = globals().get("MIDDLE", -1.36)  # the car's middle, from the front axle; a longer car gives its own
 
 
 def pose(P):
@@ -206,7 +207,7 @@ def ambient(Q, N, nd=160, size=1150, OV=OV):
     U = unit(np.where(np.abs(z)[:, None] < 0.95, np.cross(D, [0, 0, 1.0]), np.cross(D, [1.0, 0, 0])))
     rad = np.where(z > 0, 1.0, 0.30)  # sky above, light from the ground below
     f = lambda A: np.ascontiguousarray(A, float)
-    num, den = _ambient(f(Q), f(N), f(OV), np.ascontiguousarray(OT, np.int64), D, U, np.cross(D, U), rad, size, int(size * 0.72), size / 5.0, np.array([-WB / 2, 0, 0.6]), 0.0065, nb.get_num_threads())
+    num, den = _ambient(f(Q), f(N), f(OV), np.ascontiguousarray(OT, np.int64), D, U, np.cross(D, U), rad, size, int(size * 0.72), size / 5.0, np.array([MID, 0, 0.6]), 0.0065, nb.get_num_threads())
     return num.sum(0) / np.maximum(den.sum(0), 1e-9)
 
 
@@ -442,6 +443,8 @@ for nm, s, x, y in (("WheelFL", 1, 0, TF), ("WheelFR", -1, 0, TF), ("WheelRL", 1
     pv = g.node(nm, root, None, (s * y, HIGH[w], x + CGF))
     g.node("Spin", pv, g.mesh(nm, wheel(SPIN[w], s, seen[w, True], True)))
     g.node("Caliper", pv, g.mesh("Caliper" + nm[5:], wheel(WH["cal" + w], s, seen[w, False], False)))
+if "ROUGH" in globals():  # what may be simpler while driving, by its place in the table of plain materials: see drive.mjs
+    g.j["asset"]["extras"] = dict(rough={str([*PLAIN].index(k)) if k in PLAIN else k: v for k, v in ROUGH.items()})
 size = g.save(OUT)
 tri = sum(len(v[1]) for v in bodyparts.values())
 wt = sum(WH[k].count()[m] for k in (turning("F"), "discF", "calF") for m in WH[k].count())
